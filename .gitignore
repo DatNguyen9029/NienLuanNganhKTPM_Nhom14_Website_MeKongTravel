@@ -1,0 +1,42 @@
+# ==========================================
+# Dependencies (Thư viện cài đặt)
+# ==========================================
+node_modules/
+jspm_packages/
+
+# ==========================================
+# Môi trường & Bảo mật (Rất quan trọng)
+# ==========================================
+# File chứa mật khẩu DB, API Key AI, JWT Secret... tuyệt đối không đẩy lên Git
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+
+
+uploads/
+public/uploads/
+*.sqlite
+
+
+build/
+dist/
+
+
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
