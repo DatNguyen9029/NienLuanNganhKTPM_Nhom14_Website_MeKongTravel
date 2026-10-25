@@ -1,0 +1,210 @@
+const crypto = require("node:crypto");
+
+const db = require("../config/db");
+
+const supportRequestColumns = `
+  YCHT_MA,
+  YCHT_TIEU_DE,
+  YCHT_NOI_DUNG,
+  YCHT_TRANG_THAI,
+  YCHT_NGAY_TAO,
+  YCHT_NGAY_CAP_NHAT,
+  ND_MA
+`;
+
+const adminSupportColumns = `
+  request.YCHT_MA,
+  request.YCHT_TIEU_DE,
+  request.YCHT_NOI_DUNG,
+  request.YCHT_TRANG_THAI,
+  request.YCHT_NGAY_TAO,
+  request.YCHT_NGAY_CAP_NHAT,
+  sender.ND_MA AS NGUOI_GUI_MA,
+  sender.ND_HO_TEN AS NGUOI_GUI_HO_TEN,
+  sender.ND_EMAIL AS NGUOI_GUI_EMAIL
+`;
+
+const createSupportRepository = (database = db) => {
+  const findById = async (supportRequestId) => {
+    const [rows] = await database.execute(
+      `SELECT ${supportRequestColumns}
+         FROM YEU_CAU_HT
+        WHERE YCHT_MA = ?
+        LIMIT 1`,
+      [supportRequestId],
+    );
+
+    return rows[0] || null;
+  };
+
+  const create = async ({ userId, tieuDe, noiDung }) => {
+    const supportRequestId = crypto.randomUUID();
+
+    await database.execute(
+      `INSERT INTO YEU_CAU_HT
+        (YCHT_MA, YCHT_TIEU_DE, YCHT_NOI_DUNG, YCHT_TRANG_THAI, YCHT_NGAY_TAO, ND_MA)
+       VALUES (?, ?, ?, 'CHO_XU_LY', NOW(), ?)`,
+      [supportRequestId, tieuDe, noiDung, userId],
+    );
+
+    return findById(supportRequestId);
+  };
+
+  const findAllForAdmin = async ({ search, status, limit, offset }) => {
+    const conditions = [];
+    const filterParams = [];
+
+    if (search) {
+      conditions.push("(request.YCHT_TIEU_DE LIKE ? OR sender.ND_HO_TEN LIKE ? OR sender.ND_EMAIL LIKE ?)");
+      const keyword = `%${search}%`;
+      filterParams.push(keyword, keyword, keyword);
+    }
+    if (status) {
+      conditions.push("request.YCHT_TRANG_THAI = ?");
+      filterParams.push(status);
+    }
+
+    const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
+    const [countRows] = await database.execute(
+      `SELECT COUNT(*) AS total
+         FROM YEU_CAU_HT request
+         JOIN NGUOI_DUNG sender ON sender.ND_MA = request.ND_MA
+         ${whereClause}`,
+      filterParams,
+    );
+    const [supportRequests] = await database.execute(
+      `SELECT ${adminSupportColumns}
+         FROM YEU_CAU_HT request
+         JOIN NGUOI_DUNG sender ON sender.ND_MA = request.ND_MA
+         ${whereClause}
+        ORDER BY request.YCHT_NGAY_TAO DESC, request.YCHT_MA ASC
+        LIMIT ? OFFSET ?`,
+      [...filterParams, limit, offset],
+    );
+
+    return { supportRequests, total: Number(countRows[0]?.total || 0) };
+  };
+
+  const findDetailForAdmin = async (supportRequestId) => {
+    const [requestRows] = await database.execute(
+      `SELECT ${adminSupportColumns}
+         FROM YEU_CAU_HT request
+         JOIN NGUOI_DUNG sender ON sender.ND_MA = request.ND_MA
+        WHERE request.YCHT_MA = ?
+        LIMIT 1`,
+      [supportRequestId],
+    );
+    if (!requestRows[0]) return null;
+
+    const [attachments] = await database.execute(
+      `SELECT TEP_MA, TEP_TEN, TEP_LOAI_MIME, TEP_DUNG_LUONG, TEP_NGAY_TAI_LEN, YCHT_MA
+         FROM TEP_DINH_KEM
+        WHERE YCHT_MA = ?
+        ORDER BY TEP_NGAY_TAI_LEN ASC, TEP_MA ASC`,
+      [supportRequestId],
+    );
+    const [history] = await database.execute(
+      `SELECT history.LSHT_MA,
+              history.LSHT_LOAI_THAO_TAC,
+              history.LSHT_TRANG_THAI_CU,
+              history.LSHT_TRANG_THAI_MOI,
+              history.LSHT_NOI_DUNG,
+              history.LSHT_NGAY_TAO,
+              admin.ND_MA AS ADMIN_MA,
+              admin.ND_HO_TEN AS ADMIN_HO_TEN,
+              admin.ND_EMAIL AS ADMIN_EMAIL
+         FROM LICH_SU_HT history
+         JOIN NGUOI_DUNG admin ON admin.ND_MA = history.ND_MA
+        WHERE history.YCHT_MA = ?
+        ORDER BY history.LSHT_NGAY_TAO ASC, history.LSHT_MA ASC`,
+      [supportRequestId],
+    );
+
+    return { supportRequest: requestRows[0], attachments, history };
+  };
+
+  const updateForAdmin = async ({ supportRequestId, adminId, status, content }) => {
+    const historyId = crypto.randomUUID();
+    const connection = await database.getConnection();
+    let transactionSettled = false;
+
+    try {
+      await connection.beginTransaction();
+      const [currentRows] = await connection.execute(
+        `SELECT YCHT_TRANG_THAI
+           FROM YEU_CAU_HT
+          WHERE YCHT_MA = ?
+          FOR UPDATE`,
+        [supportRequestId],
+      );
+      if (!currentRows[0]) {
+        await connection.rollback();
+        transactionSettled = true;
+        return null;
+      }
+
+      const oldStatus = currentRows[0].YCHT_TRANG_THAI;
+      const newStatus = status || oldStatus;
+      const actionType = status ? "CAP_NHAT_TRANG_THAI" : "PHAN_HOI";
+      await connection.execute(
+        `UPDATE YEU_CAU_HT
+            SET YCHT_TRANG_THAI = ?, YCHT_NGAY_CAP_NHAT = NOW()
+          WHERE YCHT_MA = ?`,
+        [newStatus, supportRequestId],
+      );
+      await connection.execute(
+        `INSERT INTO LICH_SU_HT
+          (LSHT_MA, LSHT_LOAI_THAO_TAC, LSHT_TRANG_THAI_CU, LSHT_TRANG_THAI_MOI,
+           LSHT_NOI_DUNG, LSHT_NGAY_TAO, YCHT_MA, ND_MA)
+         VALUES (?, ?, ?, ?, ?, NOW(), ?, ?)`,
+        [
+          historyId,
+          actionType,
+          status ? oldStatus : null,
+          status ? newStatus : null,
+          content || null,
+          supportRequestId,
+          adminId,
+        ],
+      );
+
+      const [updatedRows] = await connection.execute(
+        `SELECT ${adminSupportColumns}
+           FROM YEU_CAU_HT request
+           JOIN NGUOI_DUNG sender ON sender.ND_MA = request.ND_MA
+          WHERE request.YCHT_MA = ?
+          LIMIT 1`,
+        [supportRequestId],
+      );
+      const [historyRows] = await connection.execute(
+        `SELECT history.LSHT_MA,
+                history.LSHT_LOAI_THAO_TAC,
+                history.LSHT_TRANG_THAI_CU,
+                history.LSHT_TRANG_THAI_MOI,
+                history.LSHT_NOI_DUNG,
+                history.LSHT_NGAY_TAO,
+                admin.ND_MA AS ADMIN_MA,
+                admin.ND_HO_TEN AS ADMIN_HO_TEN,
+                admin.ND_EMAIL AS ADMIN_EMAIL
+           FROM LICH_SU_HT history
+           JOIN NGUOI_DUNG admin ON admin.ND_MA = history.ND_MA
+          WHERE history.LSHT_MA = ?
+          LIMIT 1`,
+        [historyId],
+      );
+
+      await connection.commit();
+      transactionSettled = true;
+      return { supportRequest: updatedRows[0], historyEntry: historyRows[0] };
+    } catch (error) {
+      if (!transactionSettled) await connection.rollback().catch(() => {});
+      throw error;
+    } finally {
+      connection.release();
+    }
+  };
+
+  return { findById, create, findAllForAdmin, findDetailForAdmin, updateForAdmin };
+};
+
+module.exports = { ...createSupportRepository(), createSupportRepository };

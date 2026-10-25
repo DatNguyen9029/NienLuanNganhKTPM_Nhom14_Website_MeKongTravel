@@ -30,6 +30,14 @@ Mặc định API chạy tại `http://localhost:3000`.
 
 | Method | Endpoint | Auth | Mục đích |
 | --- | --- | --- | --- |
+| `GET` | `/api/admin/users` | Admin | Tìm kiếm, lọc trạng thái và phân trang danh sách người dùng |
+| `PATCH` | `/api/admin/users/:id/status` | Admin | Khóa hoặc mở khóa tài khoản người dùng |
+| `POST` | `/api/support` | User | Gửi yêu cầu hỗ trợ với trạng thái ban đầu `CHO_XU_LY` |
+| `POST` | `/api/support/:id/attachments` | User | Upload tối đa 3 tệp JPG, PNG hoặc PDF, mỗi tệp tối đa 5 MB |
+| `GET` | `/api/support/attachments/:attachmentId/download` | Admin/Owner | Tải tệp sau khi kiểm tra quyền sở hữu |
+| `GET` | `/api/admin/support` | Admin | Tìm kiếm, lọc trạng thái và phân trang yêu cầu hỗ trợ |
+| `GET` | `/api/admin/support/:id` | Admin | Xem nội dung, người gửi, metadata tệp và lịch sử xử lý |
+| `PATCH` | `/api/admin/support/:id` | Admin | Phản hồi hoặc cập nhật trạng thái trong transaction |
 | `POST` | `/api/auth/register` | Không | Đăng ký tài khoản bằng họ tên, email và mật khẩu |
 | `POST` | `/api/auth/login` | Không | Đăng nhập và nhận Bearer JWT |
 | `POST` | `/api/auth/logout` | Có | Xác nhận logout phía client |
@@ -98,7 +106,7 @@ Response lỗi:
 }
 ```
 
-Các mã lỗi chính gồm `VALIDATION_ERROR`, `AUTH_TOKEN_MISSING`, `AUTH_TOKEN_INVALID`, `AUTH_TOKEN_EXPIRED`, `AUTH_INVALID_CREDENTIALS`, `AUTH_ACCOUNT_LOCKED`, `ACCOUNT_EXISTS`, `RESOURCE_NOT_FOUND` và `INTERNAL_SERVER_ERROR`.
+Các mã lỗi chính gồm `VALIDATION_ERROR`, `AUTH_TOKEN_MISSING`, `AUTH_TOKEN_INVALID`, `AUTH_TOKEN_EXPIRED`, `AUTH_INVALID_CREDENTIALS`, `AUTH_ACCOUNT_LOCKED`, `AUTH_ADMIN_REQUIRED`, `AUTH_USER_REQUIRED`, `ADMIN_SELF_LOCK_FORBIDDEN`, `ATTACHMENT_REQUIRED`, `ATTACHMENT_TYPE_INVALID`, `ATTACHMENT_TOO_LARGE`, `ATTACHMENT_LIMIT_EXCEEDED`, `ATTACHMENT_FORBIDDEN`, `SUPPORT_REQUEST_FORBIDDEN`, `ACCOUNT_EXISTS`, `RESOURCE_NOT_FOUND` và `INTERNAL_SERVER_ERROR`.
 
 Joi từ chối field không nằm trong contract, chuẩn hóa email về chữ thường và trả nhiều lỗi validation trong một response. Password hash, stack trace và thông tin kết nối không bao giờ được trả về client.
 
