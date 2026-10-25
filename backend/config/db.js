@@ -1,30 +1,27 @@
 const mysql = require("mysql2/promise");
 require("dotenv").config();
 
-// Tạo connection pool (Giúp tái sử dụng kết nối, tăng hiệu năng)
+const port = Number(process.env.DB_PORT || 3306);
+
+// Dùng connection pool để tái sử dụng kết nối và giới hạn số kết nối đồng thời.
 const pool = mysql.createPool({
-  host: process.env.DB_HOST,
-  user: process.env.DB_USER,
-  password: process.env.DB_PASSWORD,
-  database: process.env.DB_NAME,
-  port: process.env.DB_PORT,
+  host: process.env.DB_HOST || "localhost",
+  user: process.env.DB_USER || "root",
+  password: process.env.DB_PASSWORD || "",
+  database: process.env.DB_NAME || "dulich_dbsc",
+  port,
   waitForConnections: true,
   connectionLimit: 10,
   queueLimit: 0,
 });
 
-// Hàm kiểm tra kết nối (Chạy thử 1 lần khi khởi động)
+// Có thể gọi khi khởi động server hoặc trong health check; không chạy side-effect
+// ngay lúc import module để app/test có thể khởi động độc lập với MySQL.
 const testConnection = async () => {
-  try {
-    const connection = await pool.getConnection();
-    console.log("✅ Kết nối đến cơ sở dữ liệu MySQL thành công!");
-    connection.release(); // Trả kết nối về pool
-  } catch (error) {
-    console.error("❌ Lỗi kết nối MySQL:", error.message);
-    process.exit(1); // Dừng ứng dụng nếu không kết nối được DB
-  }
+  const connection = await pool.getConnection();
+  connection.release();
+  return true;
 };
 
-testConnection();
-
-module.exports = pool; // Export pool để các file khác sử dụng
+module.exports = pool;
+module.exports.testConnection = testConnection;
