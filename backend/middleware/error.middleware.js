@@ -2,7 +2,7 @@ const notFoundHandler = (req, res) => {
   res.status(404).json({
     success: false,
     error: {
-      code: "ROUTE_NOT_FOUND",
+      code: "RESOURCE_NOT_FOUND",
       message: `Không tìm thấy endpoint ${req.method} ${req.originalUrl}`,
     },
   });
@@ -18,13 +18,19 @@ const errorHandler = (error, req, res, next) => {
     console.error(error);
   }
 
-  res.status(statusCode).json({
+  const response = {
     success: false,
     error: {
       code: error.code || "INTERNAL_SERVER_ERROR",
       message,
     },
-  });
+  };
+
+  if (error.details && statusCode < 500) {
+    response.error.details = error.details;
+  }
+
+  res.status(statusCode).json(response);
 };
 
 module.exports = { notFoundHandler, errorHandler };

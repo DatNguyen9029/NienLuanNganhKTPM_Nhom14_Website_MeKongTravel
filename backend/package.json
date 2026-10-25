@@ -7,7 +7,8 @@
     "start": "node server.js",
     "dev": "node --watch server.js",
     "db:init": "node scripts/init-db.js",
-    "test": "node --test --test-isolation=none"
+    "test": "node --test --test-isolation=none",
+    "test:integration": "node --test --test-isolation=none test/integration.test.js"
   },
   "keywords": [],
   "author": "",
@@ -18,6 +19,7 @@
     "cors": "^2.8.6",
     "dotenv": "^18.0.8",
     "express": "^5.3.0",
+    "joi": "^18.3.0",
     "jsonwebtoken": "^9.0.3",
     "mysql2": "^3.24.6",
     "uuid": "^14.0.3"
