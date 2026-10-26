@@ -81,4 +81,4 @@ const requireAdmin = (req, res, next) => {
   next();
 };
 
-module.exports = { getBearerToken, requireAuth, requireAdmin };
+module.exports = { getBearerToken, getRole, requireAuth, requireAdmin };
