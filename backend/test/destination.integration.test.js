@@ -16,8 +16,15 @@ const request = async (baseUrl, path, options = {}) => {
   return { status: response.status, body: await response.json() };
 };
 
-// Đóng pool để tiến trình test tự thoát khi đã kết nối MySQL.
-test.after(() => db.end());
+// Đóng pool để tiến trình test tự thoát khi đã kết nối MySQL. Khi chạy chung với
+// test/integration.test.js (file đó tự gọi db.end()), pool có thể đã đóng sẵn.
+test.after(async () => {
+  try {
+    await db.end();
+  } catch (error) {
+    if (!/closed state/i.test(error.message)) throw error;
+  }
+});
 
 test("Địa điểm & loại địa điểm với MySQL", async (t) => {
   try {
