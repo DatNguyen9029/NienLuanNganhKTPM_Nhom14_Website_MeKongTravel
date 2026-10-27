@@ -16,9 +16,15 @@ const validate = (schema, source = "body") => (req, res, next) => {
     return next(new AppError("Dữ liệu không hợp lệ", 400, "VALIDATION_ERROR", details));
   }
 
-  // Express 5 định nghĩa req.query là getter nên không gán trực tiếp được.
   if (source === "query") {
-    Object.defineProperty(req, "query", { value, writable: true, configurable: true, enumerable: true });
+    // Express 5 exposes req.query through a getter, so replace it with the
+    // validated value to preserve Joi defaults and numeric conversions.
+    Object.defineProperty(req, "query", {
+      value,
+      writable: true,
+      configurable: true,
+      enumerable: true,
+    });
   } else {
     req[source] = value;
   }
