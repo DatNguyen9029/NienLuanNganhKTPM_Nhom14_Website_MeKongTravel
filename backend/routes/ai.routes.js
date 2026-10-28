@@ -1,0 +1,28 @@
+const express = require("express");
+
+const asyncHandler = require("../utils/async-handler");
+const validate = require("../middleware/validate.middleware");
+const { requireAuth } = require("../middleware/auth.middleware");
+const { requireUser } = require("../middleware/role.middleware");
+const { classifySchema, draftReplySchema } = require("../validators/ai.validator");
+const controller = require("../controllers/ai.controller");
+
+const router = express.Router();
+
+router.post(
+  "/classify",
+  requireAuth,
+  requireUser,
+  validate(classifySchema),
+  asyncHandler(controller.classifyRequest),
+);
+
+router.post(
+  "/draft-reply",
+  requireAuth,
+  requireUser,
+  validate(draftReplySchema),
+  asyncHandler(controller.draftReply),
+);
+
+module.exports = router;
