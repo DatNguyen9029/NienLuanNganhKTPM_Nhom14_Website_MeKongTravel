@@ -16,6 +16,7 @@ Backend Node.js + Express cho website hỗ trợ lập lịch trình du lịch �
    ```powershell
    npm install
    npm run db:init
+   npm run db:seed
    npm start
    ```
 
@@ -62,6 +63,71 @@ Authorization: Bearer <access-token>
 ```
 
 Logout dùng JWT stateless: backend xác nhận request, frontend phải xóa access token. T04–T06 chưa dùng blacklist/session table.
+
+## Địa điểm & loại địa điểm API (T12–T16)
+
+| Method | Endpoint | Auth | Mục đích |
+| --- | --- | --- | --- |
+| `GET` | `/api/destinations` | Không bắt buộc | Danh sách địa điểm, tìm theo tên, lọc tỉnh/thành, loại, trạng thái, phân trang |
+| `GET` | `/api/destinations/:id` | Không bắt buộc | Chi tiết địa điểm và tối đa 4 địa điểm liên quan cùng tỉnh/thành |
+| `POST` | `/api/admin/destinations` | Admin | Thêm địa điểm |
+| `PATCH` | `/api/admin/destinations/:id` | Admin | Cập nhật một phần; gửi `trangThai: "HOAT_DONG"` để hiện lại |
+| `DELETE` | `/api/admin/destinations/:id` | Admin | Chuyển `DD_TRANG_THAI` sang `NGUNG_SU_DUNG`, không xóa vật lý |
+| `GET` | `/api/destination-types` | Không | Danh sách loại địa điểm kèm `SO_DIA_DIEM` |
+| `GET` | `/api/destination-types/:id` | Không | Chi tiết loại địa điểm |
+| `POST` | `/api/admin/destination-types` | Admin | Thêm loại địa điểm |
+| `PATCH` | `/api/admin/destination-types/:id` | Admin | Cập nhật loại địa điểm |
+| `DELETE` | `/api/admin/destination-types/:id` | Admin | Xóa loại chưa được địa điểm nào sử dụng |
+| `GET` | `/api/provinces` | Không | Tỉnh/thành đang hoạt động kèm `SO_DIA_DIEM`, dùng cho bộ lọc |
+
+Query của `GET /api/destinations`: `keyword` (tìm theo tên, không phân biệt hoa thường/dấu thanh, gõ `d` khớp `đ`), `provinceId` (`TT_MA`), `typeId` (`LDD_MA`), `status` (`HOAT_DONG` | `NGUNG_SU_DUNG`), `page` (mặc định 1), `pageSize` (mặc định 20, tối đa 100).
+
+Guest/User chỉ thấy địa điểm `HOAT_DONG` thuộc tỉnh/thành đang hoạt động; gửi `status=NGUNG_SU_DUNG` mà không phải Admin trả `403 AUTH_ADMIN_REQUIRED`. Gửi kèm `Authorization: Bearer <token Admin>` thì xem được mọi trạng thái (không truyền `status` là lấy tất cả) và xem được chi tiết địa điểm đã ẩn. Token sai vẫn trả `401`. ID không tồn tại hoặc địa điểm đã ẩn (với Guest/User) trả `404 RESOURCE_NOT_FOUND`.
+
+```json
+{
+  "success": true,
+  "data": {
+    "destinations": [{ "DD_MA": "...", "DD_TEN": "Chợ nổi Cái Răng", "LDD_TEN": "Chợ nổi", "TT_TEN": "Cần Thơ" }],
+    "pagination": { "page": 1, "pageSize": 20, "totalItems": 37, "totalPages": 2 }
+  }
+}
+```
+
+Body thêm/cập nhật địa điểm (`ten`, `diaChi`, `moTa`, `loaiMa`, `tinhThanhMa` bắt buộc khi thêm):
+
+```json
+{
+  "ten": "Chợ nổi Cái Răng",
+  "diaChi": "Quận Cái Răng, TP. Cần Thơ",
+  "moTa": "Chợ nổi lớn nhất miền Tây",
+  "hinhAnhUrl": "https://example.com/cai-rang.jpg",
+  "gioMo": "05:00",
+  "gioDong": "09:00",
+  "chiPhiThamKhao": 150000,
+  "thoiGianThamQuan": 2.5,
+  "loaiMa": "<LDD_MA>",
+  "tinhThanhMa": "<TT_MA>"
+}
+```
+
+`gioMo`/`gioDong` theo định dạng `HH:mm`, `chiPhiThamKhao` (VNĐ) phải `>= 0`, `thoiGianThamQuan` (giờ) phải `> 0`. Loại hoặc tỉnh/thành không tồn tại trả `400 VALIDATION_ERROR` với `details`. Mã lỗi riêng:
+
+- `DESTINATION_EXISTS` (409): tỉnh/thành đã có địa điểm cùng tên (kể cả địa điểm đã ẩn). Kiểm tra và ghi chạy trong một transaction có khóa để hai request đồng thời không tạo trùng.
+- `DESTINATION_TYPE_EXISTS` (409): trùng tên loại địa điểm.
+- `DESTINATION_TYPE_IN_USE` (409): loại đang được địa điểm sử dụng (kể cả đã ẩn). Kiểm tra và xóa chạy trong một transaction.
+
+Địa điểm không bao giờ bị xóa vật lý để lịch trình đã lưu (`DIEM_THAM_QUAN`) không lỗi tham chiếu.
+
+### Dữ liệu mẫu
+
+`npm run db:seed` thêm 13 tỉnh/thành ĐBSCL, 7 loại địa điểm và 37 địa điểm mẫu (dữ liệu trong `database/seed-data.js`). Script chạy lại được nhiều lần: bản ghi đã có được cập nhật theo tên, không tạo trùng và không xóa dữ liệu do admin thêm. Giờ mở cửa và chi phí chỉ mang tính tham khảo cho demo.
+
+Để thử API admin, đăng ký một tài khoản rồi nâng quyền trong MySQL và đăng nhập lại:
+
+```sql
+UPDATE NGUOI_DUNG SET ND_VAI_TRO = 'ADMIN' WHERE ND_EMAIL = 'admin@example.com';
+```
 
 ## JWT và phân quyền
 
@@ -121,8 +187,9 @@ Lệnh `npm run db:init` tự tạo database nếu chưa có, chọn database th
 ```powershell
 npm test
 npm run test:integration
+npm run test:integration:destinations
 ```
 
-`npm test` không cần MySQL và bao gồm unit test cho validation, auth service, middleware và app smoke test. `test:integration` chạy luồng register → login → profile → update → logout khi MySQL khả dụng ở `localhost:3307`; nếu MySQL chưa chạy, test được đánh dấu skipped và không giả lập kết quả thành công.
+`npm test` không cần MySQL và bao gồm unit test cho validation, auth service, middleware và app smoke test. `test:integration` chạy luồng register → login → profile → update → logout khi MySQL khả dụng ở `localhost:3307`; nếu MySQL chưa chạy, test được đánh dấu skipped và không giả lập kết quả thành công. `test:integration:destinations` chạy luồng tìm kiếm/lọc/chi tiết, trùng tên và CRUD admin trên MySQL (cần `npm run db:seed` trước), tự dọn dữ liệu test sau khi chạy.
 
 Không commit `.env`, mật khẩu, JWT secret hoặc API key.

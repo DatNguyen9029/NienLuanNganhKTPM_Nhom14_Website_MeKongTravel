@@ -1,0 +1,175 @@
+const crypto = require("node:crypto");
+
+const db = require("../config/db");
+
+const destinationColumns = `
+  dd.DD_MA,
+  dd.DD_TEN,
+  dd.DD_DIA_CHI,
+  dd.DD_MO_TA,
+  dd.DD_HINH_ANH_URL,
+  dd.DD_GIO_MO,
+  dd.DD_GIO_DONG,
+  dd.DD_CHI_PHI_THAM_KHAO,
+  dd.DD_THOI_GIAN_THAM_QUAN,
+  dd.DD_TRANG_THAI,
+  dd.DD_NGAY_TAO,
+  dd.DD_NGAY_CAP_NHAT,
+  dd.LDD_MA,
+  ldd.LDD_TEN,
+  dd.TT_MA,
+  tt.TT_TEN,
+  tt.TT_TRANG_THAI
+`;
+
+const fromDestinations = `
+  FROM DIA_DIEM dd
+  JOIN LOAI_DIA_DIEM ldd ON ldd.LDD_MA = dd.LDD_MA
+  JOIN TINH_THANH tt ON tt.TT_MA = dd.TT_MA
+`;
+
+// Tên field trong API (camelCase tiếng Việt) → cột DIA_DIEM.
+const fieldColumns = {
+  ten: "DD_TEN",
+  diaChi: "DD_DIA_CHI",
+  moTa: "DD_MO_TA",
+  hinhAnhUrl: "DD_HINH_ANH_URL",
+  gioMo: "DD_GIO_MO",
+  gioDong: "DD_GIO_DONG",
+  chiPhiThamKhao: "DD_CHI_PHI_THAM_KHAO",
+  thoiGianThamQuan: "DD_THOI_GIAN_THAM_QUAN",
+  trangThai: "DD_TRANG_THAI",
+  loaiMa: "LDD_MA",
+  tinhThanhMa: "TT_MA",
+};
+
+// mysql2 trả DECIMAL dạng chuỗi; đổi sang number để frontend/AI dùng trực tiếp.
+const toDestination = (row) => {
+  if (!row) return null;
+
+  return {
+    ...row,
+    DD_CHI_PHI_THAM_KHAO: row.DD_CHI_PHI_THAM_KHAO === null ? null : Number(row.DD_CHI_PHI_THAM_KHAO),
+  };
+};
+
+// utf8mb4_unicode_ci đã bỏ qua dấu thanh nhưng coi "đ" khác "d", nên chuẩn hóa thêm
+// để người dùng gõ không dấu ("dong thap") vẫn tìm được "Đồng Tháp".
+const foldD = (expression) => `REPLACE(REPLACE(${expression}, 'đ', 'd'), 'Đ', 'D')`;
+
+const escapeLike = (value) => value.replace(/[\\%_]/g, "\\$&");
+
+const buildFilters = ({ keyword, provinceId, typeId, status, activeProvinceOnly }) => {
+  const conditions = [];
+  const params = [];
+
+  if (keyword) {
+    conditions.push(`${foldD("dd.DD_TEN")} LIKE ?`);
+    params.push(`%${escapeLike(keyword.replace(/đ/g, "d").replace(/Đ/g, "D"))}%`);
+  }
+
+  if (provinceId) {
+    conditions.push("dd.TT_MA = ?");
+    params.push(provinceId);
+  }
+
+  if (typeId) {
+    conditions.push("dd.LDD_MA = ?");
+    params.push(typeId);
+  }
+
+  if (status) {
+    conditions.push("dd.DD_TRANG_THAI = ?");
+    params.push(status);
+  }
+
+  if (activeProvinceOnly) {
+    conditions.push("tt.TT_TRANG_THAI = 'HOAT_DONG'");
+  }
+
+  return {
+    where: conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "",
+    params,
+  };
+};
+
+const list = async ({ page, pageSize, ...filters }) => {
+  const { where, params } = buildFilters(filters);
+
+  const [[{ total }]] = await db.query(`SELECT COUNT(*) AS total ${fromDestinations} ${where}`, params);
+
+  // Dùng query thay cho execute vì prepared statement của MySQL 8 không nhận LIMIT/OFFSET dạng tham số số.
+  const [rows] = await db.query(
+    `SELECT ${destinationColumns} ${fromDestinations} ${where}
+      ORDER BY dd.DD_TEN ASC, dd.DD_MA ASC
+      LIMIT ? OFFSET ?`,
+    [...params, pageSize, (page - 1) * pageSize],
+  );
+
+  return { items: rows.map(toDestination), total: Number(total) };
+};
+
+const findById = async (destinationId, executor = db) => {
+  const [rows] = await executor.execute(
+    `SELECT ${destinationColumns} ${fromDestinations} WHERE dd.DD_MA = ? LIMIT 1`,
+    [destinationId],
+  );
+  return toDestination(rows[0]);
+};
+
+// Địa điểm liên quan: cùng tỉnh/thành, ưu tiên cùng loại, chỉ lấy địa điểm đang hoạt động.
+const findRelated = async ({ DD_MA, TT_MA, LDD_MA }, limit = 4) => {
+  const [rows] = await db.query(
+    `SELECT ${destinationColumns} ${fromDestinations}
+      WHERE dd.TT_MA = ? AND dd.DD_MA <> ? AND dd.DD_TRANG_THAI = 'HOAT_DONG'
+      ORDER BY (dd.LDD_MA = ?) DESC, dd.DD_TEN ASC
+      LIMIT ?`,
+    [TT_MA, DD_MA, LDD_MA, limit],
+  );
+  return rows.map(toDestination);
+};
+
+// Kiểm tra trùng tên trong cùng tỉnh/thành (so sánh theo collation của cột, không phân biệt hoa thường/dấu thanh).
+// FOR UPDATE khóa khoảng chỉ mục IDX_DD_TEN trong transaction để hai request đồng thời không cùng chèn được.
+const findDuplicateName = async ({ ten, tinhThanhMa, excludeId = null }, executor = db) => {
+  const [rows] = await executor.execute(
+    `SELECT DD_MA, DD_TEN, DD_TRANG_THAI
+       FROM DIA_DIEM
+      WHERE DD_TEN = ? AND TT_MA = ? AND (? IS NULL OR DD_MA <> ?)
+      LIMIT 1
+      FOR UPDATE`,
+    [ten, tinhThanhMa, excludeId, excludeId],
+  );
+  return rows[0] || null;
+};
+
+const create = async (data, executor = db) => {
+  const destinationId = crypto.randomUUID();
+  const fields = Object.keys(fieldColumns).filter((field) => data[field] !== undefined);
+  const columns = fields.map((field) => fieldColumns[field]);
+
+  await executor.execute(
+    `INSERT INTO DIA_DIEM (DD_MA, ${columns.join(", ")}, DD_NGAY_TAO)
+     VALUES (?, ${columns.map(() => "?").join(", ")}, NOW())`,
+    [destinationId, ...fields.map((field) => data[field])],
+  );
+
+  return findById(destinationId, executor);
+};
+
+const update = async (destinationId, data, executor = db) => {
+  const fields = Object.keys(fieldColumns).filter((field) => data[field] !== undefined);
+  const assignments = fields.map((field) => `${fieldColumns[field]} = ?`);
+
+  const [result] = await executor.execute(
+    `UPDATE DIA_DIEM
+        SET ${[...assignments, "DD_NGAY_CAP_NHAT = NOW()"].join(", ")}
+      WHERE DD_MA = ?`,
+    [...fields.map((field) => data[field]), destinationId],
+  );
+
+  if (result.affectedRows === 0) return null;
+  return findById(destinationId, executor);
+};
+
+module.exports = { list, findById, findRelated, findDuplicateName, create, update, buildFilters };

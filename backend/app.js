@@ -5,6 +5,11 @@ const db = require("./config/db");
 const { notFoundHandler, errorHandler } = require("./middleware/error.middleware");
 const authRoutes = require("./routes/auth.routes");
 const userRoutes = require("./routes/user.routes");
+const provinceRoutes = require("./routes/province.routes");
+const destinationRoutes = require("./routes/destination.routes");
+const destinationTypeRoutes = require("./routes/destination-type.routes");
+const adminDestinationRoutes = require("./routes/admin-destination.routes");
+const adminDestinationTypeRoutes = require("./routes/admin-destination-type.routes");
 const adminRoutes = require("./routes/admin.routes");
 const supportRoutes = require("./routes/support.routes");
 
@@ -16,6 +21,11 @@ app.use(express.json({ limit: "1mb" }));
 
 app.use("/api/auth", authRoutes);
 app.use("/api/users", userRoutes);
+app.use("/api/provinces", provinceRoutes);
+app.use("/api/destinations", destinationRoutes);
+app.use("/api/destination-types", destinationTypeRoutes);
+app.use("/api/admin/destinations", adminDestinationRoutes);
+app.use("/api/admin/destination-types", adminDestinationTypeRoutes);
 app.use("/api/admin", adminRoutes);
 app.use("/api/support", supportRoutes);
 
