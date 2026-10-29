@@ -172,4 +172,46 @@ const update = async (destinationId, data, executor = db) => {
   return findById(destinationId, executor);
 };
 
-module.exports = { list, findById, findRelated, findDuplicateName, create, update, buildFilters };
+const findDestinationIdsByProvinces = async (provinceIds) => {
+  if (!provinceIds || provinceIds.length === 0) return [];
+  const placeholders = provinceIds.map(() => "?").join(",");
+  const [rows] = await db.execute(
+    `SELECT dd.DD_MA
+     FROM DIA_DIEM dd
+     JOIN TINH_THANH tt ON tt.TT_MA = dd.TT_MA
+     WHERE dd.DD_TRANG_THAI = 'HOAT_DONG'
+       AND tt.TT_TRANG_THAI = 'HOAT_DONG'
+       AND dd.TT_MA IN (${placeholders})`,
+    provinceIds,
+  );
+  return rows.map((row) => row.DD_MA);
+};
+
+const findDestinationsByProvinces = async (provinceIds) => {
+  if (!provinceIds || provinceIds.length === 0) return [];
+  const placeholders = provinceIds.map(() => "?").join(",");
+  const [rows] = await db.execute(
+    `SELECT ${destinationColumns}
+     FROM DIA_DIEM dd
+     JOIN LOAI_DIA_DIEM ldd ON ldd.LDD_MA = dd.LDD_MA
+     JOIN TINH_THANH tt ON tt.TT_MA = dd.TT_MA
+     WHERE dd.DD_TRANG_THAI = 'HOAT_DONG'
+       AND tt.TT_TRANG_THAI = 'HOAT_DONG'
+       AND dd.TT_MA IN (${placeholders})
+     ORDER BY dd.DD_TEN ASC`,
+    provinceIds,
+  );
+  return rows.map(toDestination);
+};
+
+module.exports = {
+  list,
+  findById,
+  findRelated,
+  findDuplicateName,
+  create,
+  update,
+  buildFilters,
+  findDestinationIdsByProvinces,
+  findDestinationsByProvinces,
+};

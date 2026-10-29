@@ -1,0 +1,194 @@
+const crypto = require("node:crypto");
+
+const db = require("../config/db");
+
+const lichTrinhColumns = `
+  lt.LT_MA,
+  lt.LT_TEN,
+  lt.LT_SO_NGAY,
+  lt.LT_NGAN_SACH,
+  lt.LT_DE_XUAT_MA,
+  lt.LT_NGAY_TAO,
+  lt.LT_NGAY_CAP_NHAT,
+  lt.ND_MA
+`;
+
+const fromLichTrinh = `FROM LICH_TRINH lt`;
+
+const toLichTrinh = (row) => ({
+  ...row,
+  LT_NGAN_SACH: row.LT_NGAN_SACH === null ? null : Number(row.LT_NGAN_SACH),
+});
+
+const findById = async (ltMa, executor = db) => {
+  const [rows] = await executor.execute(
+    `SELECT ${lichTrinhColumns} ${fromLichTrinh} WHERE lt.LT_MA = ? LIMIT 1`,
+    [ltMa],
+  );
+  return rows[0] ? toLichTrinh(rows[0]) : null;
+};
+
+const findByIdAndUser = async (ltMa, ndMa, executor = db) => {
+  const [rows] = await executor.execute(
+    `SELECT ${lichTrinhColumns} ${fromLichTrinh} WHERE lt.LT_MA = ? AND lt.ND_MA = ? LIMIT 1`,
+    [ltMa, ndMa],
+  );
+  return rows[0] ? toLichTrinh(rows[0]) : null;
+};
+
+const listByUser = async (ndMa, executor = db) => {
+  const [rows] = await executor.execute(
+    `SELECT ${lichTrinhColumns} ${fromLichTrinh} WHERE lt.ND_MA = ? ORDER BY lt.LT_NGAY_TAO DESC`,
+    [ndMa],
+  );
+  return rows.map(toLichTrinh);
+};
+
+const existsDeXuatMa = async (deXuatMa, executor = db) => {
+  const [rows] = await executor.execute(
+    `SELECT LT_MA FROM LICH_TRINH WHERE LT_DE_XUAT_MA = ? LIMIT 1`,
+    [deXuatMa],
+  );
+  return rows.length > 0;
+};
+
+const findTinhThanhByLtMa = async (ltMa, executor = db) => {
+  const [rows] = await executor.execute(
+    `SELECT tt.TT_MA, tt.TT_TEN
+     FROM LICH_TRINH_TINH_THANH lttt
+     JOIN TINH_THANH tt ON tt.TT_MA = lttt.TT_MA
+     WHERE lttt.LT_MA = ?
+     ORDER BY tt.TT_TEN ASC`,
+    [ltMa],
+  );
+  return rows;
+};
+
+const findNgayLichTrinhByLtMa = async (ltMa, executor = db) => {
+  const [rows] = await executor.execute(
+    `SELECT NLT_MA, NLT_SO_THU_TU, LT_MA
+     FROM NGAY_LICH_TRINH
+     WHERE LT_MA = ?
+     ORDER BY NLT_SO_THU_TU ASC`,
+    [ltMa],
+  );
+  return rows;
+};
+
+const findDiemThamQuanByNltMa = async (nltMa, executor = db) => {
+  const [rows] = await executor.execute(
+    `SELECT dtq.DTQ_MA, dtq.DTQ_THU_TU, dtq.DTQ_GIO_BAT_DAU, dtq.DTQ_GIO_KET_THUC, dtq.DTQ_LY_DO,
+            dtq.NLT_MA, dtq.DD_MA,
+            dd.DD_TEN, dd.DD_DIA_CHI, dd.DD_TRANG_THAI
+     FROM DIEM_THAM_QUAN dtq
+     JOIN DIA_DIEM dd ON dd.DD_MA = dtq.DD_MA
+     WHERE dtq.NLT_MA = ?
+     ORDER BY dtq.DTQ_THU_TU ASC`,
+    [nltMa],
+  );
+  return rows;
+};
+
+const findDiaDiemTrangThai = async (ddMa, executor = db) => {
+  const [rows] = await executor.execute(
+    `SELECT DD_MA, DD_TRANG_THAI FROM DIA_DIEM WHERE DD_MA = ? LIMIT 1`,
+    [ddMa],
+  );
+  return rows[0] || null;
+};
+
+const createLichTrinh = async (data, executor = db) => {
+  const ltMa = crypto.randomUUID();
+  await executor.execute(
+    `INSERT INTO LICH_TRINH (LT_MA, LT_TEN, LT_SO_NGAY, LT_NGAN_SACH, LT_DE_XUAT_MA, ND_MA, LT_NGAY_TAO)
+     VALUES (?, ?, ?, ?, ?, ?, NOW())`,
+    [ltMa, data.ten, data.soNgay, data.nganSach, data.deXuatMa || null, data.ndMa],
+  );
+  return findById(ltMa, executor);
+};
+
+const createLichTrinhTinhThanh = async (ltMa, ttMa, executor = db) => {
+  await executor.execute(
+    `INSERT INTO LICH_TRINH_TINH_THANH (LT_MA, TT_MA) VALUES (?, ?)`,
+    [ltMa, ttMa],
+  );
+};
+
+const createNgayLichTrinh = async (nltMa, ltMa, soThuTu, executor = db) => {
+  await executor.execute(
+    `INSERT INTO NGAY_LICH_TRINH (NLT_MA, NLT_SO_THU_TU, LT_MA) VALUES (?, ?, ?)`,
+    [nltMa, soThuTu, ltMa],
+  );
+};
+
+const createDiemThamQuan = async (
+  dtqMa,
+  nltMa,
+  ddMa,
+  thuTu,
+  gioBatDau,
+  gioKetThuc,
+  lyDo,
+  executor = db,
+) => {
+  await executor.execute(
+    `INSERT INTO DIEM_THAM_QUAN (DTQ_MA, DTQ_THU_TU, DTQ_GIO_BAT_DAU, DTQ_GIO_KET_THUC, DTQ_LY_DO, NLT_MA, DD_MA)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    [dtqMa, thuTu, gioBatDau, gioKetThuc, lyDo || null, nltMa, ddMa],
+  );
+};
+
+const deleteNgayLichTrinhByLtMa = async (ltMa, executor = db) => {
+  await executor.execute(`DELETE FROM NGAY_LICH_TRINH WHERE LT_MA = ?`, [ltMa]);
+};
+
+const deleteLichTrinhTinhThanhByLtMa = async (ltMa, executor = db) => {
+  await executor.execute(`DELETE FROM LICH_TRINH_TINH_THANH WHERE LT_MA = ?`, [ltMa]);
+};
+
+const updateLichTrinh = async (ltMa, data, executor = db) => {
+  const fields = [];
+  const params = [];
+
+  if (data.ten !== undefined) {
+    fields.push("LT_TEN = ?");
+    params.push(data.ten);
+  }
+  if (data.soNgay !== undefined) {
+    fields.push("LT_SO_NGAY = ?");
+    params.push(data.soNgay);
+  }
+  if (data.nganSach !== undefined) {
+    fields.push("LT_NGAN_SACH = ?");
+    params.push(data.nganSach);
+  }
+
+  if (fields.length === 0) return findById(ltMa, executor);
+
+  fields.push("LT_NGAY_CAP_NHAT = NOW()");
+  params.push(ltMa);
+
+  await executor.execute(
+    `UPDATE LICH_TRINH SET ${fields.join(", ")} WHERE LT_MA = ?`,
+    params,
+  );
+  return findById(ltMa, executor);
+};
+
+module.exports = {
+  findById,
+  findByIdAndUser,
+  listByUser,
+  existsDeXuatMa,
+  findTinhThanhByLtMa,
+  findNgayLichTrinhByLtMa,
+  findDiemThamQuanByNltMa,
+  findDiaDiemTrangThai,
+  createLichTrinh,
+  createLichTrinhTinhThanh,
+  createNgayLichTrinh,
+  createDiemThamQuan,
+  deleteNgayLichTrinhByLtMa,
+  deleteLichTrinhTinhThanhByLtMa,
+  updateLichTrinh,
+};

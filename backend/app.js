@@ -12,6 +12,8 @@ const adminDestinationRoutes = require("./routes/admin-destination.routes");
 const adminDestinationTypeRoutes = require("./routes/admin-destination-type.routes");
 const adminRoutes = require("./routes/admin.routes");
 const supportRoutes = require("./routes/support.routes");
+const aiRoutes = require("./routes/ai.routes");
+const itineraryRoutes = require("./routes/itinerary.routes");
 
 const app = express();
 
@@ -28,6 +30,8 @@ app.use("/api/admin/destinations", adminDestinationRoutes);
 app.use("/api/admin/destination-types", adminDestinationTypeRoutes);
 app.use("/api/admin", adminRoutes);
 app.use("/api/support", supportRoutes);
+app.use("/api/ai", aiRoutes);
+app.use("/api/itineraries", itineraryRoutes);
 
 app.get("/api/health", (req, res) => {
   res.status(200).json({
