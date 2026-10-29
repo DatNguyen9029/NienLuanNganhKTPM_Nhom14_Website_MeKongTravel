@@ -129,6 +129,45 @@ Body thêm/cập nhật địa điểm (`ten`, `diaChi`, `moTa`, `loaiMa`, `tinh
 UPDATE NGUOI_DUNG SET ND_VAI_TRO = 'ADMIN' WHERE ND_EMAIL = 'admin@example.com';
 ```
 
+## Lịch trình API (T20–T21)
+
+Tất cả endpoint dưới đây yêu cầu đăng nhập (`Authorization: Bearer <access-token>`). Lịch trình gắn với `ND_MA` trong claim `sub` của JWT; user chỉ xem/sửa được lịch trình của mình.
+
+| Method | Endpoint | Auth | Mục đích |
+| --- | --- | --- | --- |
+| `POST` | `/api/itineraries` | User | Lưu lịch trình mới (transaction 4 bảng: `LICH_TRINH`, `LICH_TRINH_TINH_THANH`, `NGAY_LICH_TRINH`, `DIEM_THAM_QUAN`) |
+| `GET` | `/api/itineraries` | User | Xem danh sách lịch trình của mình |
+| `GET` | `/api/itineraries/:id` | User | Xem chi tiết một lịch trình (kèm ngày và điểm tham quan) |
+| `PATCH` | `/api/itineraries/:id` | User | Chỉnh sửa một phần lịch trình của mình trong transaction |
+
+Ví dụ body `POST /api/itineraries`:
+
+```json
+{
+  "ten": "Cần Thơ 2 ngày",
+  "soNgay": 2,
+  "nganSach": 2000000,
+  "deXuatMa": "<uuid đề xuất AI, tùy chọn>",
+  "tinhThanhIds": ["<TT_MA>"],
+  "ngayLichTrinh": [
+    {
+      "soThuTu": 1,
+      "diemThamQuan": [
+        { "diaDiemMa": "<DD_MA>", "gioBatDau": "08:00", "gioKetThuc": "10:00", "lyDo": "..." }
+      ]
+    }
+  ]
+}
+```
+
+Quy tắc lưu/sửa:
+- Chỉ user đã đăng nhập; `ND_MA` lấy từ JWT (`sub`).
+- Không lưu dữ liệu dở dang: mọi thao tác chạy trong một transaction; lỗi thì rollback toàn bộ, giữ nguyên dữ liệu cũ.
+- Không lưu trùng cùng một đề xuất AI (`LT_DE_XUAT_MA` là `UNIQUE`; trùng trả về `409 DE_XUAT_DA_LUU`).
+- Địa điểm `NGUNG_SU_DUNG` không được thêm vào lịch trình mới. Lịch trình cũ vẫn giữ được địa điểm đã ngừng sử dụng (chỉ re-validate các điểm mới gửi lên khi sửa).
+- User khác không được xem/sửa lịch trình của người khác (trả về `403 ITINERARY_FORBIDDEN` hoặc `404 RESOURCE_NOT_FOUND` nếu không tồn tại).
+- Khi `PATCH` gửi kèm `ngayLichTrinh`, toàn bộ ngày và điểm tham quan cũ của lịch trình sẽ bị **xóa và tạo lại từ đầu** theo dữ liệu gửi lên. Các ngày/điểm không có trong request sẽ bị xóa vĩnh viễn. Người dùng phải gửi đầy đủ tất cả ngày và điểm muốn giữ lại.
+
 ## JWT và phân quyền
 
 Middleware nằm trong `middleware/auth.middleware.js`:
@@ -172,7 +211,7 @@ Response lỗi:
 }
 ```
 
-Các mã lỗi chính gồm `VALIDATION_ERROR`, `AUTH_TOKEN_MISSING`, `AUTH_TOKEN_INVALID`, `AUTH_TOKEN_EXPIRED`, `AUTH_INVALID_CREDENTIALS`, `AUTH_ACCOUNT_LOCKED`, `AUTH_ADMIN_REQUIRED`, `AUTH_USER_REQUIRED`, `ADMIN_SELF_LOCK_FORBIDDEN`, `ATTACHMENT_REQUIRED`, `ATTACHMENT_TYPE_INVALID`, `ATTACHMENT_TOO_LARGE`, `ATTACHMENT_LIMIT_EXCEEDED`, `ATTACHMENT_FORBIDDEN`, `SUPPORT_REQUEST_FORBIDDEN`, `ACCOUNT_EXISTS`, `RESOURCE_NOT_FOUND` và `INTERNAL_SERVER_ERROR`.
+Các mã lỗi chính gồm `VALIDATION_ERROR`, `AUTH_TOKEN_MISSING`, `AUTH_TOKEN_INVALID`, `AUTH_TOKEN_EXPIRED`, `AUTH_INVALID_CREDENTIALS`, `AUTH_ACCOUNT_LOCKED`, `AUTH_ADMIN_REQUIRED`, `AUTH_USER_REQUIRED`, `ADMIN_SELF_LOCK_FORBIDDEN`, `ATTACHMENT_REQUIRED`, `ATTACHMENT_TYPE_INVALID`, `ATTACHMENT_TOO_LARGE`, `ATTACHMENT_LIMIT_EXCEEDED`, `ATTACHMENT_FORBIDDEN`, `SUPPORT_REQUEST_FORBIDDEN`, `ACCOUNT_EXISTS`, `RESOURCE_NOT_FOUND`, `ITINERARY_FORBIDDEN`, `DE_XUAT_DA_LUU` và `INTERNAL_SERVER_ERROR`.
 
 Joi từ chối field không nằm trong contract, chuẩn hóa email về chữ thường và trả nhiều lỗi validation trong một response. Password hash, stack trace và thông tin kết nối không bao giờ được trả về client.
 
