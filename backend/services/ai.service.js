@@ -218,4 +218,7 @@ module.exports = {
   AIRateLimitError,
   AIParseError,
   VALID_OUTPUTS,
+  callGemini,
+  createAIClient,
+  logger,
 };

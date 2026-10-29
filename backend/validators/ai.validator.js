@@ -1,4 +1,5 @@
 const Joi = require("joi");
+const { itinerarySuggestionSchema } = require("./ai.itinerary.validator");
 
 const aiBaseSchema = Joi.object({
   tieuDe: Joi.string().trim().min(5).max(200).required(),
@@ -12,4 +13,5 @@ const draftReplySchema = aiBaseSchema;
 module.exports = {
   classifySchema,
   draftReplySchema,
+  itinerarySuggestionSchema,
 };

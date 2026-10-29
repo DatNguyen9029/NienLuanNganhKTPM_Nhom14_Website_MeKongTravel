@@ -4,7 +4,7 @@ const asyncHandler = require("../utils/async-handler");
 const validate = require("../middleware/validate.middleware");
 const { requireAuth } = require("../middleware/auth.middleware");
 const { requireUser } = require("../middleware/role.middleware");
-const { classifySchema, draftReplySchema } = require("../validators/ai.validator");
+const { classifySchema, draftReplySchema, itinerarySuggestionSchema } = require("../validators/ai.validator");
 const controller = require("../controllers/ai.controller");
 
 const router = express.Router();
@@ -23,6 +23,14 @@ router.post(
   requireUser,
   validate(draftReplySchema),
   asyncHandler(controller.draftReply),
+);
+
+router.post(
+  "/itineraries/suggestions",
+  requireAuth,
+  requireUser,
+  validate(itinerarySuggestionSchema),
+  asyncHandler(controller.createItinerarySuggestion),
 );
 
 module.exports = router;

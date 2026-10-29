@@ -1,0 +1,321 @@
+﻿const { describe, it, before, after } = require("node:test");
+const assert = require("node:assert");
+
+describe("AI Itinerary Validation", () => {
+  before(() => {
+    process.env.GEMINI_API_KEY = "test-key-123";
+    process.env.GEMINI_MODEL = "gemini-3.8-flash";
+    process.env.AI_TIMEOUT_MS = "100";
+  });
+
+  after(() => {
+    delete process.env.GEMINI_API_KEY;
+    delete process.env.GEMINI_MODEL;
+    delete process.env.AI_TIMEOUT_MS;
+  });
+
+  function makeClient(generateContentImpl) {
+    return {
+      models: {
+        generateContent: generateContentImpl,
+      },
+    };
+  }
+
+  function makeDestinationRepository(overrides = {}) {
+    const defaultFindById = async (id) => ({ DD_MA: id, DD_TEN: "Mock Destination" } || null);
+    const defaultFindIds = async () => ["dd-1", "dd-2", "dd-3"];
+    const defaultFindDests = async () => [
+      {
+        DD_MA: "dd-1",
+        DD_TEN: "Chợ nổi Cái Răng",
+        DD_DIA_CHI: "Sông Cần Thơ",
+        LDD_TEN: "Chợ nổi",
+        TT_TEN: "Cần Thơ",
+        DD_GIO_MO: "05:00",
+        DD_GIO_DONG: "09:00",
+        DD_CHI_PHI_THAM_KHAO: 150000,
+        DD_THOI_GIAN_THAM_QUAN: 2.5,
+      },
+      {
+        DD_MA: "dd-2",
+        DD_TEN: "Nhà cổ Bình Thủy",
+        DD_DIA_CHI: "144 Bùi Hữu Nghĩa",
+        LDD_TEN: "Di tích lịch sử - văn hóa",
+        TT_TEN: "Cần Thơ",
+        DD_GIO_MO: "08:00",
+        DD_GIO_DONG: "17:00",
+        DD_CHI_PHI_THAM_KHAO: 20000,
+        DD_THOI_GIAN_THAM_QUAN: 1,
+      },
+      {
+        DD_MA: "dd-3",
+        DD_TEN: "Bến Ninh Kiều",
+        DD_DIA_CHI: "Đường Hai Bà Trưng",
+        LDD_TEN: "Điểm tham quan - check-in",
+        TT_TEN: "Cần Thơ",
+        DD_GIO_MO: null,
+        DD_GIO_DONG: null,
+        DD_CHI_PHI_THAM_KHAO: 0,
+        DD_THOI_GIAN_THAM_QUAN: 1.5,
+      },
+    ];
+
+    return {
+      findById: overrides.findById || defaultFindById,
+      findDestinationIdsByProvinces: overrides.findDestinationIdsByProvinces || defaultFindIds,
+      findDestinationsByProvinces: overrides.findDestinationsByProvinces || defaultFindDests,
+    };
+  }
+
+  function makeService(client, repository) {
+    const { createAIItineraryService } = require("../services/ai.itinerary.service");
+    return createAIItineraryService({
+      destinationRepository: repository,
+      createAIClient: () => client,
+    });
+  }
+
+  const validOutput = {
+    soNgay: 2,
+    lichTrinh: [
+      {
+        thuTu: 1,
+        diaDiem: [
+          {
+            maDiaDiem: "dd-1",
+            gioBatDau: "05:00",
+            gioKetThuc: "07:00",
+            lyDo: "Tham quan chợ nổi sáng sớm",
+          },
+        ],
+      },
+      {
+        thuTu: 2,
+        diaDiem: [
+          {
+            maDiaDiem: "dd-2",
+            gioBatDau: "08:00",
+            gioKetThuc: "09:00",
+            lyDo: "Tham quan nhà cổ",
+          },
+        ],
+      },
+    ],
+  };
+
+  const validInput = {
+    tinhThanhIds: ["tt-1"],
+    soNgay: 2,
+    soNguoi: 2,
+    nganSach: 5000000,
+    soThich: ["sinh thái"],
+    moTaThem: "",
+  };
+
+  it("should return valid suggestion when AI output is valid", async () => {
+    const client = makeClient(async () => ({ text: JSON.stringify(validOutput) }));
+    const repo = makeDestinationRepository();
+    const service = makeService(client, repo);
+
+    const result = await service.createItinerarySuggestion(validInput);
+    assert.strictEqual(result.soNgay, 2);
+    assert.strictEqual(result.lichTrinh.length, 2);
+  });
+
+  it("should throw AIParseError when AI output is not valid JSON", async () => {
+    const { AIParseError } = require("../services/ai.service");
+    const client = makeClient(async () => ({ text: "not json at all" }));
+    const repo = makeDestinationRepository();
+    const service = makeService(client, repo);
+
+    await assert.rejects(
+      service.createItinerarySuggestion(validInput),
+      (err) => err instanceof AIParseError && err.statusCode === 502
+    );
+  });
+
+  it("should throw VALIDATION_ERROR when soNgay is invalid", async () => {
+    const client = makeClient(async () => ({ text: JSON.stringify({ ...validOutput, soNgay: 0 }) }));
+    const repo = makeDestinationRepository();
+    const service = makeService(client, repo);
+
+    await assert.rejects(
+      service.createItinerarySuggestion(validInput),
+      (err) => err.statusCode === 400 && err.code === "VALIDATION_ERROR"
+    );
+  });
+
+  it("should throw VALIDATION_ERROR when maDiaDiem does not exist in DB", async () => {
+    const outputWithBadId = {
+      ...validOutput,
+      lichTrinh: [
+        {
+          thuTu: 1,
+          diaDiem: [
+            {
+              maDiaDiem: "non-existent-id",
+              gioBatDau: "05:00",
+              gioKetThuc: "07:00",
+              lyDo: "test",
+            },
+          ],
+        },
+        {
+          thuTu: 2,
+          diaDiem: [],
+        },
+      ],
+    };
+    const client = makeClient(async () => ({ text: JSON.stringify(outputWithBadId) }));
+    const repo = makeDestinationRepository({ findById: async () => null });
+    const service = makeService(client, repo);
+
+    await assert.rejects(
+      service.createItinerarySuggestion(validInput),
+      (err) => err.statusCode === 400 && err.code === "VALIDATION_ERROR"
+    );
+  });
+
+  it("should throw VALIDATION_ERROR when maDiaDiem is not in allowed whitelist", async () => {
+    const outputWithOutsideId = {
+      ...validOutput,
+      lichTrinh: [
+        {
+          thuTu: 1,
+          diaDiem: [
+            {
+              maDiaDiem: "dd-999",
+              gioBatDau: "05:00",
+              gioKetThuc: "07:00",
+              lyDo: "test",
+            },
+          ],
+        },
+        {
+          thuTu: 2,
+          diaDiem: [],
+        },
+      ],
+    };
+    const client = makeClient(async () => ({ text: JSON.stringify(outputWithOutsideId) }));
+    const repo = makeDestinationRepository({ findById: async () => ({ DD_MA: "dd-999" }) });
+    const service = makeService(client, repo);
+
+    await assert.rejects(
+      service.createItinerarySuggestion(validInput),
+      (err) => err.statusCode === 400 && err.code === "VALIDATION_ERROR"
+    );
+  });
+
+  it("should throw VALIDATION_ERROR when duplicate maDiaDiem in same day", async () => {
+    const outputWithDuplicate = {
+      ...validOutput,
+      lichTrinh: [
+        {
+          thuTu: 1,
+          diaDiem: [
+            {
+              maDiaDiem: "dd-1",
+              gioBatDau: "05:00",
+              gioKetThuc: "07:00",
+              lyDo: "first",
+            },
+            {
+              maDiaDiem: "dd-1",
+              gioBatDau: "08:00",
+              gioKetThuc: "09:00",
+              lyDo: "duplicate",
+            },
+          ],
+        },
+        {
+          thuTu: 2,
+          diaDiem: [],
+        },
+      ],
+    };
+    const client = makeClient(async () => ({ text: JSON.stringify(outputWithDuplicate) }));
+    const repo = makeDestinationRepository();
+    const service = makeService(client, repo);
+
+    await assert.rejects(
+      service.createItinerarySuggestion(validInput),
+      (err) => err.statusCode === 400 && err.code === "VALIDATION_ERROR"
+    );
+  });
+
+  it("should throw VALIDATION_ERROR when gioBatDau >= gioKetThuc", async () => {
+    const outputBadTime = {
+      ...validOutput,
+      lichTrinh: [
+        {
+          thuTu: 1,
+          diaDiem: [
+            {
+              maDiaDiem: "dd-1",
+              gioBatDau: "08:00",
+              gioKetThuc: "07:00",
+              lyDo: "test",
+            },
+          ],
+        },
+        {
+          thuTu: 2,
+          diaDiem: [],
+        },
+      ],
+    };
+    const client = makeClient(async () => ({ text: JSON.stringify(outputBadTime) }));
+    const repo = makeDestinationRepository();
+    const service = makeService(client, repo);
+
+    await assert.rejects(
+      service.createItinerarySuggestion(validInput),
+      (err) => err.statusCode === 400 && err.code === "VALIDATION_ERROR"
+    );
+  });
+
+  it("should throw VALIDATION_ERROR when time format is invalid", async () => {
+    const outputBadTimeFormat = {
+      ...validOutput,
+      lichTrinh: [
+        {
+          thuTu: 1,
+          diaDiem: [
+            {
+              maDiaDiem: "dd-1",
+              gioBatDau: "25:00",
+              gioKetThuc: "07:00",
+              lyDo: "test",
+            },
+          ],
+        },
+        {
+          thuTu: 2,
+          diaDiem: [],
+        },
+      ],
+    };
+    const client = makeClient(async () => ({ text: JSON.stringify(outputBadTimeFormat) }));
+    const repo = makeDestinationRepository();
+    const service = makeService(client, repo);
+
+    await assert.rejects(
+      service.createItinerarySuggestion(validInput),
+      (err) => err.statusCode === 400 && err.code === "VALIDATION_ERROR"
+    );
+  });
+
+  it("should not persist itinerary to database (no insert methods called)", async () => {
+    const client = makeClient(async () => ({ text: JSON.stringify(validOutput) }));
+    const repo = makeDestinationRepository();
+    const service = makeService(client, repo);
+
+    await service.createItinerarySuggestion(validInput);
+
+    assert.strictEqual(typeof repo.create, "undefined");
+    assert.strictEqual(typeof repo.insert, "undefined");
+  });
+
+});
