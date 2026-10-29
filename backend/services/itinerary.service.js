@@ -229,11 +229,13 @@ const createItineraryService = ({
         }
       }
 
-      const uniqueTinhThanh = new Set(tinhThanhIds);
-      if (uniqueTinhThanh.size !== tinhThanhIds.length) {
-        throw new AppError("Dữ liệu không hợp lệ", 400, "VALIDATION_ERROR", [
-          { field: "tinhThanhIds", message: "Không được trùng mã tỉnh/thành" },
-        ]);
+      if (tinhThanhIds !== undefined) {
+        const uniqueTinhThanh = new Set(tinhThanhIds);
+        if (uniqueTinhThanh.size !== tinhThanhIds.length) {
+          throw new AppError("Dữ liệu không hợp lệ", 400, "VALIDATION_ERROR", [
+            { field: "tinhThanhIds", message: "Không được trùng mã tỉnh/thành" },
+          ]);
+        }
       }
 
       return await transaction(async (connection) => {
@@ -273,4 +275,3 @@ const createItineraryService = ({
 };
 
 module.exports = { createItineraryService };
-

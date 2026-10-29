@@ -135,6 +135,22 @@ describe("AI Itinerary Validation", () => {
     );
   });
 
+  it("should throw AIParseError when parsed output is not a JSON object", async () => {
+    const { AIParseError } = require("../services/ai.service");
+
+    for (const output of ["null", "[]", '"text"', "42"]) {
+      const service = makeService(
+        makeClient(async () => ({ text: output })),
+        makeDestinationRepository(),
+      );
+
+      await assert.rejects(
+        service.createItinerarySuggestion(validInput),
+        (err) => err instanceof AIParseError && err.statusCode === 502,
+      );
+    }
+  });
+
   it("should throw VALIDATION_ERROR when soNgay is invalid", async () => {
     const client = makeClient(async () => ({ text: JSON.stringify({ ...validOutput, soNgay: 0 }) }));
     const repo = makeDestinationRepository();

@@ -79,6 +79,10 @@ Thu tu bat dau tu 1 va tang dan theo tung ngay.
 `;
 };
 const validateStructure = (output, expectedSoNgay) => {
+  if (!output || typeof output !== "object" || Array.isArray(output)) {
+    throw new AIParseError();
+  }
+
   const errors = [];
 
   if (
@@ -297,4 +301,3 @@ const createAIItineraryService = ({
 };
 
 module.exports = { createAIItineraryService };
-

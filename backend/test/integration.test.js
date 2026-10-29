@@ -7,6 +7,7 @@ require("dotenv").config();
 const app = require("../app");
 const db = require("../config/db");
 const attachmentStorage = require("../utils/attachment-storage");
+const runItineraryIntegration = require("./helpers/itinerary.integration");
 
 const request = async (baseUrl, path, options = {}) => {
   const { headers = {}, responseType = "json", ...requestOptions } = options;
@@ -325,6 +326,8 @@ test("Auth/User flow với MySQL", async (t) => {
     });
     assert.equal(forbiddenDownload.status, 403);
     assert.equal(forbiddenDownload.body.error.code, "ATTACHMENT_FORBIDDEN");
+
+    await runItineraryIntegration(baseUrl);
 
     const selfLock = await request(baseUrl, `/api/admin/users/${adminId}/status`, {
       method: "PATCH",
