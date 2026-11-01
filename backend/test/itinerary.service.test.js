@@ -23,6 +23,70 @@ test("PATCH chỉ cập nhật tên lịch trình không yêu cầu tinhThanhIds
   assert.deepEqual(updatedFields, [{ ltMa: "itinerary-1", fields: { ten: "Tên mới", soNgay: undefined, nganSach: undefined } }]);
 });
 
+test("PATCH thay thế toàn bộ tỉnh, ngày và điểm khi gửi các mảng đầy đủ", async () => {
+  const mutations = [];
+  const repository = {
+    findByIdAndUser: async () => ({ LT_MA: "itinerary-1", LT_SO_NGAY: 3 }),
+    findById: async () => ({ LT_MA: "itinerary-1", LT_TEN: "Cần Thơ 2 ngày", LT_SO_NGAY: 2 }),
+    findDiaDiemTrangThai: async () => ({ DD_TRANG_THAI: "HOAT_DONG" }),
+    updateLichTrinh: async (...args) => mutations.push(["updateItinerary", ...args]),
+    deleteLichTrinhTinhThanhByLtMa: async (...args) => mutations.push(["deleteProvinces", ...args]),
+    createLichTrinhTinhThanh: async (...args) => mutations.push(["createProvince", ...args]),
+    deleteNgayLichTrinhByLtMa: async (...args) => mutations.push(["deleteDays", ...args]),
+    createNgayLichTrinh: async (...args) => mutations.push(["createDay", ...args]),
+    createDiemThamQuan: async (...args) => mutations.push(["createStop", ...args]),
+    findTinhThanhByLtMa: async () => [],
+    findNgayLichTrinhByLtMa: async () => [],
+  };
+  const service = createItineraryService({
+    itineraryRepository: repository,
+    transaction: async (work) => work({}),
+  });
+
+  await service.updateItinerary("user-1", "itinerary-1", {
+    soNgay: 2,
+    tinhThanhIds: ["province-keep", "province-add"],
+    ngayLichTrinh: [
+      {
+        soThuTu: 1,
+        diemThamQuan: [
+          { diaDiemMa: "destination-keep", gioBatDau: "08:00", gioKetThuc: "09:00" },
+          { diaDiemMa: "destination-add", gioBatDau: "10:00", gioKetThuc: "11:00" },
+        ],
+      },
+      {
+        soThuTu: 2,
+        diemThamQuan: [
+          { diaDiemMa: "destination-day-two", gioBatDau: "08:00", gioKetThuc: "09:00" },
+        ],
+      },
+    ],
+  });
+
+  assert.deepEqual(mutations.map(([name]) => name), [
+    "updateItinerary",
+    "deleteProvinces",
+    "createProvince",
+    "createProvince",
+    "deleteDays",
+    "createDay",
+    "createStop",
+    "createStop",
+    "createDay",
+    "createStop",
+  ]);
+  assert.deepEqual(mutations.slice(1, 5), [
+    ["deleteProvinces", "itinerary-1", {}],
+    ["createProvince", "itinerary-1", "province-keep", {}],
+    ["createProvince", "itinerary-1", "province-add", {}],
+    ["deleteDays", "itinerary-1", {}],
+  ]);
+  assert.deepEqual(
+    mutations.filter(([name]) => name === "createStop").map(([, , , ddMa]) => ddMa),
+    ["destination-keep", "destination-add", "destination-day-two"],
+  );
+});
+
 test("không cho thêm địa điểm đã ngừng hoạt động vào lịch trình", async () => {
   const repository = {
     findDiaDiemTrangThai: async () => ({ DD_TRANG_THAI: "NGUNG_SU_DUNG" }),

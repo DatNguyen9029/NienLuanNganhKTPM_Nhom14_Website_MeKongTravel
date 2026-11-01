@@ -4,7 +4,7 @@ const jwt = require("jsonwebtoken");
 
 process.env.JWT_SECRET = "test-secret-for-auth-middleware";
 
-const { requireAuth, requireAdmin } = require("../middleware/auth.middleware");
+const { createAuthMiddleware } = require("../middleware/auth.middleware");
 
 const createResponse = () => {
   const response = {
@@ -29,80 +29,111 @@ const createRequest = (authorization) => ({
   },
 });
 
-test("requireAuth từ chối request không có token", () => {
+const createToken = (payload = { sub: "7", role: "USER" }, options = {}) =>
+  jwt.sign(payload, process.env.JWT_SECRET, { algorithm: "HS256", ...options });
+
+const runMiddleware = async (middleware, req, res) => {
+  let nextCalled = false;
+  let nextError;
+
+  await middleware(req, res, (error) => {
+    if (error) {
+      nextError = error;
+    } else {
+      nextCalled = true;
+    }
+  });
+
+  if (nextError) throw nextError;
+  return nextCalled;
+};
+
+test("requireAuth từ chối request không có token", async () => {
+  const { requireAuth } = createAuthMiddleware();
   const req = createRequest();
   const res = createResponse();
-  let nextCalled = false;
 
-  requireAuth(req, res, () => {
-    nextCalled = true;
-  });
+  const nextCalled = await runMiddleware(requireAuth, req, res);
 
   assert.equal(res.statusCode, 401);
   assert.equal(res.body.error.code, "AUTH_TOKEN_MISSING");
   assert.equal(nextCalled, false);
 });
 
-test("requireAuth gắn payload vào req.user khi token hợp lệ", () => {
-  const token = jwt.sign({ sub: "7", role: "USER" }, process.env.JWT_SECRET, {
-    algorithm: "HS256",
+test("requireAuth nạp trạng thái và vai trò hiện tại từ repository", async () => {
+  const { requireAuth } = createAuthMiddleware({
+    userRepository: {
+      findAuthById: async (userId) => {
+        assert.equal(userId, "7");
+        return { ND_MA: "7", ND_VAI_TRO: "USER", ND_TRANG_THAI: "HOAT_DONG" };
+      },
+    },
   });
-  const req = createRequest(`Bearer ${token}`);
+  const req = createRequest(`Bearer ${createToken()}`);
   const res = createResponse();
-  let nextCalled = false;
 
-  requireAuth(req, res, () => {
-    nextCalled = true;
-  });
+  const nextCalled = await runMiddleware(requireAuth, req, res);
 
   assert.equal(nextCalled, true);
   assert.equal(req.user.sub, "7");
+  assert.equal(req.user.role, "USER");
+  assert.deepEqual(req.user.roles, ["USER"]);
   assert.equal(res.statusCode, null);
 });
 
-test("requireAuth phân biệt token hết hạn", () => {
-  const token = jwt.sign({ sub: "7" }, process.env.JWT_SECRET, {
-    algorithm: "HS256",
-    expiresIn: -1,
+test("token đã cấp mất hiệu lực khi tài khoản bị khóa và không giữ quyền ADMIN sau khi hạ quyền", async () => {
+  let currentUser = { ND_MA: "7", ND_VAI_TRO: "ADMIN", ND_TRANG_THAI: "HOAT_DONG" };
+  const { requireAuth, requireAdmin } = createAuthMiddleware({
+    userRepository: { findAuthById: async () => currentUser },
   });
+  const authorization = `Bearer ${createToken({ sub: "7", role: "ADMIN", roles: ["ADMIN"] })}`;
+
+  const initiallyAllowed = createResponse();
+  assert.equal(
+    await runMiddleware(requireAdmin, createRequest(authorization), initiallyAllowed),
+    true,
+  );
+
+  currentUser = { ...currentUser, ND_TRANG_THAI: "DA_KHOA" };
+  const lockedResponse = createResponse();
+  assert.equal(
+    await runMiddleware(requireAuth, createRequest(authorization), lockedResponse),
+    false,
+  );
+  assert.equal(lockedResponse.statusCode, 401);
+  assert.equal(lockedResponse.body.error.code, "AUTH_ACCOUNT_LOCKED");
+
+  currentUser = { ...currentUser, ND_TRANG_THAI: "HOAT_DONG", ND_VAI_TRO: "USER" };
+  const demotedResponse = createResponse();
+  assert.equal(
+    await runMiddleware(requireAdmin, createRequest(authorization), demotedResponse),
+    false,
+  );
+  assert.equal(demotedResponse.statusCode, 403);
+  assert.equal(demotedResponse.body.error.code, "AUTH_ADMIN_REQUIRED");
+});
+
+test("requireAuth phân biệt token hết hạn", async () => {
+  const { requireAuth } = createAuthMiddleware();
+  const token = createToken({ sub: "7" }, { expiresIn: -1 });
   const req = createRequest(`Bearer ${token}`);
   const res = createResponse();
 
-  requireAuth(req, res, () => {});
+  await runMiddleware(requireAuth, req, res);
 
   assert.equal(res.statusCode, 401);
   assert.equal(res.body.error.code, "AUTH_TOKEN_EXPIRED");
 });
 
-test("requireAdmin từ chối user thường và cho phép admin", () => {
-  const userToken = jwt.sign({ sub: "7", role: "USER" }, process.env.JWT_SECRET);
-  const userReq = createRequest(`Bearer ${userToken}`);
-  const userRes = createResponse();
-  requireAdmin(userReq, userRes, () => {});
-  assert.equal(userRes.statusCode, 403);
-  assert.equal(userRes.body.error.code, "AUTH_ADMIN_REQUIRED");
-
-  const adminToken = jwt.sign({ sub: "1", role: "ADMIN" }, process.env.JWT_SECRET);
-  const adminReq = createRequest(`Bearer ${adminToken}`);
-  const adminRes = createResponse();
-  let nextCalled = false;
-  requireAdmin(adminReq, adminRes, () => {
-    nextCalled = true;
+test("requireAuth từ chối token có tài khoản không còn tồn tại", async () => {
+  const { requireAuth } = createAuthMiddleware({
+    userRepository: { findAuthById: async () => null },
   });
-  assert.equal(nextCalled, true);
-  assert.equal(adminRes.statusCode, null);
-});
-
-test("requireAdmin nhận đúng vai trò ND_VAI_TRO của schema nhóm", () => {
-  const token = jwt.sign({ sub: "admin-1", ND_VAI_TRO: "ADMIN" }, process.env.JWT_SECRET);
-  const req = createRequest(`Bearer ${token}`);
+  const req = createRequest(`Bearer ${createToken()}`);
   const res = createResponse();
-  let nextCalled = false;
 
-  requireAdmin(req, res, () => {
-    nextCalled = true;
-  });
+  await runMiddleware(requireAuth, req, res);
 
-  assert.equal(nextCalled, true);
-  assert.equal(res.statusCode, null);
+  assert.equal(res.statusCode, 401);
+  assert.equal(res.body.error.code, "AUTH_ACCOUNT_NOT_FOUND");
 });

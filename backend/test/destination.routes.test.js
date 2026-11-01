@@ -6,6 +6,7 @@ const jwt = require("jsonwebtoken");
 process.env.JWT_SECRET ||= "test-secret-for-destination-routes";
 
 const app = require("../app");
+const userRepository = require("../repositories/user.repository");
 
 const startServer = () =>
   new Promise((resolve) => {
@@ -27,7 +28,12 @@ const bearer = (role) => ({
 });
 
 // Các trường hợp dưới đây bị chặn trước khi chạm tới database nên không cần MySQL.
-test("route địa điểm validate query và phân quyền admin", async () => {
+test("route địa điểm validate query và phân quyền admin", async (t) => {
+  t.mock.method(userRepository, "findAuthById", async (userId) => ({
+    ND_MA: userId,
+    ND_VAI_TRO: userId.startsWith("ADMIN") ? "ADMIN" : "USER",
+    ND_TRANG_THAI: "HOAT_DONG",
+  }));
   const server = await startServer();
 
   try {

@@ -44,6 +44,11 @@ test("app tích hợp health, validation và auth route", async (t) => {
   const createdSupportRequests = [];
   const createdAttachments = [];
   const removedFiles = [];
+  t.mock.method(userRepository, "findAuthById", async (userId) => ({
+    ND_MA: userId,
+    ND_VAI_TRO: userId === "admin-1" ? "ADMIN" : "USER",
+    ND_TRANG_THAI: "HOAT_DONG",
+  }));
   t.mock.method(userRepository, "findAll", async (filters) => {
     receivedFilters = filters;
     return {

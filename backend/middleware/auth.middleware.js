@@ -1,5 +1,6 @@
 const jwt = require("jsonwebtoken");
 
+const defaultUserRepository = require("../repositories/user.repository");
 const { getJwtSecret } = require("../utils/jwt");
 
 const authError = (res, status, code, message) =>
@@ -51,14 +52,6 @@ const verifyRequestToken = (req, res) => {
   }
 };
 
-const requireAuth = (req, res, next) => {
-  const payload = verifyRequestToken(req, res);
-  if (!payload) return;
-
-  req.user = payload;
-  next();
-};
-
 const getRole = (user) => {
   if (!user) return null;
   if (Array.isArray(user.roles)) return user.roles.map(String).map((role) => role.toUpperCase());
@@ -67,18 +60,68 @@ const getRole = (user) => {
   return role ? [String(role).toUpperCase()] : [];
 };
 
-const requireAdmin = (req, res, next) => {
-  if (!req.user) {
+const createAuthMiddleware = ({ userRepository = defaultUserRepository } = {}) => {
+  const loadCurrentUser = async (req, res) => {
     const payload = verifyRequestToken(req, res);
-    if (!payload) return;
-    req.user = payload;
-  }
+    if (!payload) return null;
 
-  if (!getRole(req.user).includes("ADMIN")) {
-    return authError(res, 403, "AUTH_ADMIN_REQUIRED", "Bạn không có quyền quản trị");
-  }
+    if (typeof payload.sub !== "string" || !payload.sub.trim()) {
+      authError(res, 401, "AUTH_TOKEN_INVALID", "Token không hợp lệ");
+      return null;
+    }
 
-  next();
+    const user = await userRepository.findAuthById(payload.sub);
+    if (!user) {
+      authError(res, 401, "AUTH_ACCOUNT_NOT_FOUND", "Tài khoản không còn tồn tại");
+      return null;
+    }
+
+    if (user.ND_TRANG_THAI !== "HOAT_DONG") {
+      authError(res, 401, "AUTH_ACCOUNT_LOCKED", "Tài khoản đã bị khóa");
+      return null;
+    }
+
+    req.user = {
+      ...payload,
+      role: user.ND_VAI_TRO,
+      roles: [user.ND_VAI_TRO],
+    };
+    return req.user;
+  };
+
+  const requireAuth = async (req, res, next) => {
+    try {
+      if (!await loadCurrentUser(req, res)) return;
+      next();
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  const requireAdmin = async (req, res, next) => {
+    try {
+      const user = req.user || await loadCurrentUser(req, res);
+      if (!user) return;
+
+      if (!getRole(user).includes("ADMIN")) {
+        return authError(res, 403, "AUTH_ADMIN_REQUIRED", "Bạn không có quyền quản trị");
+      }
+
+      next();
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  return { requireAuth, requireAdmin };
 };
 
-module.exports = { getBearerToken, getRole, requireAuth, requireAdmin };
+const { requireAuth, requireAdmin } = createAuthMiddleware();
+
+module.exports = {
+  createAuthMiddleware,
+  getBearerToken,
+  getRole,
+  requireAuth,
+  requireAdmin,
+};

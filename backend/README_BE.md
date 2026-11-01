@@ -1,0 +1,72 @@
+# Mekong Travel - Backend
+
+API Node.js/Express, MySQL cho website du lịch Đồng bằng sông Cửu Long. Hướng dẫn tích hợp dành cho frontend nằm trong [README_FE.md](./README_FE.md).
+
+## Chạy local
+
+```powershell
+Copy-Item .env.example .env
+# Cấu hình DB và JWT_SECRET trong .env (MySQL mặc định của nhóm: localhost:3307)
+npm install
+npm run db:init
+npm run db:seed
+npm start
+```
+
+Server mặc định: `http://localhost:3000`. Dùng `npm run dev` để chạy chế độ watch; `GET /api/health` kiểm tra server.
+
+## API
+
+Endpoint cần đăng nhập nhận JWT qua header `Authorization: Bearer <accessToken>`.
+
+| Nhóm | Endpoint | Quyền | Chức năng |
+| --- | --- | --- | --- |
+| Auth | `POST /api/auth/register`, `POST /api/auth/login` | Công khai | Đăng ký, đăng nhập |
+| Auth | `POST /api/auth/logout` | User | Xác nhận logout (stateless) |
+| User | `GET/PATCH /api/users/me` | User | Xem/cập nhật hồ sơ |
+| Admin | `GET /api/admin/users`, `PATCH /api/admin/users/:id/status` | Admin | Danh sách, khóa/mở khóa tài khoản |
+| Địa điểm | `GET /api/destinations`, `GET /api/destinations/:id` | Công khai; token tùy chọn | Tìm kiếm, lọc, phân trang, xem chi tiết |
+| Địa điểm | `GET /api/provinces`, `GET /api/destination-types`, `GET /api/destination-types/:id` | Công khai | Tỉnh/thành và loại địa điểm |
+| Admin | `/api/admin/destinations`, `/api/admin/destination-types` | Admin | CRUD địa điểm và loại địa điểm |
+| Lịch trình | `POST/GET /api/itineraries`, `GET/PATCH /api/itineraries/:id` | User | Tạo, xem, cập nhật lịch trình của mình |
+| Hỗ trợ | `POST /api/support`, `POST /api/support/:id/attachments` | User | Tạo yêu cầu, tải tệp đính kèm |
+| Hỗ trợ | `GET /api/support/attachments/:attachmentId/download` | Owner/Admin | Tải tệp sau khi xác thực quyền |
+| Admin | `GET /api/admin/support`, `GET/PATCH /api/admin/support/:id` | Admin | Quản lý yêu cầu và lịch sử xử lý |
+
+`GET /api/destinations` hỗ trợ `keyword`, `provinceId`, `typeId`, `status`, `page` (mặc định 1), `pageSize` (mặc định 20, tối đa 100). Guest/User chỉ xem địa điểm đang hoạt động; Admin xem được mọi trạng thái. Xóa địa điểm là chuyển trạng thái, không xóa vật lý.
+
+### Hợp đồng lịch trình
+
+- Lịch trình thuộc người dùng theo `sub` trong JWT; không cho xem/sửa dữ liệu của người khác.
+- Tạo/cập nhật dữ liệu lịch trình chạy trong transaction. Mỗi ngày cần ít nhất một điểm; `soNgay` tối đa 7 và phải khớp số ngày gửi.
+- `PATCH` chỉ cập nhật các trường metadata được gửi. Nếu gửi `tinhThanhIds`, danh sách tỉnh/thành được thay toàn bộ.
+- Nếu gửi `ngayLichTrinh`, backend xóa và tạo lại toàn bộ ngày/điểm theo payload. Ngày/điểm cần giữ phải được gửi lại; bỏ khỏi payload nghĩa là xóa. Khi đổi `soNgay`, bắt buộc gửi đủ `ngayLichTrinh`.
+- Địa điểm ngừng sử dụng không được thêm mới. Trùng đề xuất AI đã lưu trả `409 DE_XUAT_DA_LUU`.
+
+### JWT và phân quyền (T23)
+
+JWT dùng HS256, claim `sub` là `ND_MA`, thời hạn lấy từ `JWT_EXPIRES_IN` (mặc định 1 giờ). Mỗi request có token tra trạng thái/vai trò tài khoản hiện tại từ DB:
+
+- Tài khoản không tồn tại: `401 AUTH_ACCOUNT_NOT_FOUND`.
+- Tài khoản bị khóa: `401 AUTH_ACCOUNT_LOCKED`.
+- Tài khoản đã hạ quyền nhưng gọi API Admin: `403 AUTH_ADMIN_REQUIRED`.
+
+Không dùng blacklist/session table. Logout chỉ xác nhận request; client chịu trách nhiệm xóa token. Token bị sao chép vẫn có thể dùng đến khi hết hạn, trừ khi tài khoản bị khóa/xóa.
+
+### Response và lỗi
+
+Thành công có dạng `{ "success": true, "data": ... }`; lỗi có dạng `{ "success": false, "error": { "code": "...", "message": "...", "details": [] } }`. Joi từ chối field ngoài contract; password hash, stack trace và thông tin kết nối không trả về client.
+
+Các mã thường gặp: `VALIDATION_ERROR`, `AUTH_TOKEN_MISSING`, `AUTH_TOKEN_INVALID`, `AUTH_TOKEN_EXPIRED`, `AUTH_ACCOUNT_NOT_FOUND`, `AUTH_ACCOUNT_LOCKED`, `AUTH_INVALID_CREDENTIALS`, `AUTH_ADMIN_REQUIRED`, `AUTH_USER_REQUIRED`, `RESOURCE_NOT_FOUND`, `ITINERARY_FORBIDDEN`, `DE_XUAT_DA_LUU`, `ACCOUNT_EXISTS`, `DESTINATION_EXISTS`, `DESTINATION_TYPE_EXISTS`, `DESTINATION_TYPE_IN_USE`.
+
+## Database và kiểm thử
+
+`database/schema.sql` định nghĩa 11 bảng nghiệp vụ. `npm run db:init` tạo database theo `DB_NAME` và khởi tạo schema; `npm run db:seed` nạp dữ liệu demo (13 tỉnh/thành, 7 loại, 37 địa điểm; có thể chạy lại).
+
+```powershell
+npm test
+npm run test:integration
+npm run test:integration:destinations
+```
+
+`npm test` chạy unit/smoke tests. Integration tests cần MySQL tại `localhost:3307`; nếu không sẵn sàng chúng được skip. Không commit `.env`, mật khẩu, JWT secret hoặc API key.

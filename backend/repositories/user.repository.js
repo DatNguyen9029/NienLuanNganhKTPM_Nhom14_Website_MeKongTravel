@@ -40,6 +40,17 @@ const createUserRepository = (database = db) => {
     return rows[0] || null;
   };
 
+  const findAuthById = async (userId) => {
+    const [rows] = await database.execute(
+      `SELECT ND_MA, ND_VAI_TRO, ND_TRANG_THAI
+         FROM NGUOI_DUNG
+        WHERE ND_MA = ?
+        LIMIT 1`,
+      [userId],
+    );
+    return rows[0] || null;
+  };
+
   const create = async ({ hoTen, email, passwordHash }) => {
     const userId = crypto.randomUUID();
 
@@ -108,7 +119,7 @@ const createUserRepository = (database = db) => {
     return { users, total: Number(countRows[0]?.total || 0) };
   };
 
-  return { findByEmail, findById, create, updateName, updateStatus, findAll };
+  return { findByEmail, findById, findAuthById, create, updateName, updateStatus, findAll };
 };
 
 module.exports = { ...createUserRepository(), createUserRepository };
