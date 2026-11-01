@@ -38,6 +38,15 @@ Chạy kiểm thử adapter mock API bằng `npm test` (2xx, 4xx, 401/403, 5xx, 
 - Nút Cập nhật chỉ bật khi họ tên thay đổi. Hủy khôi phục giá trị đã tải và không gửi request; lỗi API/validation được hiển thị trên trang.
 - Đăng xuất trong menu tài khoản User hoặc cuối sidebar Admin yêu cầu xác nhận. Khi đồng ý, client gọi `POST /api/auth/logout`, xóa access token và auth state rồi điều hướng về trang chủ; Hủy giữ phiên. Nếu máy chủ không xác nhận được, client vẫn xóa phiên cục bộ và thông báo.
 
+## Quản lý người dùng dành cho Admin (T41)
+
+- `/admin/users` dùng lại `AdminRoute`, `AdminLayout`, phiên đăng nhập và Axios client hiện có.
+- Danh sách lấy từ `GET /api/admin/users`, hỗ trợ tìm theo họ tên/email, lọc trạng thái và phân trang server-side mặc định 20 người/trang.
+- Admin có thể xem chi tiết từ dữ liệu danh sách và khóa/mở khóa qua `PATCH /api/admin/users/:id/status`; thao tác tự khóa tài khoản đang đăng nhập bị vô hiệu hóa ở giao diện và tiếp tục được Backend kiểm tra.
+- Tìm kiếm được debounce; request cũ bị hủy và không được ghi đè kết quả mới. Trang tự điều chỉnh khi tổng số bản ghi giảm sau cập nhật.
+
+Chạy kiểm tra T41 cùng toàn bộ Frontend bằng `npm test`, `npm run lint` và `npm run build` trong thư mục `frontend`.
+
 ## Đăng nhập và phiên người dùng (T23)
 
 - Gọi `POST /api/auth/login`; dùng `data.accessToken` làm Bearer token cho API cần đăng nhập.

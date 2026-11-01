@@ -11,6 +11,7 @@ import HomePage from './pages/HomePage'
 import LoginPage from './pages/LoginPage'
 import RegisterPage from './pages/RegisterPage'
 import AccountPage from './pages/AccountPage'
+import AdminUsersPage from './pages/AdminUsersPage'
 
 const pages = [
   { path: '/destinations', title: 'Địa điểm', description: 'Tìm kiếm và khám phá các địa điểm du lịch.', isPublic: true },
@@ -77,7 +78,9 @@ function AppRoutes() {
             key={path}
             index={path === '/admin'}
             path={path === '/admin' ? undefined : path.replace('/admin/', '')}
-            element={<PagePlaceholder title={title} description={description} />}
+            element={path === '/admin/users'
+              ? <AdminUsersPage />
+              : <PagePlaceholder title={title} description={description} />}
           />
         ))}
       </Route>
