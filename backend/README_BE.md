@@ -1,6 +1,6 @@
 # Mekong Travel - Backend
 
-API Node.js/Express, MySQL cho website du lịch Đồng bằng sông Cửu Long. Hướng dẫn tích hợp dành cho frontend nằm trong [README_FE.md](./README_FE.md).
+API Node.js/Express, MySQL cho website du lịch Đồng bằng sông Cửu Long. Hướng dẫn setup/tích hợp frontend nằm trong [README_FE.md](../frontend/README_FE.md).
 
 ## Chạy local
 

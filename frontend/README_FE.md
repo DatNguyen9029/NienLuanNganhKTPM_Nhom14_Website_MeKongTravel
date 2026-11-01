@@ -1,6 +1,23 @@
-# Hướng dẫn frontend tích hợp API
+# Frontend setup và tích hợp API
 
-API base URL khi chạy local: `http://localhost:3000`. [README_BE.md](./README_BE.md) và code validator là nguồn chuẩn cho endpoint, schema request/response và quy tắc validation.
+React + Vite; dùng React Router, Axios, Ant Design và dnd-kit theo tài liệu Thiết kế.
+
+## Chạy local (T25)
+
+```powershell
+Copy-Item .env.example .env.local
+npm install
+npm run dev
+```
+
+API base URL mặc định: `http://localhost:3000/api`; đổi bằng `VITE_API_BASE_URL`. Không đặt Gemini/API key, JWT secret hay thông tin database trong biến `VITE_*`. Xem [README_BE.md](../backend/README_BE.md) để biết endpoint và contract API đầy đủ.
+
+## Layout và route (T26)
+
+- User/public: thanh điều hướng trên cùng, menu thu gọn trên mobile; route `/`, `/destinations`, `/itineraries/new`, `/itineraries`, `/support`, `/account`, `/login`, `/register`.
+- Admin: sidebar trái ở `/admin`, `/admin/destinations`, `/admin/users`, `/admin/support`; chuyển thành drawer trên mobile.
+- Route user yêu cầu session; route admin yêu cầu role `ADMIN`. Các trang nghiệp vụ hiện là placeholder để task sau triển khai.
+- Component dùng chung: `FormField` (Ant Design Form validation), `ConfirmAction` (modal xác nhận), `LoadingState`, `EmptyState`, `ErrorState`, `FormErrorState`.
 
 ## Đăng nhập và phiên người dùng (T23)
 
