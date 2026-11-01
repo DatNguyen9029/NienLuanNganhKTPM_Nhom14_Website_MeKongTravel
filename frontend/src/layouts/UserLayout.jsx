@@ -3,6 +3,7 @@ import { Avatar, Button, Drawer, Dropdown, Layout, Menu } from 'antd'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { DownOutlined, EnvironmentOutlined, MenuOutlined, UserOutlined } from '@ant-design/icons'
 import { useAuth } from '../auth/useAuth'
+import useLogout from '../auth/useLogout'
 
 const baseItems = [
   { key: '/destinations', label: <Link to="/destinations">Địa điểm</Link> },
@@ -12,10 +13,11 @@ const baseItems = [
 ]
 
 export default function UserLayout() {
-  const { user, role, clearSession } = useAuth()
+  const { user, role } = useAuth()
   const [drawerOpen, setDrawerOpen] = useState(false)
   const location = useLocation()
   const navigate = useNavigate()
+  const confirmLogout = useLogout()
   const isAdmin = role?.toUpperCase() === 'ADMIN'
   const items = user
     ? baseItems
@@ -28,8 +30,7 @@ export default function UserLayout() {
 
   const handleAccountAction = ({ key }) => {
     if (key === 'logout') {
-      clearSession()
-      navigate('/')
+      confirmLogout()
       return
     }
     navigate(key === 'admin' ? '/admin' : `/${key}`)

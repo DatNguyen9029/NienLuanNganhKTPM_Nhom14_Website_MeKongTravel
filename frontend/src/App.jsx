@@ -1,4 +1,5 @@
-import { ConfigProvider } from 'antd'
+import { useEffect } from 'react'
+import { App as AntdApp, ConfigProvider } from 'antd'
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { AuthProvider } from './auth/AuthProvider'
 import { useAuth } from './auth/useAuth'
@@ -9,6 +10,7 @@ import PagePlaceholder from './pages/PagePlaceholder'
 import HomePage from './pages/HomePage'
 import LoginPage from './pages/LoginPage'
 import RegisterPage from './pages/RegisterPage'
+import AccountPage from './pages/AccountPage'
 
 const pages = [
   { path: '/destinations', title: 'Địa điểm', description: 'Tìm kiếm và khám phá các địa điểm du lịch.', isPublic: true },
@@ -26,19 +28,29 @@ const adminPages = [
 ]
 
 function RequireUser({ children }) {
-  const { user } = useAuth()
+  const { user, logoutRedirectPending } = useAuth()
   const location = useLocation()
-  return user ? children : <Navigate to="/login" replace state={{ from: location }} />
+  if (user) return children
+  return <Navigate to={logoutRedirectPending ? '/' : '/login'} replace state={{ from: location }} />
 }
 
 function AdminRoute() {
-  const { role } = useAuth()
-  if (!role) return <Navigate to="/login" replace />
+  const { role, logoutRedirectPending } = useAuth()
+  if (!role) return <Navigate to={logoutRedirectPending ? '/' : '/login'} replace />
   if (role.toUpperCase() !== 'ADMIN') return <Navigate to="/" replace />
   return <AdminLayout />
 }
 
 function AppRoutes() {
+  const location = useLocation()
+  const { logoutRedirectPending, resetLogoutRedirect } = useAuth()
+
+  useEffect(() => {
+    if (logoutRedirectPending && location.pathname === '/') {
+      resetLogoutRedirect()
+    }
+  }, [location.pathname, logoutRedirectPending, resetLogoutRedirect])
+
   return (
     <Routes>
       <Route element={<UserLayout />}>
@@ -49,7 +61,11 @@ function AppRoutes() {
             path={path}
             element={isPublic
               ? <PagePlaceholder title={title} description={description} />
-              : <RequireUser><PagePlaceholder title={title} description={description} /></RequireUser>}
+              : <RequireUser>
+                {path === '/account'
+                  ? <AccountPage />
+                  : <PagePlaceholder title={title} description={description} />}
+              </RequireUser>}
           />
         ))}
         <Route path="/login" element={<LoginPage />} />
@@ -83,11 +99,13 @@ function App() {
         },
       }}
     >
-      <AuthProvider>
-        <BrowserRouter>
-          <AppRoutes />
-        </BrowserRouter>
-      </AuthProvider>
+      <AntdApp>
+        <AuthProvider>
+          <BrowserRouter>
+            <AppRoutes />
+          </BrowserRouter>
+        </AuthProvider>
+      </AntdApp>
     </ConfigProvider>
   )
 }

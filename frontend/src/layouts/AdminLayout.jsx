@@ -1,14 +1,16 @@
 import { useState } from 'react'
 import { Avatar, Button, Drawer, Layout, Menu } from 'antd'
-import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { Link, Outlet, useLocation } from 'react-router-dom'
 import {
   EnvironmentOutlined,
+  LogoutOutlined,
   MenuUnfoldOutlined,
   MessageOutlined,
   TeamOutlined,
   UserOutlined,
 } from '@ant-design/icons'
 import { useAuth } from '../auth/useAuth'
+import useLogout from '../auth/useLogout'
 
 const adminItems = [
   { key: '/admin', icon: <MenuUnfoldOutlined />, label: <Link to="/admin">Tổng quan</Link> },
@@ -20,19 +22,14 @@ const adminItems = [
 export default function AdminLayout() {
   const [drawerOpen, setDrawerOpen] = useState(false)
   const location = useLocation()
-  const navigate = useNavigate()
-  const { user, clearSession } = useAuth()
+  const { user } = useAuth()
+  const confirmLogout = useLogout()
   const selectedKey = location.pathname === '/admin'
     ? '/admin'
     : adminItems.find(({ key }) => key !== '/admin' && location.pathname.startsWith(key))?.key
 
-  const handleLogout = () => {
-    clearSession()
-    navigate('/')
-  }
-
   const sidebar = (
-    <>
+    <div className="admin-sider-content">
       <Link className="admin-brand" to="/admin">
         <span className="brand-mark"><EnvironmentOutlined /></span>
         <span>Mekong Admin</span>
@@ -45,7 +42,21 @@ export default function AdminLayout() {
         items={adminItems}
         onClick={() => setDrawerOpen(false)}
       />
-    </>
+      <div className="admin-sidebar-footer">
+        <Button
+          block
+          type="text"
+          danger
+          icon={<LogoutOutlined />}
+          onClick={() => {
+            setDrawerOpen(false)
+            confirmLogout()
+          }}
+        >
+          Đăng xuất
+        </Button>
+      </div>
+    </div>
   )
 
   return (
@@ -54,7 +65,7 @@ export default function AdminLayout() {
         className="admin-sider"
         width={248}
       >
-        <div className="admin-sider-content">{sidebar}</div>
+        {sidebar}
       </Layout.Sider>
       <Drawer
         title={<Link className="brand" to="/admin">Mekong Admin</Link>}
@@ -62,6 +73,7 @@ export default function AdminLayout() {
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
         size="default"
+        styles={{ body: { padding: 0 } }}
       >
         {sidebar}
       </Drawer>
@@ -75,7 +87,6 @@ export default function AdminLayout() {
           />
           <Avatar icon={<UserOutlined />} />
           <span>{user?.ND_HO_TEN || 'Quản trị viên'}</span>
-          <Button type="link" onClick={handleLogout}>Đăng xuất</Button>
         </header>
         <main className="admin-content"><Outlet /></main>
       </Layout>
