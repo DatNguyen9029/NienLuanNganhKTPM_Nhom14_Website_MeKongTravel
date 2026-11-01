@@ -1,5 +1,5 @@
 import { ConfigProvider } from 'antd'
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { AuthProvider } from './auth/AuthProvider'
 import { useAuth } from './auth/useAuth'
 import AdminLayout from './layouts/AdminLayout'
@@ -7,6 +7,8 @@ import UserLayout from './layouts/UserLayout'
 import NotFoundPage from './pages/NotFoundPage'
 import PagePlaceholder from './pages/PagePlaceholder'
 import HomePage from './pages/HomePage'
+import LoginPage from './pages/LoginPage'
+import RegisterPage from './pages/RegisterPage'
 
 const pages = [
   { path: '/destinations', title: 'Địa điểm', description: 'Tìm kiếm và khám phá các địa điểm du lịch.', isPublic: true },
@@ -14,8 +16,6 @@ const pages = [
   { path: '/itineraries', title: 'Lịch trình của tôi', description: 'Xem và quản lý các lịch trình đã lưu.' },
   { path: '/support', title: 'Hỗ trợ', description: 'Gửi yêu cầu và theo dõi hỗ trợ từ đội ngũ.' },
   { path: '/account', title: 'Tài khoản', description: 'Quản lý thông tin tài khoản của bạn.' },
-  { path: '/login', title: 'Đăng nhập', description: 'Đăng nhập để lưu lịch trình và sử dụng các chức năng cá nhân.', isPublic: true },
-  { path: '/register', title: 'Tạo tài khoản', description: 'Đăng ký tài khoản để bắt đầu lên kế hoạch.', isPublic: true },
 ]
 
 const adminPages = [
@@ -27,7 +27,8 @@ const adminPages = [
 
 function RequireUser({ children }) {
   const { user } = useAuth()
-  return user ? children : <Navigate to="/login" replace />
+  const location = useLocation()
+  return user ? children : <Navigate to="/login" replace state={{ from: location }} />
 }
 
 function AdminRoute() {
@@ -51,6 +52,8 @@ function AppRoutes() {
               : <RequireUser><PagePlaceholder title={title} description={description} /></RequireUser>}
           />
         ))}
+        <Route path="/login" element={<LoginPage />} />
+        <Route path="/register" element={<RegisterPage />} />
       </Route>
       <Route path="/admin" element={<AdminRoute />}>
         {adminPages.map(({ path, title, description }) => (

@@ -83,7 +83,7 @@ export default function UserLayout() {
         placement="right"
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
-        width={300}
+        size="default"
       >
         {menu}
         <div style={{ padding: '16px' }}>

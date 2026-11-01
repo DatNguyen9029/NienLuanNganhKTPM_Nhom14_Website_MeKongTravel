@@ -6,6 +6,8 @@ export default function FormField({
   required = false,
   rules = [],
   type = 'text',
+  normalize,
+  dependencies,
   ...inputProps
 }) {
   const FieldInput = type === 'password' ? Input.Password : Input
@@ -14,7 +16,14 @@ export default function FormField({
     : rules
 
   return (
-    <Form.Item label={label} name={name} rules={fieldRules} required={required}>
+    <Form.Item
+      label={label}
+      name={name}
+      rules={fieldRules}
+      required={required}
+      normalize={normalize}
+      dependencies={dependencies}
+    >
       <FieldInput {...inputProps} />
     </Form.Item>
   )

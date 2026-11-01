@@ -19,7 +19,7 @@ export function ErrorState({ title = 'Không thể tải dữ liệu', descripti
     <Alert
       type="error"
       showIcon
-      message={title}
+      title={title}
       description={description}
       action={onRetry ? <Button type="link" size="small" onClick={onRetry}>Thử lại</Button> : undefined}
     />

@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { AuthContext } from './auth-context'
+import { AUTH_EXPIRED_EVENT } from '../lib/auth-events.js'
 
 const getStoredUser = () => {
   if (!localStorage.getItem('accessToken')) {
@@ -21,6 +22,17 @@ const getStoredUser = () => {
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(getStoredUser)
+
+  useEffect(() => {
+    const handleAuthExpired = () => {
+      localStorage.removeItem('accessToken')
+      localStorage.removeItem('authUser')
+      setUser(null)
+    }
+
+    window.addEventListener(AUTH_EXPIRED_EVENT, handleAuthExpired)
+    return () => window.removeEventListener(AUTH_EXPIRED_EVENT, handleAuthExpired)
+  }, [])
 
   const setSession = (accessToken, nextUser) => {
     localStorage.setItem('accessToken', accessToken)

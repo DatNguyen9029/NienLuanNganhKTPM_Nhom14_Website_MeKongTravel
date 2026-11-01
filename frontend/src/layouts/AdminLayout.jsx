@@ -61,7 +61,7 @@ export default function AdminLayout() {
         placement="left"
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
-        width={280}
+        size="default"
       >
         {sidebar}
       </Drawer>

@@ -19,6 +19,19 @@ API base URL mặc định: `http://localhost:3000/api`; đổi bằng `VITE_API
 - Route user yêu cầu session; route admin yêu cầu role `ADMIN`. Các trang nghiệp vụ hiện là placeholder để task sau triển khai.
 - Component dùng chung: `FormField` (Ant Design Form validation), `ConfirmAction` (modal xác nhận), `LoadingState`, `EmptyState`, `ErrorState`, `FormErrorState`.
 
+## API client (T27)
+
+`src/lib/api.js` tạo Axios instance theo `VITE_API_BASE_URL`, timeout 15 giây và tự gắn Bearer token. Response dạng `{ success, data }` được unwrap; lỗi chuẩn hóa thành `ApiError` gồm `status`, `code`, `message`, `details`, `kind`. API `401` khi đang có phiên sẽ xóa session và báo AuthProvider; request login/register vẫn giữ nguyên phiên nếu thông tin đăng nhập sai. Có thông báo phân loại cho `403`, lỗi máy chủ, timeout và mất kết nối.
+
+Chạy kiểm thử adapter mock API bằng `npm test` (2xx, 4xx, 401/403, 5xx, timeout, offline).
+
+## Đăng ký và đăng nhập (T28)
+
+- Đăng ký qua API thật: họ tên 2–120 ký tự, email tối đa 254 và chuẩn hóa lowercase, mật khẩu 8–72 ký tự gồm chữ/số, xác nhận mật khẩu; hỗ trợ hiện/ẩn mật khẩu.
+- Đăng nhập bằng email/mật khẩu; Enter gửi form. Nút submit bị khóa trong khi request đang chạy.
+- Sai thông tin hiển thị hướng dẫn đăng nhập/đăng ký; tài khoản bị khóa và lỗi máy chủ/mạng có thông báo riêng. Lỗi validation backend hiển thị dưới trường tương ứng.
+- Đăng ký thành công chuyển đến đăng nhập; User chuyển về trang chính, Admin chuyển vào `/admin`.
+
 ## Đăng nhập và phiên người dùng (T23)
 
 - Gọi `POST /api/auth/login`; dùng `data.accessToken` làm Bearer token cho API cần đăng nhập.
