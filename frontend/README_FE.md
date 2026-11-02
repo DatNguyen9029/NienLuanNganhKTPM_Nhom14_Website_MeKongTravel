@@ -63,6 +63,17 @@ npm.cmd run lint
 npm.cmd run build
 ```
 
+## Quản lý yêu cầu hỗ trợ dành cho Admin (T45)
+
+- `/admin/support` dùng lại `AdminRoute`, `AdminLayout`, phiên đăng nhập và Axios client hiện có; chỉ tài khoản `ADMIN` truy cập được.
+- Danh sách lấy từ `GET /api/admin/support`, hỗ trợ tìm theo tiêu đề, họ tên hoặc email, lọc bốn trạng thái và phân trang server-side mặc định 20 yêu cầu/trang.
+- Drawer chi tiết lấy dữ liệu từ `GET /api/admin/support/:id`, hiển thị người gửi, nội dung, metadata tệp đính kèm và lịch sử xử lý nhưng không hiển thị mật khẩu băm hoặc đường dẫn vật lý.
+- Admin phản hồi và/hoặc đổi trạng thái qua `PATCH /api/admin/support/:id`. Khi chọn `TU_CHOI`, giao diện bắt buộc nhập lý do; thao tác được xác nhận trước khi gửi và làm mới lại danh sách lẫn chi tiết sau khi thành công.
+- Tệp được tải bằng JWT qua `GET /api/support/attachments/:attachmentId/download` với `responseType: 'blob'`; Frontend tạo URL tạm thời để tải rồi thu hồi URL, không mở đường dẫn upload hoặc dùng `express.static`.
+- Trang có trạng thái loading, empty, error/retry, chặn gửi trùng, bỏ qua response cũ và tự điều chỉnh trang khi tổng kết quả thay đổi.
+
+Chạy kiểm tra T45 cùng toàn bộ Frontend trong thư mục `frontend` bằng `npm.cmd test`, `npm.cmd run lint` và `npm.cmd run build`.
+
 ## Đăng nhập và phiên người dùng (T23)
 
 - Gọi `POST /api/auth/login`; dùng `data.accessToken` làm Bearer token cho API cần đăng nhập.

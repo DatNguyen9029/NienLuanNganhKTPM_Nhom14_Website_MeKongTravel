@@ -11,6 +11,7 @@ import HomePage from './pages/HomePage'
 import LoginPage from './pages/LoginPage'
 import RegisterPage from './pages/RegisterPage'
 import AccountPage from './pages/AccountPage'
+import AdminSupportPage from './pages/AdminSupportPage'
 import AdminUsersPage from './pages/AdminUsersPage'
 import SupportRequestPage from './pages/SupportRequestPage'
 import { getSupportRoleRedirect } from './pages/support-request-utils'
@@ -90,6 +91,8 @@ function AppRoutes() {
             path={path === '/admin' ? undefined : path.replace('/admin/', '')}
             element={path === '/admin/users'
               ? <AdminUsersPage />
+              : path === '/admin/support'
+                ? <AdminSupportPage />
               : <PagePlaceholder title={title} description={description} />}
           />
         ))}
