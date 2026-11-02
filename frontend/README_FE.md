@@ -47,6 +47,22 @@ Chạy kiểm thử adapter mock API bằng `npm test` (2xx, 4xx, 401/403, 5xx, 
 
 Chạy kiểm tra T41 cùng toàn bộ Frontend bằng `npm test`, `npm run lint` và `npm run build` trong thư mục `frontend`.
 
+## Gửi yêu cầu hỗ trợ (T44)
+
+- Route `/support` chỉ dành cho tài khoản `USER`; khách được chuyển tới đăng nhập và quay lại trang sau khi đăng nhập thành công. `ADMIN` được chuyển về khu vực quản lý hỗ trợ.
+- Form gửi đúng `tieuDe`, `noiDung` qua `POST /api/support`; không gửi mã người dùng. Tiêu đề được kiểm tra 5–200 ký tự và nội dung 10–1000 ký tự sau khi trim.
+- Có thể chọn tối đa 3 tệp JPG, PNG hoặc PDF, mỗi tệp tối đa 5 MiB. Frontend kiểm tra metadata và chữ ký tệp trước khi tạo yêu cầu.
+- Sau khi nhận `YCHT_MA`, tệp được upload tuần tự, mỗi request một field `file`, bằng `POST /api/support/:id/attachments` và `api.postForm()`.
+- Nếu upload thành công một phần, trang giữ mã yêu cầu và phân biệt tệp thành công, thất bại, chưa xác định. Lỗi mạng/timeout/5xx không được tự động retry để tránh tạo dữ liệu trùng.
+
+Chạy kiểm tra T44 cùng toàn bộ Frontend trong thư mục `frontend`:
+
+```powershell
+npm.cmd test
+npm.cmd run lint
+npm.cmd run build
+```
+
 ## Đăng nhập và phiên người dùng (T23)
 
 - Gọi `POST /api/auth/login`; dùng `data.accessToken` làm Bearer token cho API cần đăng nhập.

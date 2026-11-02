@@ -12,6 +12,8 @@ import LoginPage from './pages/LoginPage'
 import RegisterPage from './pages/RegisterPage'
 import AccountPage from './pages/AccountPage'
 import AdminUsersPage from './pages/AdminUsersPage'
+import SupportRequestPage from './pages/SupportRequestPage'
+import { getSupportRoleRedirect } from './pages/support-request-utils'
 
 const pages = [
   { path: '/destinations', title: 'Địa điểm', description: 'Tìm kiếm và khám phá các địa điểm du lịch.', isPublic: true },
@@ -33,6 +35,12 @@ function RequireUser({ children }) {
   const location = useLocation()
   if (user) return children
   return <Navigate to={logoutRedirectPending ? '/' : '/login'} replace state={{ from: location }} />
+}
+
+function RequireSupportUser({ children }) {
+  const { role } = useAuth()
+  const redirectTo = getSupportRoleRedirect(role)
+  return redirectTo ? <Navigate to={redirectTo} replace /> : children
 }
 
 function AdminRoute() {
@@ -65,6 +73,8 @@ function AppRoutes() {
               : <RequireUser>
                 {path === '/account'
                   ? <AccountPage />
+                  : path === '/support'
+                    ? <RequireSupportUser><SupportRequestPage /></RequireSupportUser>
                   : <PagePlaceholder title={title} description={description} />}
               </RequireUser>}
           />

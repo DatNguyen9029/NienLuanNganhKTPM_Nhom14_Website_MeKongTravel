@@ -19,8 +19,9 @@ export default function UserLayout() {
   const navigate = useNavigate()
   const confirmLogout = useLogout()
   const isAdmin = role?.toUpperCase() === 'ADMIN'
+  const canSendSupport = role?.toUpperCase() === 'USER'
   const items = user
-    ? baseItems
+    ? baseItems.filter(({ key }) => key !== '/support' || canSendSupport)
     : baseItems.filter(({ key }) => key === '/destinations')
   const accountItems = [
     ...(isAdmin ? [{ key: 'admin', label: 'Khu vực quản trị' }] : []),
