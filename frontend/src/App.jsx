@@ -11,9 +11,14 @@ import HomePage from './pages/HomePage'
 import LoginPage from './pages/LoginPage'
 import RegisterPage from './pages/RegisterPage'
 import AccountPage from './pages/AccountPage'
+import DestinationListPage from './pages/destinations/DestinationListPage'
+import DestinationDetailPage from './pages/destinations/DestinationDetailPage'
+import AdminDestinationsPage from './pages/admin/AdminDestinationsPage'
+import AdminDestinationTypesPage from './pages/admin/AdminDestinationTypesPage'
 
 const pages = [
-  { path: '/destinations', title: 'Địa điểm', description: 'Tìm kiếm và khám phá các địa điểm du lịch.', isPublic: true },
+  { path: '/destinations', title: 'Địa điểm', description: 'Tìm kiếm và khám phá các địa điểm du lịch.', isPublic: true, element: <DestinationListPage /> },
+  { path: '/destinations/:id', title: 'Chi tiết địa điểm', description: 'Thông tin chi tiết địa điểm du lịch.', isPublic: true, element: <DestinationDetailPage /> },
   { path: '/itineraries/new', title: 'Tạo lịch trình AI', description: 'Tạo lịch trình du lịch phù hợp với nhu cầu của bạn.' },
   { path: '/itineraries', title: 'Lịch trình của tôi', description: 'Xem và quản lý các lịch trình đã lưu.' },
   { path: '/support', title: 'Hỗ trợ', description: 'Gửi yêu cầu và theo dõi hỗ trợ từ đội ngũ.' },
@@ -22,7 +27,8 @@ const pages = [
 
 const adminPages = [
   { path: '/admin', title: 'Tổng quan quản trị', description: 'Tổng quan hoạt động hệ thống.' },
-  { path: '/admin/destinations', title: 'Quản lý địa điểm', description: 'Quản lý địa điểm và trạng thái hiển thị.' },
+  { path: '/admin/destinations', title: 'Quản lý địa điểm', description: 'Quản lý địa điểm và trạng thái hiển thị.', element: <AdminDestinationsPage /> },
+  { path: '/admin/destination-types', title: 'Loại địa điểm', description: 'Quản lý loại địa điểm du lịch.', element: <AdminDestinationTypesPage /> },
   { path: '/admin/users', title: 'Quản lý người dùng', description: 'Tra cứu và quản lý tài khoản người dùng.' },
   { path: '/admin/support', title: 'Yêu cầu hỗ trợ', description: 'Tiếp nhận và xử lý yêu cầu hỗ trợ.' },
 ]
@@ -55,12 +61,12 @@ function AppRoutes() {
     <Routes>
       <Route element={<UserLayout />}>
         <Route index element={<HomePage />} />
-        {pages.map(({ path, title, description, isPublic }) => (
+        {pages.map(({ path, title, description, isPublic, element }) => (
           <Route
             key={path}
             path={path}
             element={isPublic
-              ? <PagePlaceholder title={title} description={description} />
+              ? element ?? <PagePlaceholder title={title} description={description} />
               : <RequireUser>
                 {path === '/account'
                   ? <AccountPage />
@@ -72,12 +78,12 @@ function AppRoutes() {
         <Route path="/register" element={<RegisterPage />} />
       </Route>
       <Route path="/admin" element={<AdminRoute />}>
-        {adminPages.map(({ path, title, description }) => (
+        {adminPages.map(({ path, title, description, element }) => (
           <Route
             key={path}
             index={path === '/admin'}
             path={path === '/admin' ? undefined : path.replace('/admin/', '')}
-            element={<PagePlaceholder title={title} description={description} />}
+            element={element ?? <PagePlaceholder title={title} description={description} />}
           />
         ))}
       </Route>

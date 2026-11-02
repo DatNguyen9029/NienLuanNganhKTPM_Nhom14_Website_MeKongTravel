@@ -23,6 +23,13 @@ const updateDestination = async (req, res) => {
   res.status(200).json({ success: true, data: { destination } });
 };
 
+// URL công khai của ảnh: ưu tiên PUBLIC_BASE_URL trong .env, nếu không có thì lấy theo host của request.
+const uploadDestinationImage = async (req, res) => {
+  const publicBaseUrl = process.env.PUBLIC_BASE_URL || `${req.protocol}://${req.get("host")}`;
+  const destination = await destinationService.uploadImage(req.params.id, req.file, { publicBaseUrl });
+  res.status(200).json({ success: true, data: { destination } });
+};
+
 const hideDestination = async (req, res) => {
   const destination = await destinationService.hide(req.params.id);
   res.status(200).json({ success: true, data: { destination } });
@@ -33,5 +40,6 @@ module.exports = {
   getDestination,
   createDestination,
   updateDestination,
+  uploadDestinationImage,
   hideDestination,
 };

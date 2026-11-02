@@ -14,12 +14,21 @@ const adminRoutes = require("./routes/admin.routes");
 const supportRoutes = require("./routes/support.routes");
 const aiRoutes = require("./routes/ai.routes");
 const itineraryRoutes = require("./routes/itinerary.routes");
+const { destinationImageDirectory, DESTINATION_IMAGE_PUBLIC_PATH } = require("./config/destination-image");
 
 const app = express();
 
 app.disable("x-powered-by");
 app.use(cors());
 app.use(express.json({ limit: "1mb" }));
+// Ảnh địa điểm là dữ liệu công khai (T42); tên tệp là UUID do server sinh.
+app.use(
+  DESTINATION_IMAGE_PUBLIC_PATH,
+  express.static(destinationImageDirectory, {
+    index: false,
+    setHeaders: (res) => res.setHeader("X-Content-Type-Options", "nosniff"),
+  }),
+);
 
 app.use("/api/auth", authRoutes);
 app.use("/api/users", userRoutes);

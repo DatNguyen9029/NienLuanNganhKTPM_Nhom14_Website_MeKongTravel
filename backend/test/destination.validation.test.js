@@ -8,7 +8,7 @@ const {
   updateDestinationSchema,
 } = require("../validators/destination.validator");
 const { createDestinationTypeSchema } = require("../validators/destination-type.validator");
-const { buildFilters } = require("../repositories/destination.repository");
+const { buildFilters, buildOrderBy } = require("../repositories/destination.repository");
 
 const runValidation = (schema, source, input) =>
   new Promise((resolve) => {
@@ -107,8 +107,25 @@ test("bộ lọc SQL dùng tham số, escape ký tự LIKE và chuẩn hóa đ/d
     activeProvinceOnly: true,
   });
 
-  assert.deepEqual(params, ["%Dồng 50\\%\\_%", "province-1", "type-1", "HOAT_DONG"]);
+  assert.deepEqual(params, ["%Dồng 50\\%\\_%", "%Dồng 50\\%\\_%", "province-1", "type-1", "HOAT_DONG"]);
+  assert.ok(where.includes("DD_DIA_CHI"), "từ khóa phải tìm cả địa chỉ");
   assert.ok(where.includes("dd.TT_MA = ?") && where.includes("dd.LDD_MA = ?") && where.includes("dd.DD_TRANG_THAI = ?"));
   assert.ok(where.includes("tt.TT_TRANG_THAI = 'HOAT_DONG'"));
   assert.equal(buildFilters({}).where, "");
+});
+
+test("query sort chỉ nhận name_asc/cost_asc/updated_desc và map sang ORDER BY cố định", async () => {
+  for (const sort of ["name_asc", "cost_asc", "updated_desc", ""]) {
+    const { error, value } = await runValidation(listDestinationsQuerySchema, "query", { sort });
+    assert.equal(error, undefined);
+    assert.equal(value.sort, sort);
+  }
+
+  const { error } = await runValidation(listDestinationsQuerySchema, "query", { sort: "DD_TEN; DROP TABLE" });
+  assert.equal(error.details[0].field, "sort");
+
+  assert.ok(buildOrderBy("cost_asc").startsWith("dd.DD_CHI_PHI_THAM_KHAO IS NULL"));
+  assert.ok(buildOrderBy("updated_desc").includes("DESC"));
+  assert.equal(buildOrderBy(undefined), buildOrderBy("name_asc"));
+  assert.equal(buildOrderBy("khac"), buildOrderBy("name_asc"));
 });

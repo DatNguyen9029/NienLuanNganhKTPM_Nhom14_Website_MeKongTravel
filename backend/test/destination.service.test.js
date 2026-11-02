@@ -40,8 +40,9 @@ test("Guest/User chỉ lấy địa điểm đang hoạt động, Admin lọc đ
     },
   });
 
-  const publicResult = await service.list({ keyword: "chợ", page: 2, pageSize: 20 });
+  const publicResult = await service.list({ keyword: "chợ", sort: "cost_asc", page: 2, pageSize: 20 });
   assert.equal(calls[0].status, "HOAT_DONG");
+  assert.equal(calls[0].sort, "cost_asc");
   assert.equal(calls[0].activeProvinceOnly, true);
   assert.deepEqual(publicResult.pagination, { page: 2, pageSize: 20, totalItems: 41, totalPages: 3 });
 
@@ -72,12 +73,14 @@ test("chi tiết: Guest không thấy địa điểm ẩn hoặc thuộc tỉnh 
     destinationRepository: {
       findById: async (id) => destinations[id] || null,
       findRelated: async () => [{ DD_MA: "dd-2" }],
+      countItineraries: async (id) => (id === "dd-hidden" ? 3 : 0),
     },
   });
 
   const detail = await service.getDetail("dd-1");
   assert.equal(detail.destination.DD_MA, "dd-1");
   assert.deepEqual(detail.relatedDestinations, [{ DD_MA: "dd-2" }]);
+  assert.equal(detail.itineraryCount, undefined, "Guest/User không nhận số lịch trình");
 
   for (const id of ["dd-hidden", "dd-province-off", "missing"]) {
     await assert.rejects(
@@ -88,6 +91,7 @@ test("chi tiết: Guest không thấy địa điểm ẩn hoặc thuộc tỉnh 
 
   const adminView = await service.getDetail("dd-hidden", { isAdmin: true });
   assert.equal(adminView.destination.DD_TRANG_THAI, "NGUNG_SU_DUNG");
+  assert.equal(adminView.itineraryCount, 3);
   await assert.rejects(service.getDetail("missing", { isAdmin: true }), (error) => error.statusCode === 404);
 });
 

@@ -15,7 +15,7 @@ API base URL mặc định: `http://localhost:3000/api`; đổi bằng `VITE_API
 ## Layout và route (T26)
 
 - User/public: thanh điều hướng trên cùng, menu thu gọn trên mobile; route `/`, `/destinations`, `/itineraries/new`, `/itineraries`, `/support`, `/account`, `/login`, `/register`.
-- Admin: sidebar trái ở `/admin`, `/admin/destinations`, `/admin/users`, `/admin/support`; chuyển thành drawer trên mobile.
+- Admin: sidebar trái ở `/admin`, `/admin/destinations`, `/admin/destination-types`, `/admin/users`, `/admin/support`; chuyển thành drawer trên mobile.
 - Route user yêu cầu session; route admin yêu cầu role `ADMIN`. Các trang nghiệp vụ hiện là placeholder để task sau triển khai.
 - Component dùng chung: `FormField` (Ant Design Form validation), `ConfirmAction` (modal xác nhận), `LoadingState`, `EmptyState`, `ErrorState`, `FormErrorState`.
 
@@ -37,6 +37,19 @@ Chạy kiểm thử adapter mock API bằng `npm test` (2xx, 4xx, 401/403, 5xx, 
 - `/account` tải hồ sơ qua `GET /api/users/me`. Email, ngày đăng ký và vai trò chỉ đọc; chỉ họ tên được cập nhật (`PATCH /api/users/me`) với giới hạn 2–120 ký tự.
 - Nút Cập nhật chỉ bật khi họ tên thay đổi. Hủy khôi phục giá trị đã tải và không gửi request; lỗi API/validation được hiển thị trên trang.
 - Đăng xuất trong menu tài khoản User hoặc cuối sidebar Admin yêu cầu xác nhận. Khi đồng ý, client gọi `POST /api/auth/logout`, xóa access token và auth state rồi điều hướng về trang chủ; Hủy giữ phiên. Nếu máy chủ không xác nhận được, client vẫn xóa phiên cục bộ và thông báo.
+
+## Khám phá địa điểm (T31–T33)
+
+- `/destinations`: lưới 12 card/trang (ảnh, tên, tỉnh/thành, loại, chi phí tham khảo), chỉ hiện địa điểm đang hoạt động. Tìm theo tên/địa chỉ (tối đa 100 ký tự), lọc tỉnh/thành và loại, sắp xếp Tên A–Z / Chi phí tăng dần / Mới cập nhật qua `GET /api/destinations` (`keyword`, `provinceId`, `typeId`, `sort`, `page`, `pageSize=12`).
+- Bộ lọc và trang hiện tại lưu trên URL nên đổi filter không tải lại trang, F5 hoặc quay lại vẫn giữ kết quả. CSDL trống hiện "Chưa có địa điểm du lịch", tra cứu 0 kết quả hiện "Không tìm thấy địa điểm phù hợp".
+- `/destinations/:id`: ảnh 4:3 lazy-load, ảnh mặc định khi thiếu hoặc lỗi; trường thiếu hiện "Đang cập nhật"; ID sai hoặc địa điểm ngừng sử dụng hiện trang không tìm thấy; nút Quay lại về đúng danh sách/bộ lọc trước đó.
+
+## Quản trị địa điểm và loại địa điểm (T42–T43)
+
+- `/admin/destinations`: bảng 20 dòng/trang, tìm theo tên/địa chỉ, lọc tỉnh/loại/trạng thái (Admin thấy cả địa điểm ngừng sử dụng). Form thêm/sửa bắt buộc tên, loại, tỉnh/thành, địa chỉ, mô tả; chi phí ≥ 0; thời gian tham quan > 0; giờ HH:mm và giờ đóng sau giờ mở. Ảnh: chọn tệp JPG/PNG/WebP tối đa 2 MB (kiểm tra ngay khi chọn, có xem trước) hoặc dán đường dẫn http/https. Tệp được gửi lên `POST /api/admin/destinations/:id/image` sau khi lưu thông tin; nếu upload lỗi thì địa điểm vẫn được lưu và hiện cảnh báo để Admin chọn lại ảnh.
+- Ngừng sử dụng gọi `DELETE /api/admin/destinations/:id` (không xóa vật lý); hộp thoại xác nhận nêu số lịch trình đang dùng địa điểm (`itineraryCount` từ `GET /api/destinations/:id` với token Admin). Có thể kích hoạt lại bằng PATCH `trangThai`.
+- `/admin/destination-types`: bảng loại sắp theo tên, cột số địa điểm (tính cả địa điểm ngừng sử dụng). Tên bắt buộc 2–100 ký tự, không trùng (không phân biệt hoa thường); mô tả tối đa 254 ký tự. Không cho xóa loại còn địa điểm tham chiếu.
+- Kiểm thử hàm xử lý bộ lọc/payload/thông báo lỗi: `npm test` (`test/destinations.test.js`).
 
 ## Đăng nhập và phiên người dùng (T23)
 

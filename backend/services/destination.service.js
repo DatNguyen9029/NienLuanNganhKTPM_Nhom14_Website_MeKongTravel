@@ -2,6 +2,9 @@ const defaultDestinationRepository = require("../repositories/destination.reposi
 const defaultDestinationTypeRepository = require("../repositories/destination-type.repository");
 const defaultProvinceRepository = require("../repositories/province.repository");
 const defaultTransaction = require("../utils/transaction");
+const defaultImageStorage = require("../utils/destination-image");
+const { detectDestinationImageType, getStoredNameFromUrl } = require("../utils/destination-image");
+const { DESTINATION_IMAGE_PUBLIC_PATH } = require("../config/destination-image");
 const AppError = require("../utils/app-error");
 
 const ACTIVE = "HOAT_DONG";
@@ -34,7 +37,15 @@ const createDestinationService = ({
   destinationTypeRepository = defaultDestinationTypeRepository,
   provinceRepository = defaultProvinceRepository,
   transaction = defaultTransaction,
+  imageStorage = defaultImageStorage,
 } = {}) => {
+  // Xóa ảnh đã upload trước đó khi địa điểm đổi sang ảnh khác; lỗi xóa tệp không làm hỏng thao tác chính.
+  const removeReplacedImage = async (previousUrl, nextUrl) => {
+    const storedName = getStoredNameFromUrl(previousUrl);
+    if (!storedName || previousUrl === nextUrl) return;
+    await imageStorage.remove(storedName).catch((error) => console.error("Không xóa được ảnh địa điểm cũ:", error));
+  };
+
   const assertReferences = async ({ loaiMa, tinhThanhMa }) => {
     const details = [];
 
@@ -73,7 +84,7 @@ const createDestinationService = ({
   };
 
   return {
-    async list({ keyword, provinceId, typeId, status, page, pageSize }, { isAdmin = false } = {}) {
+    async list({ keyword, provinceId, typeId, status, sort, page, pageSize }, { isAdmin = false } = {}) {
       if (!isAdmin && status && status !== ACTIVE) {
         throw new AppError("Chỉ Admin được xem địa điểm ngừng sử dụng", 403, "AUTH_ADMIN_REQUIRED");
       }
@@ -84,6 +95,7 @@ const createDestinationService = ({
         typeId,
         status: isAdmin ? status : ACTIVE,
         activeProvinceOnly: !isAdmin,
+        sort,
         page,
         pageSize,
       });
@@ -95,7 +107,11 @@ const createDestinationService = ({
       if (!destination || (!isAdmin && !isPubliclyVisible(destination))) throw notFound();
 
       const relatedDestinations = await destinationRepository.findRelated(destination);
-      return { destination, relatedDestinations };
+      if (!isAdmin) return { destination, relatedDestinations };
+
+      // Chỉ Admin cần số lịch trình đang dùng để hiển thị trong hộp thoại ngừng sử dụng (UC-13).
+      const itineraryCount = await destinationRepository.countItineraries(destinationId);
+      return { destination, relatedDestinations, itineraryCount };
     },
 
     async create(data) {
@@ -120,8 +136,9 @@ const createDestinationService = ({
       const tinhThanhMa = data.tinhThanhMa ?? existing.TT_MA;
       const nameOrProvinceChanged = ten !== existing.DD_TEN || tinhThanhMa !== existing.TT_MA;
 
+      let updated;
       try {
-        return await transaction(async (connection) => {
+        updated = await transaction(async (connection) => {
           if (nameOrProvinceChanged) {
             await assertUniqueName({ ten, tinhThanhMa, excludeId: destinationId }, connection);
           }
@@ -133,6 +150,38 @@ const createDestinationService = ({
       } catch (error) {
         return rethrowReferenceError(error);
       }
+      // Đổi/xóa đường dẫn ảnh thì dọn tệp ảnh đã upload trước đó.
+      if (data.hinhAnhUrl !== undefined) await removeReplacedImage(existing.DD_HINH_ANH_URL, updated.DD_HINH_ANH_URL);
+      return updated;
+    },
+
+    // T42: Admin upload ảnh JPG/PNG/WebP (≤ 2 MB, middleware đã giới hạn) và gán vào DD_HINH_ANH_URL.
+    async uploadImage(destinationId, file, { publicBaseUrl }) {
+      const existing = await destinationRepository.findById(destinationId);
+      if (!existing) throw notFound();
+
+      const imageType = detectDestinationImageType(file?.buffer);
+      if (!imageType) {
+        throw new AppError("Ảnh địa điểm chỉ nhận định dạng JPG, PNG hoặc WebP", 400, "DESTINATION_IMAGE_INVALID_TYPE");
+      }
+
+      const { storedName } = await imageStorage.save(file.buffer, imageType.extension);
+      const imageUrl = `${publicBaseUrl.replace(/\/+$/, "")}${DESTINATION_IMAGE_PUBLIC_PATH}/${storedName}`;
+
+      let destination;
+      try {
+        destination = await destinationRepository.update(destinationId, { hinhAnhUrl: imageUrl });
+      } catch (error) {
+        await imageStorage.remove(storedName).catch(() => {});
+        throw error;
+      }
+      if (!destination) {
+        await imageStorage.remove(storedName).catch(() => {});
+        throw notFound();
+      }
+
+      await removeReplacedImage(existing.DD_HINH_ANH_URL, imageUrl);
+      return destination;
     },
 
     // DELETE không xóa vật lý vì DIEM_THAM_QUAN của lịch trình đã lưu có thể đang tham chiếu.
