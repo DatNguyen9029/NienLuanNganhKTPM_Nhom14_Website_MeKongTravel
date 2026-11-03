@@ -48,8 +48,10 @@ test("Auth/User flow với MySQL", async (t) => {
   const baseUrl = `http://127.0.0.1:${server.address().port}`;
   const email = `integration-${Date.now()}@example.com`;
   const adminEmail = `integration-admin-${Date.now()}@example.com`;
+  const otherUserEmail = `integration-other-${Date.now()}@example.com`;
   let userId;
   let adminId;
+  let otherUserId;
   let supportRequestId;
   let attachmentId;
   let historyId;
@@ -106,6 +108,18 @@ test("Auth/User flow với MySQL", async (t) => {
     assert.equal(registerAdmin.status, 201);
     adminId = registerAdmin.body.data.user.ND_MA;
     await db.execute("UPDATE NGUOI_DUNG SET ND_VAI_TRO = 'ADMIN' WHERE ND_MA = ?", [adminId]);
+
+    const registerOtherUser = await request(baseUrl, "/api/auth/register", {
+      method: "POST",
+      body: JSON.stringify({
+        hoTen: "Integration Other User",
+        email: otherUserEmail,
+        matKhau: "Password123",
+        xacNhanMatKhau: "Password123",
+      }),
+    });
+    assert.equal(registerOtherUser.status, 201);
+    otherUserId = registerOtherUser.body.data.user.ND_MA;
 
     const loginAdmin = await request(baseUrl, "/api/auth/login", {
       method: "POST",
@@ -177,7 +191,7 @@ test("Auth/User flow với MySQL", async (t) => {
     assert.equal(supportRows[0].ND_MA, userId);
     assert.equal(supportRows[0].YCHT_TRANG_THAI, "CHO_XU_LY");
 
-    const otherUserToken = jwt.sign({ sub: "other-user", role: "USER" }, process.env.JWT_SECRET);
+    const otherUserToken = jwt.sign({ sub: otherUserId, role: "USER" }, process.env.JWT_SECRET);
     const forbiddenAttachment = await request(baseUrl, `/api/support/${supportRequestId}/attachments`, {
       method: "POST",
       headers: { authorization: `Bearer ${otherUserToken}` },
@@ -368,8 +382,8 @@ test("Auth/User flow với MySQL", async (t) => {
     const oldTokenAfterLock = await request(baseUrl, "/api/users/me", {
       headers: { authorization: `Bearer ${token}` },
     });
-    assert.equal(oldTokenAfterLock.status, 200);
-    assert.equal(oldTokenAfterLock.body.data.user.ND_TRANG_THAI, "DA_KHOA");
+    assert.equal(oldTokenAfterLock.status, 401);
+    assert.equal(oldTokenAfterLock.body.error.code, "AUTH_ACCOUNT_LOCKED");
 
     const expiredToken = jwt.sign({ sub: userId, role: "USER" }, process.env.JWT_SECRET, { expiresIn: -1 });
     const expired = await request(baseUrl, "/api/users/me", {
@@ -391,6 +405,7 @@ test("Auth/User flow với MySQL", async (t) => {
       }
       if (userId) await db.execute("DELETE FROM NGUOI_DUNG WHERE ND_MA = ?", [userId]);
       if (adminId) await db.execute("DELETE FROM NGUOI_DUNG WHERE ND_MA = ?", [adminId]);
+      if (otherUserId) await db.execute("DELETE FROM NGUOI_DUNG WHERE ND_MA = ?", [otherUserId]);
     } finally {
       await new Promise((resolve) => server.close(resolve));
       await db.end();

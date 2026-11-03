@@ -1,6 +1,42 @@
-# Hướng dẫn frontend tích hợp API
+# Frontend setup và tích hợp API
 
-API base URL khi chạy local: `http://localhost:3000`. [README_BE.md](./README_BE.md) và code validator là nguồn chuẩn cho endpoint, schema request/response và quy tắc validation.
+React + Vite; dùng React Router, Axios, Ant Design và dnd-kit theo tài liệu Thiết kế.
+
+## Chạy local (T25)
+
+```powershell
+Copy-Item .env.example .env.local
+npm install
+npm run dev
+```
+
+API base URL mặc định: `http://localhost:3000/api`; đổi bằng `VITE_API_BASE_URL`. Không đặt Gemini/API key, JWT secret hay thông tin database trong biến `VITE_*`. Xem [README_BE.md](../backend/README_BE.md) để biết endpoint và contract API đầy đủ.
+
+## Layout và route (T26)
+
+- User/public: thanh điều hướng trên cùng, menu thu gọn trên mobile; route `/`, `/destinations`, `/itineraries/new`, `/itineraries`, `/support`, `/account`, `/login`, `/register`.
+- Admin: sidebar trái ở `/admin`, `/admin/destinations`, `/admin/users`, `/admin/support`; chuyển thành drawer trên mobile.
+- Route user yêu cầu session; route admin yêu cầu role `ADMIN`. Các trang nghiệp vụ hiện là placeholder để task sau triển khai.
+- Component dùng chung: `FormField` (Ant Design Form validation), `ConfirmAction` (modal xác nhận), `LoadingState`, `EmptyState`, `ErrorState`, `FormErrorState`.
+
+## API client (T27)
+
+`src/lib/api.js` tạo Axios instance theo `VITE_API_BASE_URL`, timeout 15 giây và tự gắn Bearer token. Response dạng `{ success, data }` được unwrap; lỗi chuẩn hóa thành `ApiError` gồm `status`, `code`, `message`, `details`, `kind`. API `401` khi đang có phiên sẽ xóa session và báo AuthProvider; request login/register vẫn giữ nguyên phiên nếu thông tin đăng nhập sai. Có thông báo phân loại cho `403`, lỗi máy chủ, timeout và mất kết nối.
+
+Chạy kiểm thử adapter mock API bằng `npm test` (2xx, 4xx, 401/403, 5xx, timeout, offline).
+
+## Đăng ký và đăng nhập (T28)
+
+- Đăng ký qua API thật: họ tên 2–120 ký tự, email tối đa 254 và chuẩn hóa lowercase, mật khẩu 8–72 ký tự gồm chữ/số, xác nhận mật khẩu; hỗ trợ hiện/ẩn mật khẩu.
+- Đăng nhập bằng email/mật khẩu; Enter gửi form. Nút submit bị khóa trong khi request đang chạy.
+- Sai thông tin hiển thị hướng dẫn đăng nhập/đăng ký; tài khoản bị khóa và lỗi máy chủ/mạng có thông báo riêng. Lỗi validation backend hiển thị dưới trường tương ứng.
+- Đăng ký thành công chuyển đến đăng nhập; User chuyển về trang chính, Admin chuyển vào `/admin`.
+
+## Hồ sơ và đăng xuất (T29–T30)
+
+- `/account` tải hồ sơ qua `GET /api/users/me`. Email, ngày đăng ký và vai trò chỉ đọc; chỉ họ tên được cập nhật (`PATCH /api/users/me`) với giới hạn 2–120 ký tự.
+- Nút Cập nhật chỉ bật khi họ tên thay đổi. Hủy khôi phục giá trị đã tải và không gửi request; lỗi API/validation được hiển thị trên trang.
+- Đăng xuất trong menu tài khoản User hoặc cuối sidebar Admin yêu cầu xác nhận. Khi đồng ý, client gọi `POST /api/auth/logout`, xóa access token và auth state rồi điều hướng về trang chủ; Hủy giữ phiên. Nếu máy chủ không xác nhận được, client vẫn xóa phiên cục bộ và thông báo.
 
 ## Đăng nhập và phiên người dùng (T23)
 

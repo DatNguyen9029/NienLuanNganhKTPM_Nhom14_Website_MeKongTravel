@@ -1,0 +1,302 @@
+.app-shell {
+  min-height: 100vh;
+}
+
+.public-header {
+  position: sticky;
+  z-index: 20;
+  top: 0;
+  display: flex;
+  height: 68px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 0 max(24px, calc((100vw - 1200px) / 2));
+  border-bottom: 1px solid #e8eef5;
+  background: #fff;
+}
+
+.brand {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 10px;
+  color: #125da5;
+  font-size: 18px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.brand-mark {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  border-radius: 11px;
+  background: #e8f3ff;
+  color: #1677d2;
+  font-size: 20px;
+}
+
+.user-nav {
+  min-width: 0;
+  flex: 1;
+  justify-content: center;
+  border-bottom: 0;
+}
+
+.account-menu {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 10px;
+}
+
+.mobile-menu-trigger,
+.mobile-drawer-menu {
+  display: none;
+}
+
+.public-content {
+  width: min(1200px, 100%);
+  min-height: calc(100vh - 132px);
+  margin: 0 auto;
+  padding: 32px 24px 48px;
+}
+
+.page-heading {
+  margin-bottom: 24px;
+}
+
+.page-heading h1 {
+  margin: 0 0 8px;
+  color: #15375b;
+  font-size: clamp(24px, 3vw, 32px);
+  line-height: 1.25;
+}
+
+.page-heading p {
+  margin: 0;
+  color: #64748b;
+}
+
+.page-card {
+  border: 1px solid #e7edf4;
+  box-shadow: 0 8px 26px rgb(21 55 91 / 4%);
+}
+
+.welcome-panel {
+  overflow: hidden;
+  border: 0;
+  background: linear-gradient(120deg, #eaf5ff, #f8fbff 65%, #fff);
+}
+
+.welcome-panel .ant-card-body {
+  padding: clamp(24px, 5vw, 48px);
+}
+
+.welcome-panel h2 {
+  max-width: 620px;
+  margin: 0 0 12px;
+  color: #15375b;
+  font-size: clamp(26px, 4vw, 40px);
+}
+
+.eyebrow {
+  color: #1677d2;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.welcome-panel p {
+  max-width: 640px;
+  margin: 0 0 24px;
+  color: #51677f;
+  font-size: 16px;
+}
+
+.shortcut-card {
+  height: 100%;
+}
+
+.shortcut-icon {
+  display: grid;
+  width: 42px;
+  height: 42px;
+  margin-bottom: 16px;
+  place-items: center;
+  border-radius: 12px;
+  background: #eaf5ff;
+  color: #1677d2;
+  font-size: 20px;
+}
+
+.shortcut-card h3 {
+  margin: 0 0 8px;
+  color: #15375b;
+  font-size: 18px;
+}
+
+.shortcut-card p {
+  min-height: 48px;
+  margin: 0 0 16px;
+  color: #64748b;
+}
+
+.sider-collapse-button,
+.admin-mobile-trigger {
+  display: none;
+}
+
+.admin-sider-content {
+  min-height: 100%;
+  display: flex;
+  height: 100%;
+  min-height: 100%;
+  flex-direction: column;
+  background: #123b62;
+}
+
+.site-footer {
+  padding: 20px 24px;
+  border-top: 1px solid #e8eef5;
+  background: #fff;
+  color: #718096;
+  text-align: center;
+}
+
+.admin-layout {
+  min-height: 100vh;
+  background: #f5f8fc;
+}
+
+.admin-sider {
+  position: sticky !important;
+  top: 0;
+  height: 100vh;
+  overflow: auto;
+}
+
+.admin-brand {
+  display: flex;
+  min-height: 72px;
+  align-items: center;
+  gap: 10px;
+  padding: 16px 20px;
+  color: #fff;
+  font-size: 17px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.admin-brand .brand-mark {
+  flex: 0 0 auto;
+  background: rgb(255 255 255 / 15%);
+  color: #fff;
+}
+
+.admin-menu {
+  flex: 1;
+  border-inline-end: 0 !important;
+}
+
+.admin-sidebar-footer {
+  padding: 12px 16px 20px;
+  border-top: 1px solid rgb(255 255 255 / 14%);
+}
+
+.admin-sidebar-footer .ant-btn {
+  justify-content: flex-start;
+  color: #fff;
+}
+
+.admin-main {
+  min-width: 0;
+}
+
+.admin-header {
+  display: flex;
+  height: 64px;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 16px;
+  padding: 0 28px;
+  border-bottom: 1px solid #e8eef5;
+  background: #fff;
+}
+
+.admin-content {
+  width: min(1200px, 100%);
+  min-height: calc(100vh - 64px);
+  margin: 0 auto;
+  padding: 32px 28px;
+}
+
+.not-found {
+  display: grid;
+  min-height: 100vh;
+  place-items: center;
+  padding: 24px;
+}
+
+@media (max-width: 900px) {
+  .public-header {
+    height: 62px;
+    padding: 0 16px;
+  }
+
+  .user-nav,
+  .account-menu {
+    display: none;
+  }
+
+  .mobile-menu-trigger {
+    display: inline-flex;
+  }
+
+  .mobile-drawer-menu {
+    display: block;
+    border-inline-end: 0 !important;
+  }
+
+  .public-content {
+    min-height: calc(100vh - 124px);
+    padding: 24px 16px 36px;
+  }
+
+  .admin-header {
+    height: 58px;
+    padding: 0 16px;
+  }
+
+  .admin-sider {
+    display: none !important;
+  }
+
+  .admin-mobile-trigger {
+    display: inline-flex;
+    margin-right: auto;
+  }
+
+  .admin-content {
+    min-height: calc(100vh - 58px);
+    padding: 24px 16px;
+  }
+}
+
+@media (max-width: 575px) {
+  .brand {
+    font-size: 16px;
+  }
+
+  .page-heading {
+    margin-bottom: 18px;
+  }
+
+  .site-footer {
+    padding: 16px;
+    font-size: 12px;
+  }
+}
