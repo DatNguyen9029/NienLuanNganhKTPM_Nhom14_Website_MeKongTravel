@@ -1,7 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const http = require("node:http");
-const jwt = require("jsonwebtoken");
 require("dotenv").config();
 
 const app = require("../app");
@@ -35,18 +34,36 @@ test("Địa điểm & loại địa điểm với MySQL", async (t) => {
   }
 
   process.env.JWT_SECRET ||= "integration-test-secret";
-  const admin = {
-    authorization: `Bearer ${jwt.sign({ sub: "integration-admin", role: "ADMIN" }, process.env.JWT_SECRET)}`,
-  };
-
   const server = http.createServer(app);
   await new Promise((resolve) => server.listen(0, resolve));
   const baseUrl = `http://127.0.0.1:${server.address().port}`;
   const suffix = Date.now();
+  const adminEmail = `integration-destination-admin-${suffix}@example.com`;
+  let adminId;
   let typeId;
   let destinationId;
 
   try {
+    const registeredAdmin = await request(baseUrl, "/api/auth/register", {
+      method: "POST",
+      body: JSON.stringify({
+        hoTen: "Destination Integration Admin",
+        email: adminEmail,
+        matKhau: "Password123",
+        xacNhanMatKhau: "Password123",
+      }),
+    });
+    assert.equal(registeredAdmin.status, 201);
+    adminId = registeredAdmin.body.data.user.ND_MA;
+    await db.execute("UPDATE NGUOI_DUNG SET ND_VAI_TRO = 'ADMIN' WHERE ND_MA = ?", [adminId]);
+
+    const adminLogin = await request(baseUrl, "/api/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ email: adminEmail, matKhau: "Password123" }),
+    });
+    assert.equal(adminLogin.status, 200);
+    const admin = { authorization: `Bearer ${adminLogin.body.data.accessToken}` };
+
     const provinces = await request(baseUrl, "/api/provinces");
     assert.equal(provinces.status, 200);
     const province = provinces.body.data.provinces[0];
@@ -184,6 +201,7 @@ test("Địa điểm & loại địa điểm với MySQL", async (t) => {
   } finally {
     if (destinationId) await db.execute("DELETE FROM DIA_DIEM WHERE DD_MA = ?", [destinationId]);
     if (typeId) await db.execute("DELETE FROM LOAI_DIA_DIEM WHERE LDD_MA = ?", [typeId]);
+    if (adminId) await db.execute("DELETE FROM NGUOI_DUNG WHERE ND_MA = ?", [adminId]);
     await new Promise((resolve) => server.close(resolve));
   }
 });

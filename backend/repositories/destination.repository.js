@@ -63,9 +63,11 @@ const buildFilters = ({ keyword, provinceId, typeId, status, activeProvinceOnly 
   const conditions = [];
   const params = [];
 
+  // UC-06: tìm theo tên hoặc địa chỉ.
   if (keyword) {
-    conditions.push(`${foldD("dd.DD_TEN")} LIKE ?`);
-    params.push(`%${escapeLike(keyword.replace(/đ/g, "d").replace(/Đ/g, "D"))}%`);
+    const pattern = `%${escapeLike(keyword.replace(/đ/g, "d").replace(/Đ/g, "D"))}%`;
+    conditions.push(`(${foldD("dd.DD_TEN")} LIKE ? OR ${foldD("dd.DD_DIA_CHI")} LIKE ?)`);
+    params.push(pattern, pattern);
   }
 
   if (provinceId) {
@@ -93,7 +95,16 @@ const buildFilters = ({ keyword, provinceId, typeId, status, activeProvinceOnly 
   };
 };
 
-const list = async ({ page, pageSize, ...filters }) => {
+// Chi phí trống xếp cuối; DD_MA làm khóa phụ để phân trang ổn định.
+const orderByClauses = {
+  name_asc: "dd.DD_TEN ASC, dd.DD_MA ASC",
+  cost_asc: "dd.DD_CHI_PHI_THAM_KHAO IS NULL, dd.DD_CHI_PHI_THAM_KHAO ASC, dd.DD_TEN ASC, dd.DD_MA ASC",
+  updated_desc: "COALESCE(dd.DD_NGAY_CAP_NHAT, dd.DD_NGAY_TAO) DESC, dd.DD_TEN ASC, dd.DD_MA ASC",
+};
+
+const buildOrderBy = (sort) => orderByClauses[sort] || orderByClauses.name_asc;
+
+const list = async ({ page, pageSize, sort, ...filters }) => {
   const { where, params } = buildFilters(filters);
 
   const [[{ total }]] = await db.query(`SELECT COUNT(*) AS total ${fromDestinations} ${where}`, params);
@@ -101,7 +112,7 @@ const list = async ({ page, pageSize, ...filters }) => {
   // Dùng query thay cho execute vì prepared statement của MySQL 8 không nhận LIMIT/OFFSET dạng tham số số.
   const [rows] = await db.query(
     `SELECT ${destinationColumns} ${fromDestinations} ${where}
-      ORDER BY dd.DD_TEN ASC, dd.DD_MA ASC
+      ORDER BY ${buildOrderBy(sort)}
       LIMIT ? OFFSET ?`,
     [...params, pageSize, (page - 1) * pageSize],
   );
@@ -131,6 +142,18 @@ const findRelated = async ({ DD_MA, TT_MA, LDD_MA }, limit = 4) => {
 
 // Kiểm tra trùng tên trong cùng tỉnh/thành (so sánh theo collation của cột, không phân biệt hoa thường/dấu thanh).
 // FOR UPDATE khóa khoảng chỉ mục IDX_DD_TEN trong transaction để hai request đồng thời không cùng chèn được.
+// Số lịch trình đang có điểm tham quan dùng địa điểm này (để Admin biết trước khi ngừng sử dụng).
+const countItineraries = async (destinationId) => {
+  const [[{ total }]] = await db.execute(
+    `SELECT COUNT(DISTINCT nlt.LT_MA) AS total
+       FROM DIEM_THAM_QUAN dtq
+       JOIN NGAY_LICH_TRINH nlt ON nlt.NLT_MA = dtq.NLT_MA
+      WHERE dtq.DD_MA = ?`,
+    [destinationId],
+  );
+  return Number(total);
+};
+
 const findDuplicateName = async ({ ten, tinhThanhMa, excludeId = null }, executor = db) => {
   const [rows] = await executor.execute(
     `SELECT DD_MA, DD_TEN, DD_TRANG_THAI
@@ -208,10 +231,12 @@ module.exports = {
   list,
   findById,
   findRelated,
+  countItineraries,
   findDuplicateName,
   create,
   update,
   buildFilters,
+  buildOrderBy,
   findDestinationIdsByProvinces,
   findDestinationsByProvinces,
 };

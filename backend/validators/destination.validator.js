@@ -1,6 +1,8 @@
 const Joi = require("joi");
 
 const DESTINATION_STATUSES = ["HOAT_DONG", "NGUNG_SU_DUNG"];
+// UC-06: Tên A–Z, Chi phí tăng dần, Mới cập nhật. Bỏ trống thì sắp theo tên như trước.
+const DESTINATION_SORTS = ["name_asc", "cost_asc", "updated_desc"];
 
 const id = Joi.string().trim().max(36);
 const optionalFilterId = id.allow("");
@@ -13,12 +15,13 @@ const idParamSchema = Joi.object({
   id: id.required(),
 });
 
-// Contract T13: keyword, provinceId, typeId, status, page, pageSize (mặc định 20).
+// Contract T13: keyword, provinceId, typeId, status, page, pageSize (mặc định 20); sort là tham số tùy chọn thêm cho UC-06.
 const listDestinationsQuerySchema = Joi.object({
   keyword: Joi.string().trim().max(100).allow(""),
   provinceId: optionalFilterId,
   typeId: optionalFilterId,
   status: Joi.string().valid(...DESTINATION_STATUSES).allow(""),
+  sort: Joi.string().valid(...DESTINATION_SORTS).allow(""),
   page: Joi.number().integer().min(1).max(10000).default(1),
   pageSize: Joi.number().integer().min(1).max(100).default(20),
 });
@@ -46,6 +49,7 @@ const updateDestinationSchema = Joi.object(destinationFields).min(1);
 
 module.exports = {
   DESTINATION_STATUSES,
+  DESTINATION_SORTS,
   idParamSchema,
   listDestinationsQuerySchema,
   createDestinationSchema,
