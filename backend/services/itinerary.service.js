@@ -207,6 +207,17 @@ const createItineraryService = ({
       return buildItineraryDetail(ltMa);
     },
 
+    async deleteItinerary(ndMa, ltMa) {
+      const deleted = await itineraryRepository.deleteByIdAndUser(ltMa, ndMa);
+      if (deleted) return { deleted: true };
+
+      const exists = await itineraryRepository.findById(ltMa);
+      if (!exists) {
+        throw new AppError("Không tìm thấy lịch trình", 404, "RESOURCE_NOT_FOUND");
+      }
+      throw new AppError("Bạn không có quyền xóa lịch trình này", 403, "ITINERARY_FORBIDDEN");
+    },
+
     async updateItinerary(ndMa, ltMa, input) {
       const { ten, soNgay, nganSach, tinhThanhIds, ngayLichTrinh } = input;
 

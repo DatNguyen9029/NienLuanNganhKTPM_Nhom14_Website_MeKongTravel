@@ -36,9 +36,17 @@ const findByIdAndUser = async (ltMa, ndMa, executor = db) => {
   return rows[0] ? toLichTrinh(rows[0]) : null;
 };
 
+const deleteByIdAndUser = async (ltMa, ndMa, executor = db) => {
+  const [result] = await executor.execute(
+    `DELETE FROM LICH_TRINH WHERE LT_MA = ? AND ND_MA = ?`,
+    [ltMa, ndMa],
+  );
+  return result.affectedRows > 0;
+};
+
 const listByUser = async (ndMa, executor = db) => {
   const [rows] = await executor.execute(
-    `SELECT ${lichTrinhColumns} ${fromLichTrinh} WHERE lt.ND_MA = ? ORDER BY lt.LT_NGAY_TAO DESC`,
+    `SELECT ${lichTrinhColumns} ${fromLichTrinh} WHERE lt.ND_MA = ? ORDER BY lt.LT_NGAY_TAO DESC, lt.LT_MA DESC`,
     [ndMa],
   );
   return rows.map(toLichTrinh);
@@ -178,6 +186,7 @@ const updateLichTrinh = async (ltMa, data, executor = db) => {
 module.exports = {
   findById,
   findByIdAndUser,
+  deleteByIdAndUser,
   listByUser,
   existsDeXuatMa,
   findTinhThanhByLtMa,

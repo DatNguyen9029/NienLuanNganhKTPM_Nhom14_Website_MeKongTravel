@@ -20,7 +20,14 @@ import './Destinations.css'
 
 // Chỉ nhận đường dẫn nội bộ của trang danh sách để tránh điều hướng tới URL lạ.
 const getBackTarget = (state) => (
-  typeof state?.from === 'string' && state.from.startsWith('/destinations') ? state.from : '/destinations'
+  typeof state?.from === 'string' && (
+    state.from.startsWith('/destinations') ||
+    state.from === '/itineraries/new' ||
+    /^\/itineraries\/[\w-]+$/.test(state.from)
+  ) ? state.from : '/destinations'
+)
+const isItineraryBackTarget = (target) => (
+  target === '/itineraries/new' || /^\/itineraries\/[\w-]+$/.test(target)
 )
 
 // UC-07: chi tiết địa điểm.
@@ -36,8 +43,8 @@ export default function DestinationDetailPage() {
   }, [data])
 
   const backLink = (
-    <Link className="destination-back" to={backTo}>
-      <ArrowLeftOutlined /> Quay lại danh sách
+    <Link className="destination-back" to={backTo} state={{ restoreItinerary: backTo === '/itineraries/new' }}>
+      <ArrowLeftOutlined /> {isItineraryBackTarget(backTo) ? 'Quay lại lịch trình' : 'Quay lại danh sách'}
     </Link>
   )
 
@@ -51,7 +58,7 @@ export default function DestinationDetailPage() {
           status="404"
           title="Không tìm thấy địa điểm"
           subTitle="Địa điểm không tồn tại hoặc hiện không còn khả dụng."
-          extra={<Button type="primary"><Link to={backTo}>Quay lại danh sách</Link></Button>}
+          extra={<Button type="primary"><Link to={backTo} state={{ restoreItinerary: backTo === '/itineraries/new' }}>{isItineraryBackTarget(backTo) ? 'Quay lại lịch trình' : 'Quay lại danh sách'}</Link></Button>}
         />
       </Card>
     )

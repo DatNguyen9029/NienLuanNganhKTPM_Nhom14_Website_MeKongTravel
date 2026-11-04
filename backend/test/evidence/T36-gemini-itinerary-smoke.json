@@ -1,0 +1,30 @@
+﻿{
+    "task":  "T36 itinerary",
+    "timestampUtc":  "2026-11-04T11:59:46Z",
+    "endpoint":  "/api/ai/itineraries/suggestions",
+    "backendProxy":  true,
+    "model":  "gemini-3.5-flash-lite",
+    "status":  200,
+    "success":  true,
+    "requestId":  null,
+    "payload":  {
+                    "tinhThanhIds":  [
+                                         "6acbc53c-f047-4ef3-9ca9-ecf783f3a3ee"
+                                     ],
+                    "soNgay":  1,
+                    "soNguoi":  1,
+                    "soThich":  [
+
+                                ],
+                    "moTaThem":  "Lịch trình thử nghiệm ngắn."
+                },
+    "output":  {
+                   "soNgay":  1,
+                   "spotCount":  3
+               },
+    "redactions":  [
+                       "authorization token",
+                       "test account identity",
+                       "API key"
+                   ]
+}

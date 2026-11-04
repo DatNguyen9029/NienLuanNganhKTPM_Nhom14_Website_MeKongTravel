@@ -46,9 +46,20 @@ const updateItinerary = async (req, res, next) => {
   }
 };
 
+const deleteItinerary = async (req, res, next) => {
+  try {
+    const ndMa = req.user.sub;
+    await itineraryService.deleteItinerary(ndMa, req.params.id);
+    res.status(204).end();
+  } catch (error) {
+    next(error);
+  }
+};
+
 module.exports = {
   createItinerary,
   getItineraries,
   getItinerary,
   updateItinerary,
+  deleteItinerary,
 };

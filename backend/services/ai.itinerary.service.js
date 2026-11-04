@@ -9,6 +9,35 @@ const { AI_TIMEOUT_MS } = require("../config/ai.config");
 
 const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
 const MAX_DAYS = 7;
+const MAX_DESTINATIONS_PER_PROVINCE = 12;
+
+// Giữ danh sách gửi cho AI gọn và có nhiều loại địa điểm khi một tỉnh có nhiều điểm.
+const selectItineraryCandidates = (destinations) => {
+  const provinces = new Map();
+  destinations.forEach((destination) => {
+    const provinceId = destination.TT_MA || destination.TT_TEN;
+    if (!provinces.has(provinceId)) provinces.set(provinceId, new Map());
+    const types = provinces.get(provinceId);
+    const typeId = destination.LDD_MA || destination.LDD_TEN || "other";
+    if (!types.has(typeId)) types.set(typeId, []);
+    types.get(typeId).push(destination);
+  });
+
+  const selected = [];
+  for (const types of provinces.values()) {
+    const queues = [...types.values()];
+    let count = 0;
+    while (count < MAX_DESTINATIONS_PER_PROVINCE && queues.some((queue) => queue.length)) {
+      for (const queue of queues) {
+        if (queue.length && count < MAX_DESTINATIONS_PER_PROVINCE) {
+          selected.push(queue.shift());
+          count += 1;
+        }
+      }
+    }
+  }
+  return selected;
+};
 
 const formatTimeToMinutes = (hhmm) => {
   const [h, m] = hhmm.split(":").map(Number);
@@ -33,7 +62,7 @@ const buildItineraryPrompt = ({
   const list = destinations
     .map(
       (d) =>
-        `- ${d.DD_MA} | ${d.DD_TEN} | ${d.DD_DIA_CHI} | ${d.LDD_TEN} | ${d.TT_TEN} | Giờ mở: ${d.DD_GIO_MO || "N/A"} | Giờ đóng: ${d.DD_GIO_DONG || "N/A"} | Chi phí tham khảo: ${d.DD_CHI_PHI_THAM_KHAO ?? "Chưa có dữ liệu"} VNĐ | Thời gian tham quan: ${d.DD_THOI_GIAN_THAM_QUAN ?? "Chưa có dữ liệu"} giờ`,
+        `${d.DD_MA}|${d.DD_TEN}|${d.LDD_TEN}|${d.TT_TEN}|${d.DD_GIO_MO || "?"}-${d.DD_GIO_DONG || "?"}|${d.DD_CHI_PHI_THAM_KHAO ?? "?"}|${d.DD_THOI_GIAN_THAM_QUAN ?? "?"}h`,
     )
     .join("\n");
 
@@ -47,18 +76,16 @@ Yêu cầu người dùng:
 - Sở thích: ${soThich && soThich.length ? soThich.join(", ") : "Không có"}
 - Mô tả thêm: ${moTaThem || "Không có"}
 
-Ngân sách là tổng cho cả nhóm. Nếu có chi phí tham khảo, hãy ước tính chi phí tham quan theo số người; không tự bịa chi phí chưa có trong dữ liệu. Ưu tiên địa điểm phù hợp sở thích và ngân sách.
+Ngân sách là tổng cho cả nhóm. Ưu tiên sở thích và ngân sách; không bịa chi phí.
 
 Danh sách địa điểm được phép chọn (CHỈ được chọn địa điểm có mã trong danh sách này, mỗi địa điểm có mã DD_MA):
 ${list}
 
 Quy tắc bắt buộc:
-1. Chỉ chọn địa điểm có mã DD_MA nằm trong danh sách trên. KHÔNG được tự tạo mã địa điểm mới.
-2. Không được trùng địa điểm trong cùng một ngày.
-3. Giờ bắt đầu (gioBatDau) và giờ kết thúc (gioKetThuc) phải có định dạng HH:mm (ví dụ 08:00, 17:30).
-4. Giờ kết thúc phải sau giờ bắt đầu.
-5. Thời gian tham quan tại mỗi địa điểm không nên vượt quá thoiGianThamQuan của địa điểm đó.
-6. Nếu địa điểm có giờ mở cửa và giờ đóng cửa dạng HH:mm, chỉ xếp lịch trong khoảng giờ đó.
+1. Mỗi ngày xếp 1-3 địa điểm, ưu tiên các điểm gần nhau; không lặp điểm trong cùng ngày.
+2. Chỉ dùng mã DD_MA trong danh sách. Giờ dạng HH:mm, giờ kết thúc sau giờ bắt đầu.
+3. Tuân thủ giờ mở cửa/đóng cửa nếu có; thời lượng không vượt quá dữ liệu.
+4. Viết lý do ngắn (tối đa 12 từ).
 
 Trả về đúng một đối tượng JSON, không giải thích, không thêm văn bản khác, không bao bọc trong markdown code fence. Cấu trúc JSON:
 {
@@ -78,8 +105,7 @@ Trả về đúng một đối tượng JSON, không giải thích, không thêm
   ]
 }
 
-Số phần tử trong mảng lichTrinh phải bằng exactly ${soNgay}.
-Thu tu bat dau tu 1 va tang dan theo tung ngay.
+lichTrinh phải có đúng ${soNgay} ngày, thuTu từ 1 tăng liên tục.
 `;
 };
 const validateStructure = (output, expectedSoNgay) => {
@@ -275,10 +301,10 @@ const createAIItineraryService = ({
     async createItinerarySuggestion(input) {
       const { tinhThanhIds, soNgay, soNguoi, nganSach, soThich, moTaThem } = input;
 
-      const allowedDestinationIds = await destinationRepository.findDestinationIdsByProvinces(
+      const allAllowedDestinationIds = await destinationRepository.findDestinationIdsByProvinces(
         tinhThanhIds,
       );
-      if (allowedDestinationIds.length === 0) {
+      if (allAllowedDestinationIds.length === 0) {
         throw new AppError(
           "Không có địa điểm nào cho các tỉnh/thành đã chọn",
           400,
@@ -286,9 +312,9 @@ const createAIItineraryService = ({
         );
       }
 
-      const destinations = await destinationRepository.findDestinationsByProvinces(
-        tinhThanhIds,
-      );
+      const allDestinations = await destinationRepository.findDestinationsByProvinces(tinhThanhIds);
+      const destinations = selectItineraryCandidates(allDestinations);
+      const allowedDestinationIds = destinations.map((destination) => destination.DD_MA);
 
       const prompt = buildItineraryPrompt({
         soNgay,
@@ -303,7 +329,7 @@ const createAIItineraryService = ({
       try {
         rawOutput = await callGemini(prompt, _createAIClient, {
           timeoutMs,
-          maxOutputTokens: 4096,
+          maxOutputTokens: 2048,
           responseMimeType: "application/json",
         });
       } catch (error) {

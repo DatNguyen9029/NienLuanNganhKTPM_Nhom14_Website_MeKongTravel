@@ -48,8 +48,8 @@ const createItinerarySchema = Joi.object({
     "number.min": "soNgay phải lớn hơn hoặc bằng 1",
     "number.max": "soNgay phải nhỏ hơn hoặc bằng 7",
   }),
-  nganSach: Joi.number().min(0).max(9999999999.99).precision(2).allow(null, "").messages({
-    "number.min": "nganSach không được nhỏ hơn 0",
+  nganSach: Joi.number().min(100000).max(9999999999.99).precision(2).allow(null, "").messages({
+    "number.min": "nganSach tối thiểu là 100000",
     "number.max": "nganSach quá lớn",
   }),
   deXuatMa: uuid.allow(null, ""),

@@ -127,22 +127,15 @@ const runItineraryIntegration = async (baseUrl) => {
     assert.equal(metadataUpdate.body.data.tinhThanh.length, 1);
     assert.equal(metadataUpdate.body.data.ngayLichTrinh.length, 1);
 
-    const failedDayUpdate = await request(baseUrl, `/api/itineraries/${itineraryId}`, {
+    const failedReplaceUpdate = await request(baseUrl, `/api/itineraries/${itineraryId}`, {
       method: "PATCH",
       headers: { authorization: owner.authorization },
       body: JSON.stringify({
         ten: "Tên phải rollback",
-        ngayLichTrinh: [{
-          soThuTu: 1,
-          diemThamQuan: [
-            { diaDiemMa: destination.DD_MA, gioBatDau: "08:00", gioKetThuc: "09:00" },
-            { diaDiemMa: destination.DD_MA, gioBatDau: "10:00", gioKetThuc: "11:00" },
-          ],
-        }],
+        tinhThanhIds: [crypto.randomUUID()],
       }),
     });
-    assert.equal(failedDayUpdate.status, 400);
-    assert.equal(failedDayUpdate.body.error.code, "VALIDATION_ERROR");
+    assert.equal(failedReplaceUpdate.status, 500);
 
     const afterRollback = await request(baseUrl, `/api/itineraries/${itineraryId}`, {
       headers: { authorization: owner.authorization },

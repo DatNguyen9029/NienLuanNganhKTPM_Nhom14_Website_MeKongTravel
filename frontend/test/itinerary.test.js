@@ -6,7 +6,9 @@ import {
   formatItineraryBudget,
   formatItineraryDate,
   getSuggestionErrorMessage,
+  isValidItinerarySuggestion,
   mapSuggestionDays,
+  moveItinerarySpot,
   reorderItems,
   toItineraryFormValues,
   toSuggestionRequest,
@@ -70,6 +72,33 @@ test('T35: ghép mã địa điểm từ AI với thông tin đã được Backe
       reason: 'Gần trung tâm',
     }],
   }])
+})
+
+test('đề xuất chỉ hợp lệ khi đủ ngày, có địa điểm và giờ tham quan hợp lệ', () => {
+  assert.equal(isValidItinerarySuggestion(suggestion, 1), true)
+  assert.equal(isValidItinerarySuggestion({ ...suggestion, soNgay: 2 }, 1), false)
+  assert.equal(isValidItinerarySuggestion({ ...suggestion, lichTrinh: [{ thuTu: 1, diaDiem: [] }] }, 1), false)
+  assert.equal(isValidItinerarySuggestion({
+    ...suggestion,
+    lichTrinh: [{
+      thuTu: 1,
+      diaDiem: [
+        ...suggestion.lichTrinh[0].diaDiem,
+        { maDiaDiem: 'destination-2', gioBatDau: '09:30', gioKetThuc: '10:00' },
+      ],
+    }],
+  }, 1), true)
+  assert.equal(isValidItinerarySuggestion({
+    ...suggestion,
+    lichTrinh: [{
+      thuTu: 1,
+      diaDiem: [
+        ...suggestion.lichTrinh[0].diaDiem,
+        { maDiaDiem: 'destination-2', gioBatDau: '09:30', gioKetThuc: '10:00' },
+        { maDiaDiem: 'destination-3', gioBatDau: '09:15', gioKetThuc: '10:00' },
+      ],
+    }],
+  }, 1), false)
 })
 
 test('T38: chỉ tạo payload lưu khi có đề xuất đầy đủ và không tự gửi deXuatMa', () => {
@@ -212,6 +241,29 @@ test('T40: kéo thả đổi thứ tự ổn định và bỏ qua ID không hợ
   const items = [{ key: 'a' }, { key: 'b' }, { key: 'c' }]
   assert.deepEqual(reorderItems(items, 'c', 'a').map(({ key }) => key), ['c', 'a', 'b'])
   assert.equal(reorderItems(items, 'missing', 'a'), items)
+})
+
+test('kéo thả điểm giữa các ngày và giữ mỗi ngày không rỗng', () => {
+  const days = [
+    { key: 'day-1', spots: [{ key: 'spot-a' }, { key: 'spot-b' }] },
+    { key: 'day-2', spots: [{ key: 'spot-c' }] },
+    { key: 'day-3', spots: [] },
+  ]
+
+  const movedBeforeSpot = moveItinerarySpot(days, 'spot-b', 'spot-c')
+  assert.deepEqual(movedBeforeSpot.map((day) => day.spots.map((spot) => spot.key)), [
+    ['spot-a'],
+    ['spot-b', 'spot-c'],
+    [],
+  ])
+
+  const movedToEmptyDay = moveItinerarySpot(movedBeforeSpot, 'spot-c', 'day-3')
+  assert.deepEqual(movedToEmptyDay.map((day) => day.spots.map((spot) => spot.key)), [
+    ['spot-a'],
+    ['spot-b'],
+    ['spot-c'],
+  ])
+  assert.equal(moveItinerarySpot(movedToEmptyDay, 'spot-a', 'day-2'), movedToEmptyDay)
 })
 
 test('T39: ngày tạo và ngân sách có trạng thái fallback dễ hiểu', () => {

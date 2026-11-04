@@ -28,6 +28,13 @@ router.get(
   asyncHandler(controller.getItinerary),
 );
 
+router.delete(
+  "/:id",
+  requireAuth,
+  validate(idParamSchema, "params"),
+  asyncHandler(controller.deleteItinerary),
+);
+
 router.patch(
   "/:id",
   requireAuth,

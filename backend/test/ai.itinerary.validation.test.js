@@ -136,7 +136,7 @@ describe("AI Itinerary Validation", () => {
     await service.createItinerarySuggestion(validInput);
 
     assert.strictEqual(generationRequest.config.responseMimeType, "application/json");
-    assert.strictEqual(generationRequest.config.maxOutputTokens, 4096);
+    assert.strictEqual(generationRequest.config.maxOutputTokens, 2048);
   });
 
   it("should forward the configured timeout to the provider client", async () => {
