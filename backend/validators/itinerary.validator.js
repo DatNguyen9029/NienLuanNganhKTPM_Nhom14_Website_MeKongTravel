@@ -28,9 +28,11 @@ const ngayLichTrinhSchema = Joi.object({
   diemThamQuan: Joi.array()
     .items(diemThamQuanSchema)
     .min(1)
+    .unique("diaDiemMa")
     .required()
     .messages({
       "array.min": "Mỗi ngày phải có ít nhất một điểm tham quan",
+      "array.unique": "Không được trùng địa điểm trong cùng một ngày",
       "any.required": "diemThamQuan là trường bắt buộc",
     }),
 });

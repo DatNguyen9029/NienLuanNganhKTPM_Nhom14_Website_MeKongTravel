@@ -97,6 +97,17 @@ test('T38: chỉ tạo payload lưu khi có đề xuất đầy đủ và không
     request: { ...request, soNgay: 2 },
     suggestion,
   }), /không đầy đủ/)
+  assert.throws(() => buildCreateItineraryPayload({
+    title: 'Trùng địa điểm',
+    request,
+    suggestion: {
+      ...suggestion,
+      lichTrinh: [{
+        ...suggestion.lichTrinh[0],
+        diaDiem: [...suggestion.lichTrinh[0].diaDiem, ...suggestion.lichTrinh[0].diaDiem],
+      }],
+    },
+  }), /không được lặp lại/)
 })
 
 test('T40: chuyển lịch trình chi tiết về payload đầy đủ và đánh lại thứ tự ngày', () => {
@@ -140,6 +151,16 @@ test('T40: không cho gửi địa điểm đã ngừng hoạt động trong pay
       diemThamQuan: [{ diaDiemMa: 'destination-1', gioBatDau: '08:00', gioKetThuc: '09:00' }],
     }],
   }, new Map([['destination-1', { DD_TRANG_THAI: 'NGUNG_SU_DUNG' }]])), /không còn khả dụng/)
+})
+
+test('T40: không cho lặp địa điểm trong cùng ngày khi cập nhật', () => {
+  const spot = { diaDiemMa: 'destination-1', gioBatDau: '08:00', gioKetThuc: '09:00' }
+  assert.throws(() => buildUpdateItineraryPayload({
+    ten: 'Cần Thơ',
+    soNgay: 1,
+    tinhThanhIds: ['province-1'],
+    ngayLichTrinh: [{ diemThamQuan: [spot, { ...spot, gioBatDau: '10:00', gioKetThuc: '11:00' }] }],
+  }, new Map([['destination-1', { DD_TRANG_THAI: 'HOAT_DONG' }]])), /không được lặp lại/)
 })
 
 test('T40: chặn ngày rỗng, giờ sai và giờ kết thúc không hợp lệ trước khi gọi API', () => {

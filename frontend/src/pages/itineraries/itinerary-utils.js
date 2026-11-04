@@ -60,15 +60,21 @@ export function buildCreateItineraryPayload({ title, request, suggestion }) {
     soNgay: request.soNgay,
     nganSach: request.nganSach ?? null,
     tinhThanhIds: request.tinhThanhIds,
-    ngayLichTrinh: suggestion.lichTrinh.map((day, index) => ({
-      soThuTu: index + 1,
-      diemThamQuan: (day.diaDiem ?? []).map((spot) => ({
-        diaDiemMa: spot.maDiaDiem,
-        gioBatDau: spot.gioBatDau,
-        gioKetThuc: spot.gioKetThuc,
-        lyDo: spot.lyDo ?? '',
-      })),
-    })),
+    ngayLichTrinh: suggestion.lichTrinh.map((day, index) => {
+      const spots = day.diaDiem ?? []
+      if (new Set(spots.map((spot) => spot.maDiaDiem)).size !== spots.length) {
+        throw new Error(`Ngày ${index + 1} không được lặp lại địa điểm.`)
+      }
+      return {
+        soThuTu: index + 1,
+        diemThamQuan: spots.map((spot) => ({
+          diaDiemMa: spot.maDiaDiem,
+          gioBatDau: spot.gioBatDau,
+          gioKetThuc: spot.gioKetThuc,
+          lyDo: spot.lyDo ?? '',
+        })),
+      }
+    }),
   }
 }
 
@@ -117,6 +123,9 @@ export function buildUpdateItineraryPayload(values, destinationsById) {
     ngayLichTrinh: values.ngayLichTrinh.map((day, index) => {
       if (!day.diemThamQuan.length || day.diemThamQuan.some((spot) => !spot.diaDiemMa)) {
         throw new Error(`Ngày ${index + 1} cần có ít nhất một địa điểm hợp lệ.`)
+      }
+      if (new Set(day.diemThamQuan.map((spot) => spot.diaDiemMa)).size !== day.diemThamQuan.length) {
+        throw new Error(`Ngày ${index + 1} không được lặp lại địa điểm.`)
       }
 
       return {

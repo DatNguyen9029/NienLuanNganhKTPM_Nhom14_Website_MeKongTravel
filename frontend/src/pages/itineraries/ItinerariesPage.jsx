@@ -44,7 +44,7 @@ export default function ItinerariesPage() {
       {error ? (
         <ErrorState title="Không tải được lịch trình" description={error.message} onRetry={load} />
       ) : loading ? (
-        <div className="itinerary-progress"><Spin tip="Đang tải lịch trình..." /></div>
+        <div className="itinerary-progress"><Spin description="Đang tải lịch trình..." /></div>
       ) : items.length === 0 ? (
         <Card className="page-card"><Empty description="Bạn chưa lưu lịch trình nào."><Button type="primary"><Link to="/itineraries/new">Tạo lịch trình đầu tiên</Link></Button></Empty></Card>
       ) : (

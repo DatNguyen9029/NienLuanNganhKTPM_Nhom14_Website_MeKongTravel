@@ -52,7 +52,7 @@
   gap: 10px;
 }
 
-.mobile-menu-trigger,
+.public-header .mobile-menu-trigger,
 .mobile-drawer-menu {
   display: none;
 }
@@ -252,7 +252,7 @@
     display: none;
   }
 
-  .mobile-menu-trigger {
+  .public-header .mobile-menu-trigger {
     display: inline-flex;
   }
 

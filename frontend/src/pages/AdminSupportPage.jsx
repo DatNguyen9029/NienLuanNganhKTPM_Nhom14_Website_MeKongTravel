@@ -557,7 +557,7 @@ export default function AdminSupportPage() {
           </div>
         ) : 'Chi tiết yêu cầu hỗ trợ'}
         placement="right"
-        width="min(820px, 100vw)"
+        size="min(820px, 100vw)"
         open={Boolean(selectedId)}
         onClose={closeDetail}
       >
