@@ -59,15 +59,16 @@ const createItineraryService = ({
         });
       }
       nl.diemThamQuan.forEach((dtq, j) => {
+        const fieldPrefix = `ngayLichTrinh[${i}].diemThamQuan[${j}]`;
         if (!TIME_PATTERN.test(dtq.gioBatDau)) {
           errors.push({
-            field: `ngayLichTrinh[${i}].diemThamQuan[${j}].gioBatDau`,
+            field: `${fieldPrefix}.gioBatDau`,
             message: "phải có định dạng HH:mm",
           });
         }
         if (!TIME_PATTERN.test(dtq.gioKetThuc)) {
           errors.push({
-            field: `ngayLichTrinh[${i}].diemThamQuan[${j}].gioKetThuc`,
+            field: `${fieldPrefix}.gioKetThuc`,
             message: "phải có định dạng HH:mm",
           });
         }
@@ -77,8 +78,20 @@ const createItineraryService = ({
           formatTimeToMinutes(dtq.gioKetThuc) <= formatTimeToMinutes(dtq.gioBatDau)
         ) {
           errors.push({
-            field: `ngayLichTrinh[${i}].diemThamQuan[${j}].gioKetThuc`,
+            field: `${fieldPrefix}.gioKetThuc`,
             message: "giờ kết thúc phải sau giờ bắt đầu",
+          });
+        }
+        if (
+          j > 0 &&
+          TIME_PATTERN.test(dtq.gioBatDau) &&
+          TIME_PATTERN.test(nl.diemThamQuan[j - 1].gioKetThuc) &&
+          formatTimeToMinutes(dtq.gioBatDau) <
+            formatTimeToMinutes(nl.diemThamQuan[j - 1].gioKetThuc)
+        ) {
+          errors.push({
+            field: `${fieldPrefix}.gioBatDau`,
+            message: "các địa điểm trong ngày không được chồng lấn thời gian",
           });
         }
       });

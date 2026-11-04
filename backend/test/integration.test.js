@@ -254,6 +254,34 @@ test("Auth/User flow với MySQL", async (t) => {
     assert.equal(attachmentRows[0].YCHT_MA, supportRequestId);
     assert.ok(attachmentRows[0].TEP_DUNG_LUONG > 0);
 
+    const userSupportList = await request(baseUrl, "/api/support?page=1&pageSize=10", {
+      headers: { authorization: `Bearer ${token}` },
+    });
+    assert.equal(userSupportList.status, 200);
+    assert.equal(userSupportList.body.data.supportRequests.length, 1);
+    assert.equal(userSupportList.body.data.supportRequests[0].YCHT_MA, supportRequestId);
+    assert.equal("YCHT_NOI_DUNG" in userSupportList.body.data.supportRequests[0], false);
+
+    const userSupportDetail = await request(baseUrl, `/api/support/${supportRequestId}`, {
+      headers: { authorization: `Bearer ${token}` },
+    });
+    assert.equal(userSupportDetail.status, 200);
+    assert.equal(userSupportDetail.body.data.supportRequest.YCHT_NOI_DUNG, "Toi khong the dang nhap vao tai khoan.");
+    assert.equal(userSupportDetail.body.data.supportRequest.attachments.length, 1);
+    assert.deepEqual(userSupportDetail.body.data.supportRequest.history, []);
+
+    const otherUserSupportDetail = await request(baseUrl, `/api/support/${supportRequestId}`, {
+      headers: { authorization: `Bearer ${otherUserToken}` },
+    });
+    assert.equal(otherUserSupportDetail.status, 404);
+    assert.equal(otherUserSupportDetail.body.error.code, "RESOURCE_NOT_FOUND");
+
+    const adminAsUserSupportList = await request(baseUrl, "/api/support", {
+      headers: { authorization: `Bearer ${adminToken}` },
+    });
+    assert.equal(adminAsUserSupportList.status, 403);
+    assert.equal(adminAsUserSupportList.body.error.code, "AUTH_USER_REQUIRED");
+
     const userAdminList = await request(baseUrl, "/api/admin/support", {
       headers: { authorization: `Bearer ${token}` },
     });
@@ -322,6 +350,17 @@ test("Auth/User flow với MySQL", async (t) => {
     assert.equal(adminUpdate.body.data.historyEntry.LSHT_NOI_DUNG, "Dang kiem tra yeu cau");
     assert.equal(adminUpdate.body.data.historyEntry.admin.ND_MA, adminId);
     historyId = adminUpdate.body.data.historyEntry.LSHT_MA;
+
+    const updatedUserSupportDetail = await request(baseUrl, `/api/support/${supportRequestId}`, {
+      headers: { authorization: `Bearer ${token}` },
+    });
+    assert.equal(updatedUserSupportDetail.status, 200);
+    assert.equal(updatedUserSupportDetail.body.data.supportRequest.YCHT_TRANG_THAI, "DANG_XU_LY");
+    assert.equal(updatedUserSupportDetail.body.data.supportRequest.history.length, 1);
+    assert.equal(updatedUserSupportDetail.body.data.supportRequest.history[0].LSHT_NOI_DUNG, "Dang kiem tra yeu cau");
+    assert.deepEqual(updatedUserSupportDetail.body.data.supportRequest.history[0].admin, {
+      ND_HO_TEN: "Integration Admin",
+    });
 
     const [updatedSupportRows] = await db.execute(
       "SELECT YCHT_TRANG_THAI FROM YEU_CAU_HT WHERE YCHT_MA = ?",

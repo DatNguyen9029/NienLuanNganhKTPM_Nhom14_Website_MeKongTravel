@@ -24,6 +24,19 @@ const adminSupportColumns = `
   sender.ND_EMAIL AS NGUOI_GUI_EMAIL
 `;
 
+const userSupportColumns = `
+  request.YCHT_MA,
+  request.YCHT_TIEU_DE,
+  request.YCHT_NOI_DUNG,
+  request.YCHT_TRANG_THAI,
+  request.YCHT_NGAY_TAO,
+  request.YCHT_NGAY_CAP_NHAT,
+  request.ND_MA,
+  sender.ND_MA AS NGUOI_GUI_MA,
+  sender.ND_HO_TEN AS NGUOI_GUI_HO_TEN,
+  sender.ND_EMAIL AS NGUOI_GUI_EMAIL
+`;
+
 const createSupportRepository = (database = db) => {
   const findById = async (supportRequestId) => {
     const [rows] = await database.execute(
@@ -48,6 +61,62 @@ const createSupportRepository = (database = db) => {
     );
 
     return findById(supportRequestId);
+  };
+
+  const findAllForUser = async ({ userId, limit, offset }) => {
+    const [countRows] = await database.execute(
+      `SELECT COUNT(*) AS total
+         FROM YEU_CAU_HT request
+        WHERE request.ND_MA = ?`,
+      [userId],
+    );
+    const [supportRequests] = await database.execute(
+      `SELECT ${userSupportColumns}
+         FROM YEU_CAU_HT request
+         JOIN NGUOI_DUNG sender ON sender.ND_MA = request.ND_MA
+        WHERE request.ND_MA = ?
+        ORDER BY request.YCHT_NGAY_TAO DESC, request.YCHT_MA ASC
+        LIMIT ? OFFSET ?`,
+      [userId, limit, offset],
+    );
+
+    return { supportRequests, total: Number(countRows[0]?.total || 0) };
+  };
+
+  const findDetailForUser = async (supportRequestId, userId) => {
+    const [requestRows] = await database.execute(
+      `SELECT ${userSupportColumns}
+         FROM YEU_CAU_HT request
+         JOIN NGUOI_DUNG sender ON sender.ND_MA = request.ND_MA
+        WHERE request.YCHT_MA = ? AND request.ND_MA = ?
+        LIMIT 1`,
+      [supportRequestId, userId],
+    );
+    if (!requestRows[0]) return null;
+
+    const [attachments] = await database.execute(
+      `SELECT TEP_MA, TEP_TEN, TEP_LOAI_MIME, TEP_DUNG_LUONG, TEP_NGAY_TAI_LEN, YCHT_MA
+         FROM TEP_DINH_KEM
+        WHERE YCHT_MA = ?
+        ORDER BY TEP_NGAY_TAI_LEN ASC, TEP_MA ASC`,
+      [supportRequestId],
+    );
+    const [history] = await database.execute(
+      `SELECT history.LSHT_MA,
+              history.LSHT_LOAI_THAO_TAC,
+              history.LSHT_TRANG_THAI_CU,
+              history.LSHT_TRANG_THAI_MOI,
+              history.LSHT_NOI_DUNG,
+              history.LSHT_NGAY_TAO,
+              admin.ND_HO_TEN AS ADMIN_HO_TEN
+         FROM LICH_SU_HT history
+         JOIN NGUOI_DUNG admin ON admin.ND_MA = history.ND_MA
+        WHERE history.YCHT_MA = ?
+        ORDER BY history.LSHT_NGAY_TAO ASC, history.LSHT_MA ASC`,
+      [supportRequestId],
+    );
+
+    return { supportRequest: requestRows[0], attachments, history };
   };
 
   const findAllForAdmin = async ({ search, status, limit, offset }) => {
@@ -204,7 +273,15 @@ const createSupportRepository = (database = db) => {
     }
   };
 
-  return { findById, create, findAllForAdmin, findDetailForAdmin, updateForAdmin };
+  return {
+    findById,
+    create,
+    findAllForUser,
+    findDetailForUser,
+    findAllForAdmin,
+    findDetailForAdmin,
+    updateForAdmin,
+  };
 };
 
 module.exports = { ...createSupportRepository(), createSupportRepository };

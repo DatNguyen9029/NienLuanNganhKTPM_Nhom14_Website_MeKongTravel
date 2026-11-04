@@ -8,11 +8,20 @@ const { uploadSingleAttachment } = require("../middleware/attachment-upload.midd
 const {
   createSupportRequestSchema,
   supportRequestParamsSchema,
+  userSupportQuerySchema,
   attachmentParamsSchema,
 } = require("../validators/support.validator");
 const controller = require("../controllers/support.controller");
 
 const router = express.Router();
+
+router.get(
+  "/",
+  requireAuth,
+  requireUser,
+  validate(userSupportQuerySchema, "query"),
+  asyncHandler(controller.listSupportRequestsForUser),
+);
 
 router.post(
   "/",
@@ -36,6 +45,14 @@ router.get(
   requireAuth,
   validate(attachmentParamsSchema, "params"),
   asyncHandler(controller.downloadAttachment),
+);
+
+router.get(
+  "/:id",
+  requireAuth,
+  requireUser,
+  validate(supportRequestParamsSchema, "params"),
+  asyncHandler(controller.getSupportRequestForUser),
 );
 
 module.exports = router;

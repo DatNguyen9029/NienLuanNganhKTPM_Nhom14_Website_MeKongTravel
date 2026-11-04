@@ -113,3 +113,28 @@ test("không cho thêm địa điểm đã ngừng hoạt động vào lịch tr
     (error) => error.code === "VALIDATION_ERROR" && error.statusCode === 400,
   );
 });
+
+test("không cho lưu các địa điểm có thời gian tham quan chồng lấn trong cùng ngày", async () => {
+  const service = createItineraryService({
+    itineraryRepository: {},
+    transaction: async () => {
+      throw new Error("Transaction không được chạy khi cấu trúc lịch trình sai");
+    },
+  });
+  const stops = [
+    { diaDiemMa: "destination-1", gioBatDau: "08:00", gioKetThuc: "10:00" },
+    { diaDiemMa: "destination-2", gioBatDau: "09:30", gioKetThuc: "11:00" },
+  ];
+
+  await assert.rejects(
+    service.createItinerary("user-1", {
+      ten: "Lịch trình test",
+      soNgay: 1,
+      tinhThanhIds: ["province-1"],
+      ngayLichTrinh: [{ soThuTu: 1, diemThamQuan: stops }],
+    }),
+    (error) =>
+      error.code === "VALIDATION_ERROR" &&
+      error.details.some((detail) => detail.message.includes("không được chồng lấn")),
+  );
+});

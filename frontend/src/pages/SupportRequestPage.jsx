@@ -43,6 +43,7 @@ import {
   validateAttachmentSelection,
   validateSupportText,
 } from './support-request-utils'
+import { Link } from 'react-router-dom'
 import './SupportRequestPage.css'
 
 const { Dragger } = Upload
@@ -318,6 +319,9 @@ export default function SupportRequestPage() {
                 <span>Mã yêu cầu</span>
                 <strong>{supportRequest.YCHT_MA}</strong>
               </div>,
+              <Link to="/support/requests" key="history">
+                Theo dõi các yêu cầu hỗ trợ
+              </Link>,
               <Button type="primary" key="new" onClick={resetPage}>
                 Gửi yêu cầu khác
               </Button>,
@@ -404,6 +408,9 @@ export default function SupportRequestPage() {
           <h1>Gửi yêu cầu hỗ trợ</h1>
           <p>Mô tả vấn đề bạn gặp phải; đội ngũ Mekong Travel sẽ tiếp nhận yêu cầu.</p>
         </div>
+        <Link className="ant-btn" to="/support/requests">
+          Theo dõi yêu cầu của tôi
+        </Link>
       </div>
 
       <div className="support-content-grid">

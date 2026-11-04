@@ -14,9 +14,9 @@ API base URL mặc định: `http://localhost:3000/api`; đổi bằng `VITE_API
 
 ## Layout và route (T26)
 
-- User/public: thanh điều hướng trên cùng, menu thu gọn trên mobile; route `/`, `/destinations`, `/itineraries/new`, `/itineraries`, `/support`, `/account`, `/login`, `/register`.
+- User/public: thanh điều hướng trên cùng, menu thu gọn trên mobile; route `/`, `/destinations`, `/itineraries/new`, `/itineraries`, `/support`, `/support/requests`, `/account`, `/login`, `/register`.
 - Admin: sidebar trái ở `/admin`, `/admin/destinations`, `/admin/destination-types`, `/admin/users`, `/admin/support`; chuyển thành drawer trên mobile.
-- Các trang địa điểm là public; `/support`, `/account` và các route lịch trình yêu cầu đăng nhập. `/support` chỉ dành cho `USER`; route `/admin/*` yêu cầu role `ADMIN`. Các route lịch trình hiện vẫn là placeholder.
+- Các trang địa điểm là public; `/support`, `/support/requests`, `/account` và các route lịch trình yêu cầu đăng nhập. Hai trang hỗ trợ chỉ dành cho `USER`; route `/admin/*` yêu cầu role `ADMIN`.
 - Component dùng chung: `FormField` (Ant Design Form validation), `ConfirmAction` (modal xác nhận), `LoadingState`, `EmptyState`, `ErrorState`, `FormErrorState`.
 
 ## API client (T27)
@@ -55,6 +55,14 @@ Chạy kiểm tra T41 cùng toàn bộ Frontend bằng `npm test`, `npm run lint
 - Sau khi nhận `YCHT_MA`, tệp được upload tuần tự, mỗi request một field `file`, bằng `POST /api/support/:id/attachments` và `api.postForm()`.
 - Nếu upload thành công một phần, trang giữ mã yêu cầu và phân biệt tệp thành công, thất bại, chưa xác định. Lỗi mạng/timeout/5xx không được tự động retry để tránh tạo dữ liệu trùng.
 - Khi hoàn tất, trang xác nhận “Yêu cầu đã được tiếp nhận” và hiển thị trạng thái do Backend trả về (mới tạo là “Chờ xử lý”). Lỗi phát sinh khi thử lại tệp được giữ trên trang và hiển thị rõ thay vì bị bỏ qua.
+- Sau khi gửi, người dùng có thể mở `/support/requests` để xem danh sách yêu cầu, trạng thái và thời điểm cập nhật.
+
+### Theo dõi yêu cầu hỗ trợ
+
+- `/support/requests` gọi `GET /api/support` để phân trang các yêu cầu do tài khoản hiện tại tạo; không nhận mã người dùng từ client.
+- Mở chi tiết gọi `GET /api/support/:id`; Backend chỉ trả dữ liệu khi yêu cầu thuộc `sub` trong JWT, nếu không trả `404 RESOURCE_NOT_FOUND`.
+- Chi tiết hiển thị nội dung đã gửi, trạng thái, lịch sử phản hồi/thay đổi trạng thái và metadata tệp. Email nội bộ và đường dẫn lưu vật lý không được trả cho người dùng.
+- Tệp tải qua endpoint có JWT `GET /api/support/attachments/:attachmentId/download`; Backend kiểm tra quyền sở hữu trước khi trả nội dung.
 
 Chạy kiểm tra T44 cùng toàn bộ Frontend trong thư mục `frontend`:
 
@@ -87,6 +95,15 @@ Chạy kiểm tra T45 cùng toàn bộ Frontend trong thư mục `frontend` bằ
 - Ngừng sử dụng gọi `DELETE /api/admin/destinations/:id` (không xóa vật lý); hộp thoại xác nhận nêu số lịch trình đang dùng địa điểm (`itineraryCount` từ `GET /api/destinations/:id` với token Admin). Có thể kích hoạt lại bằng PATCH `trangThai`.
 - `/admin/destination-types`: bảng loại sắp theo tên, cột số địa điểm (tính cả địa điểm ngừng sử dụng). Tên bắt buộc 2–100 ký tự, không trùng (không phân biệt hoa thường); mô tả tối đa 254 ký tự. Không cho xóa loại còn địa điểm tham chiếu.
 - Kiểm thử hàm xử lý bộ lọc/payload/thông báo lỗi: `npm test` (`test/destinations.test.js`).
+
+## AI và lịch trình (T34–T40)
+
+- `/itineraries/new` lấy tỉnh/thành từ API, kiểm tra số tỉnh (1–3), ngày (1–7), người (1–50), ngân sách, sở thích và mô tả trước khi gọi `POST /api/ai/itineraries/suggestions`.
+- Đề xuất chỉ hiển thị sau khi Backend kiểm tra cấu trúc và mã địa điểm. Timeout, giới hạn dịch vụ và phản hồi AI không hợp lệ có thông báo riêng; đề xuất không tự lưu.
+- Người dùng chủ động chọn lưu; lịch trình được tạo qua `POST /api/itineraries`. `/itineraries` và `/itineraries/:id` chỉ hiển thị dữ liệu thuộc tài khoản đang đăng nhập.
+- Trang chi tiết cho phép thêm/xóa ngày và điểm, đổi ngày, kéo-thả sắp thứ tự trong ngày, sửa thời gian/lý do; khi lưu gửi đầy đủ `ngayLichTrinh` theo semantics replace-all của T24.
+- Mỗi ngày phải có ít nhất một địa điểm hợp lệ; giờ kết thúc phải sau giờ bắt đầu. Địa điểm đã ngừng hoạt động phải được thay bằng địa điểm đang hoạt động trước khi lưu.
+- Chạy `npm test`, `npm run lint`, `npm run build` tại `frontend`.
 
 ## Đăng nhập và phiên người dùng (T23)
 

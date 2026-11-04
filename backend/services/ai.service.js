@@ -49,8 +49,11 @@ const logger = {
   },
 };
 
-const createAIClient = () => {
-  return new GoogleGenAI({ apiKey: GEMINI_API_KEY });
+const createAIClient = (timeoutMs = AI_TIMEOUT_MS) => {
+  return new GoogleGenAI({
+    apiKey: GEMINI_API_KEY,
+    httpOptions: { timeout: timeoutMs + 1000 },
+  });
 };
 
 const classifyPrompt = (tieuDe, noiDung) => `
@@ -76,19 +79,30 @@ Yêu cầu:
 Trả về bằng tiếng Việt, chỉ trả về nội dung câu trả lời, không thêm tiêu đề hay giải thích.
 `;
 
-const callGemini = async (prompt, createAIClient) => {
-  const client = createAIClient();
+const callGemini = async (
+  prompt,
+  createClient,
+  { timeoutMs = AI_TIMEOUT_MS, maxOutputTokens = 100, responseMimeType } = {},
+) => {
+  const client = createClient(timeoutMs);
+  const abortController = new AbortController();
+  let timeoutId;
 
   const generatePromise = client.models.generateContent({
     model: GEMINI_MODEL,
     contents: [{ role: "user", parts: [{ text: prompt }] }],
-    generationConfig: {
-      maxOutputTokens: 100,
+    config: {
+      maxOutputTokens,
+      ...(responseMimeType ? { responseMimeType } : {}),
+      abortSignal: abortController.signal,
     },
   });
 
   const timeoutPromise = new Promise((_, reject) => {
-    setTimeout(() => reject(new AITimeoutError()), AI_TIMEOUT_MS);
+    timeoutId = setTimeout(() => {
+      abortController.abort();
+      reject(new AITimeoutError());
+    }, timeoutMs);
   });
 
   let response;
@@ -98,6 +112,7 @@ const callGemini = async (prompt, createAIClient) => {
     if (error instanceof AITimeoutError) {
       throw error;
     }
+    if (abortController.signal.aborted) throw new AITimeoutError();
 
     if (error?.response?.status === 429 || error?.message?.toLowerCase().includes("rate limit") || error?.message?.includes("RESOURCE_EXHAUSTED")) {
       throw new AIRateLimitError();
@@ -107,6 +122,8 @@ const callGemini = async (prompt, createAIClient) => {
       provider: "google-gemini",
       model: GEMINI_MODEL,
     });
+  } finally {
+    clearTimeout(timeoutId);
   }
 
   const text = response.text;
@@ -123,6 +140,7 @@ const validateOutput = (output) => {
 
 const createAIService = ({
   createAIClient: customCreateAIClient,
+  timeoutMs = AI_TIMEOUT_MS,
 } = {}) => {
   const _createAIClient = customCreateAIClient || createAIClient;
 
@@ -137,7 +155,8 @@ const createAIService = ({
         try {
           const output = await callGemini(
             prompt,
-            _createAIClient
+            _createAIClient,
+            { timeoutMs }
           );
           const normalized = output.toUpperCase();
 
@@ -181,7 +200,8 @@ const createAIService = ({
         try {
           const output = await callGemini(
             prompt,
-            _createAIClient
+            _createAIClient,
+            { timeoutMs }
           );
 
           if (output && typeof output === "string" && output.trim().length > 0) {

@@ -12,6 +12,16 @@ const createSupportRequest = async (req, res) => {
   });
 };
 
+const listSupportRequestsForUser = async (req, res) => {
+  const result = await supportService.listForUser(req.user.sub, req.query);
+  res.status(200).json({ success: true, data: result });
+};
+
+const getSupportRequestForUser = async (req, res) => {
+  const supportRequest = await supportService.getDetailForUser(req.user.sub, req.params.id);
+  res.status(200).json({ success: true, data: { supportRequest } });
+};
+
 const uploadAttachment = async (req, res) => {
   const attachment = await attachmentService.upload(req.user.sub, req.params.id, req.file);
   res.status(201).json({
@@ -44,6 +54,8 @@ const downloadAttachment = async (req, res) => {
 
 module.exports = {
   createSupportRequest,
+  listSupportRequestsForUser,
+  getSupportRequestForUser,
   uploadAttachment,
   listSupportRequestsForAdmin,
   getSupportRequestForAdmin,

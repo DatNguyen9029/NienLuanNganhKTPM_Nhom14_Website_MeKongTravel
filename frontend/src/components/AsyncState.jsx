@@ -3,7 +3,7 @@ import { Alert, Button, Empty, Result, Skeleton, Spin } from 'antd'
 export function LoadingState({ label = 'Đang tải dữ liệu...', block = false }) {
   return block ? (
     <div className="async-state">
-      <Spin tip={label} />
+      <Spin description={label} />
     </div>
   ) : (
     <Skeleton active aria-label={label} />
