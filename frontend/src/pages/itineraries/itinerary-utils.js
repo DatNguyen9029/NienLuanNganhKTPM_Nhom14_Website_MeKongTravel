@@ -128,6 +128,7 @@ export function buildUpdateItineraryPayload(values, destinationsById) {
         throw new Error(`Ngày ${index + 1} không được lặp lại địa điểm.`)
       }
 
+      let previousEndTime = null
       return {
         soThuTu: index + 1,
         diemThamQuan: day.diemThamQuan.map((spot) => {
@@ -143,6 +144,10 @@ export function buildUpdateItineraryPayload(values, destinationsById) {
           if (toMinutes(spot.gioKetThuc) <= toMinutes(spot.gioBatDau)) {
             throw new Error(`Ngày ${index + 1}: giờ kết thúc phải sau giờ bắt đầu.`)
           }
+          if (previousEndTime !== null && toMinutes(spot.gioBatDau) < previousEndTime) {
+            throw new Error(`Ngày ${index + 1}: thời gian tham quan không được chồng lấn.`)
+          }
+          previousEndTime = toMinutes(spot.gioKetThuc)
           return {
             diaDiemMa: spot.diaDiemMa,
             gioBatDau: spot.gioBatDau,

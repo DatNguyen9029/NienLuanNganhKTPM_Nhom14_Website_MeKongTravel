@@ -185,6 +185,29 @@ test('T40: chặn ngày rỗng, giờ sai và giờ kết thúc không hợp l�
   }, activeDestination), /ít nhất một địa điểm/)
 })
 
+test('T40: chặn các lượt tham quan chồng lấn thời gian khi lưu chỉnh sửa', () => {
+  const destinations = new Map([
+    ['destination-1', { DD_TRANG_THAI: 'HOAT_DONG' }],
+    ['destination-2', { DD_TRANG_THAI: 'HOAT_DONG' }],
+  ])
+  const values = {
+    ten: 'Cần Thơ',
+    soNgay: 1,
+    tinhThanhIds: ['province-1'],
+    ngayLichTrinh: [{
+      diemThamQuan: [
+        { diaDiemMa: 'destination-1', gioBatDau: '08:00', gioKetThuc: '10:00' },
+        { diaDiemMa: 'destination-2', gioBatDau: '09:30', gioKetThuc: '11:00' },
+      ],
+    }],
+  }
+
+  assert.throws(
+    () => buildUpdateItineraryPayload(values, destinations),
+    /không được chồng lấn/,
+  )
+})
+
 test('T40: kéo thả đổi thứ tự ổn định và bỏ qua ID không hợp lệ', () => {
   const items = [{ key: 'a' }, { key: 'b' }, { key: 'c' }]
   assert.deepEqual(reorderItems(items, 'c', 'a').map(({ key }) => key), ['c', 'a', 'b'])

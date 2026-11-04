@@ -73,11 +73,11 @@ npm test
 
 Các integration test backend cần MySQL. Trước khi trình diễn, xác nhận cả hai server đã khởi động và đăng nhập được bằng hai tài khoản demo.
 
-Nghiệm thu local đã chạy đăng ký/đăng nhập/đăng xuất và bảo vệ route trong browser; luồng tạo, xem danh sách, chi tiết và cập nhật lịch trình được chạy với phản hồi AI giả lập nhưng các thao tác lưu/đọc/cập nhật vẫn đi qua Backend và MySQL thật. Responsive đã kiểm tra ở các chiều rộng desktop 1280px, tablet 768px và mobile 390px cho các trang địa điểm, đăng nhập, lịch trình và Admin Support, không thấy tràn ngang. Đây là smoke/acceptance check, không thay thế kiểm thử trên mọi trình duyệt hoặc mọi luồng.
+Nghiệm thu local đã chạy đăng ký/đăng nhập/đăng xuất và bảo vệ route trong browser; luồng tạo, xem danh sách, chi tiết và cập nhật lịch trình được chạy với phản hồi AI giả lập nhưng các thao tác lưu/đọc/cập nhật vẫn đi qua Backend và MySQL thật. Ngoài ra, một lần gọi Gemini live có kiểm soát với dữ liệu Cần Thơ đã trả lịch trình 2 ngày, mỗi ngày 2 địa điểm, sau khoảng 14 giây; Backend xác thực kết quả trước khi trả về. Responsive đã kiểm tra ở các chiều rộng desktop 1280px, tablet 768px và mobile 390px cho các trang địa điểm, đăng nhập, lịch trình và Admin Support, không thấy tràn ngang. Đây là smoke/acceptance check, không thay thế kiểm thử trên mọi trình duyệt hoặc mọi luồng.
 
 ## 5. Lưu ý và xử lý sự cố
 
-- **AI trả timeout/quá tải:** kiểm tra backend có `GEMINI_API_KEY`, tên model và kết nối Internet hợp lệ; thử lại sau. Không gửi liên tục vì request có thể tiêu thụ quota. Hai lần gọi Gemini live có kiểm soát đã hết thời gian chờ (30 và 60 giây), dù API nhận diện được model đã cấu hình; luồng browser được xác minh bằng phản hồi giả lập, chưa chứng minh provider live trả kết quả thành công. Hãy chuẩn bị sẵn kịch bản địa điểm và xác nhận Gemini live trước khi trình diễn tính năng AI.
+- **AI trả timeout/quá tải:** backend chờ tối đa 90 giây theo cấu hình mặc định. Kiểm tra `GEMINI_API_KEY`, `GEMINI_MODEL` và kết nối Internet; nếu nhận timeout hoặc quá tải, chờ rồi thử lại với ít ngày/tỉnh thành hơn. Không gửi liên tục vì request có thể tiêu thụ quota. Lần gọi Gemini live gần nhất thành công, nhưng kết quả phụ thuộc kết nối, hạn mức và tình trạng dịch vụ tại thời điểm demo; nên chạy thử một lần trước buổi trình diễn.
 - **Không kết nối được MySQL:** kiểm tra `DB_HOST`, `DB_PORT`, thông tin đăng nhập và `DB_NAME` trong `backend/.env`, sau đó chạy lại `npm run db:init` và `npm run db:seed` nếu cần.
 - **Đăng nhập demo thất bại:** chạy lại `npm run db:seed:demo` với mật khẩu thỏa điều kiện; không ghi mật khẩu vào tài liệu hoặc commit.
 - **Không có dữ liệu địa điểm:** chạy `npm run db:seed` trong thư mục backend.

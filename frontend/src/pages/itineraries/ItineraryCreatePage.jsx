@@ -207,7 +207,7 @@ export default function ItineraryCreatePage() {
       {generating && (
         <Card className="page-card itinerary-progress" aria-live="polite">
           <Spin />
-          <span>AI đang đối chiếu địa điểm và xây dựng lịch trình. Việc này có thể mất vài giây.</span>
+          <span>AI đang đối chiếu địa điểm và xây dựng lịch trình. Có thể mất đến khoảng 90 giây.</span>
         </Card>
       )}
 
