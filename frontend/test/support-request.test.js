@@ -6,6 +6,7 @@ import {
   createSubmissionLock,
   createSupportRequest,
   detectAttachmentKind,
+  getSupportStatusLabel,
   getSupportRoleRedirect,
   isUncertainRequestError,
   retryFailedAttachments,
@@ -35,6 +36,12 @@ const createdRequest = {
   YCHT_NOI_DUNG: 'Tôi không thể đăng nhập vào tài khoản.',
   YCHT_TRANG_THAI: 'CHO_XU_LY',
 }
+
+test('T44 hiển thị trạng thái tiếp nhận theo trạng thái do Backend trả về', () => {
+  assert.equal(getSupportStatusLabel('CHO_XU_LY'), 'Chờ xử lý')
+  assert.equal(getSupportStatusLabel('dang_xu_ly'), 'Đang xử lý')
+  assert.equal(getSupportStatusLabel('unknown'), 'Không xác định')
+})
 
 test('T44 validate tiêu đề 5-200 và nội dung 10-1000 ký tự sau khi trim', () => {
   assert.equal(validateSupportFields({ tieuDe: ' 12345 ', noiDung: ' 1234567890 ' }).isValid, true)

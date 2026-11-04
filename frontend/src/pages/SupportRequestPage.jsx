@@ -34,6 +34,7 @@ import {
   SUPPORT_TITLE_MIN_LENGTH,
   createSubmissionLock,
   formatAttachmentSize,
+  getSupportStatusLabel,
   isUncertainRequestError,
   retryFailedAttachments,
   submitSupportRequest,
@@ -266,6 +267,14 @@ export default function SupportRequestPage() {
         setPhase('success')
         setFileList([])
       }
+    } catch (error) {
+      setPhase('partial')
+      setFeedback({
+        type: error?.status >= 500 ? 'error' : 'warning',
+        title: 'Không thể hoàn tất việc thử tải lại tệp',
+        description: error?.message
+          || 'Yêu cầu hỗ trợ vẫn được giữ lại. Hãy kiểm tra kết quả từng tệp trước khi thử lại.',
+      })
     } finally {
       submissionLock.current.release()
     }
@@ -295,10 +304,15 @@ export default function SupportRequestPage() {
         <Card className="support-result-card">
           <Result
             status="success"
-            title="Yêu cầu hỗ trợ đã được gửi"
-            subTitle={attachmentResults.length
-              ? `Đã đính kèm thành công ${resultSummary.success}/${attachmentResults.length} tệp.`
-              : 'Đội ngũ hỗ trợ đã nhận được nội dung của bạn.'}
+            title="Yêu cầu đã được tiếp nhận"
+            subTitle={(
+              <Space direction="vertical" size={4}>
+                <span>Trạng thái: <Tag color="blue">{getSupportStatusLabel(supportRequest?.YCHT_TRANG_THAI)}</Tag></span>
+                {attachmentResults.length
+                  ? <span>Đã đính kèm thành công {resultSummary.success}/{attachmentResults.length} tệp.</span>
+                  : <span>Đội ngũ hỗ trợ đã nhận được nội dung của bạn.</span>}
+              </Space>
+            )}
             extra={[
               <div className="support-request-code" key="code">
                 <span>Mã yêu cầu</span>

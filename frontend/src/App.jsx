@@ -1,20 +1,21 @@
-import { useEffect } from 'react'
+import { lazy, Suspense, useEffect } from 'react'
 import { App as AntdApp, ConfigProvider } from 'antd'
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { AuthProvider } from './auth/AuthProvider'
 import { useAuth } from './auth/useAuth'
 import AdminLayout from './layouts/AdminLayout'
 import UserLayout from './layouts/UserLayout'
-import NotFoundPage from './pages/NotFoundPage'
 import PagePlaceholder from './pages/PagePlaceholder'
-import HomePage from './pages/HomePage'
-import LoginPage from './pages/LoginPage'
-import RegisterPage from './pages/RegisterPage'
-import AccountPage from './pages/AccountPage'
-import AdminSupportPage from './pages/AdminSupportPage'
-import AdminUsersPage from './pages/AdminUsersPage'
-import SupportRequestPage from './pages/SupportRequestPage'
 import { getSupportRoleRedirect } from './pages/support-request-utils'
+
+const HomePage = lazy(() => import('./pages/HomePage'))
+const LoginPage = lazy(() => import('./pages/LoginPage'))
+const RegisterPage = lazy(() => import('./pages/RegisterPage'))
+const AccountPage = lazy(() => import('./pages/AccountPage'))
+const AdminSupportPage = lazy(() => import('./pages/AdminSupportPage'))
+const AdminUsersPage = lazy(() => import('./pages/AdminUsersPage'))
+const SupportRequestPage = lazy(() => import('./pages/SupportRequestPage'))
+const NotFoundPage = lazy(() => import('./pages/NotFoundPage'))
 
 const pages = [
   { path: '/destinations', title: 'Địa điểm', description: 'Tìm kiếm và khám phá các địa điểm du lịch.', isPublic: true },
@@ -62,44 +63,46 @@ function AppRoutes() {
   }, [location.pathname, logoutRedirectPending, resetLogoutRedirect])
 
   return (
-    <Routes>
-      <Route element={<UserLayout />}>
-        <Route index element={<HomePage />} />
-        {pages.map(({ path, title, description, isPublic }) => (
-          <Route
-            key={path}
-            path={path}
-            element={isPublic
-              ? <PagePlaceholder title={title} description={description} />
-              : <RequireUser>
-                {path === '/account'
-                  ? <AccountPage />
-                  : path === '/support'
-                    ? <RequireSupportUser><SupportRequestPage /></RequireSupportUser>
+    <Suspense fallback={<div className="async-state" role="status">Đang tải trang...</div>}>
+      <Routes>
+        <Route element={<UserLayout />}>
+          <Route index element={<HomePage />} />
+          {pages.map(({ path, title, description, isPublic }) => (
+            <Route
+              key={path}
+              path={path}
+              element={isPublic
+                ? <PagePlaceholder title={title} description={description} />
+                : <RequireUser>
+                  {path === '/account'
+                    ? <AccountPage />
+                    : path === '/support'
+                      ? <RequireSupportUser><SupportRequestPage /></RequireSupportUser>
+                      : <PagePlaceholder title={title} description={description} />}
+                </RequireUser>}
+            />
+          ))}
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/register" element={<RegisterPage />} />
+        </Route>
+        <Route path="/admin" element={<AdminRoute />}>
+          {adminPages.map(({ path, title, description }) => (
+            <Route
+              key={path}
+              index={path === '/admin'}
+              path={path === '/admin' ? undefined : path.replace('/admin/', '')}
+              element={path === '/admin/users'
+                ? <AdminUsersPage />
+                : path === '/admin/support'
+                  ? <AdminSupportPage />
                   : <PagePlaceholder title={title} description={description} />}
-              </RequireUser>}
-          />
-        ))}
-        <Route path="/login" element={<LoginPage />} />
-        <Route path="/register" element={<RegisterPage />} />
-      </Route>
-      <Route path="/admin" element={<AdminRoute />}>
-        {adminPages.map(({ path, title, description }) => (
-          <Route
-            key={path}
-            index={path === '/admin'}
-            path={path === '/admin' ? undefined : path.replace('/admin/', '')}
-            element={path === '/admin/users'
-              ? <AdminUsersPage />
-              : path === '/admin/support'
-                ? <AdminSupportPage />
-              : <PagePlaceholder title={title} description={description} />}
-          />
-        ))}
-      </Route>
-      <Route path="/admin/*" element={<Navigate to="/admin" replace />} />
-      <Route path="*" element={<NotFoundPage />} />
-    </Routes>
+            />
+          ))}
+        </Route>
+        <Route path="/admin/*" element={<Navigate to="/admin" replace />} />
+        <Route path="*" element={<NotFoundPage />} />
+      </Routes>
+    </Suspense>
   )
 }
 

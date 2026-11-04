@@ -251,6 +251,24 @@ test("T11 chi Admin hoac User so huu duoc tai file", async () => {
   );
 });
 
+test("T11 không biến lỗi lưu trữ ngoài dự kiến thành lỗi không tìm thấy", async () => {
+  const storageError = Object.assign(new Error("storage unavailable"), { code: "EACCES" });
+  const service = createAttachmentService({
+    attachmentRepository: {
+      findForDownload: async () => ({
+        ...databaseAttachment,
+        OWNER_ID: "user-1",
+      }),
+    },
+    storage: { read: async () => { throw storageError; } },
+  });
+
+  await assert.rejects(
+    service.download({ sub: "user-1", role: "USER" }, "attachment-1"),
+    (error) => error === storageError,
+  );
+});
+
 test("T11 storage tu choi path traversal khi doc file", async () => {
   const temporaryDirectory = await fs.mkdtemp(path.join(os.tmpdir(), "mekong-download-test-"));
   const storage = createAttachmentStorage(temporaryDirectory);

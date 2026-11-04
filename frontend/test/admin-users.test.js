@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  ADMIN_USERS_SEARCH_DEBOUNCE_MS,
   adminUsersQueryReducer,
   buildAdminUsersParams,
   createLatestRequestTracker,
@@ -13,6 +14,10 @@ import {
   normalizeAdminUsersPayload,
   updateAdminUserStatus,
 } from '../src/pages/admin-users-utils.js'
+
+test('T41 dùng debounce tìm kiếm đúng 400 ms theo kế hoạch', () => {
+  assert.equal(ADMIN_USERS_SEARCH_DEBOUNCE_MS, 400)
+})
 
 const apiUser = {
   ND_MA: 'user-1',

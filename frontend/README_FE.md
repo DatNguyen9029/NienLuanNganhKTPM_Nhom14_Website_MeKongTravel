@@ -43,7 +43,7 @@ Chạy kiểm thử adapter mock API bằng `npm test` (2xx, 4xx, 401/403, 5xx, 
 - `/admin/users` dùng lại `AdminRoute`, `AdminLayout`, phiên đăng nhập và Axios client hiện có.
 - Danh sách lấy từ `GET /api/admin/users`, hỗ trợ tìm theo họ tên/email, lọc trạng thái và phân trang server-side mặc định 20 người/trang.
 - Admin có thể xem chi tiết từ dữ liệu danh sách và khóa/mở khóa qua `PATCH /api/admin/users/:id/status`; thao tác tự khóa tài khoản đang đăng nhập bị vô hiệu hóa ở giao diện và tiếp tục được Backend kiểm tra.
-- Tìm kiếm được debounce; request cũ bị hủy và không được ghi đè kết quả mới. Trang tự điều chỉnh khi tổng số bản ghi giảm sau cập nhật.
+- Tìm kiếm họ tên/email được debounce đúng 400 ms; request cũ bị hủy và không được ghi đè kết quả mới. Trang tự điều chỉnh khi tổng số bản ghi giảm sau cập nhật.
 
 Chạy kiểm tra T41 cùng toàn bộ Frontend bằng `npm test`, `npm run lint` và `npm run build` trong thư mục `frontend`.
 
@@ -54,6 +54,7 @@ Chạy kiểm tra T41 cùng toàn bộ Frontend bằng `npm test`, `npm run lint
 - Có thể chọn tối đa 3 tệp JPG, PNG hoặc PDF, mỗi tệp tối đa 5 MiB. Frontend kiểm tra metadata và chữ ký tệp trước khi tạo yêu cầu.
 - Sau khi nhận `YCHT_MA`, tệp được upload tuần tự, mỗi request một field `file`, bằng `POST /api/support/:id/attachments` và `api.postForm()`.
 - Nếu upload thành công một phần, trang giữ mã yêu cầu và phân biệt tệp thành công, thất bại, chưa xác định. Lỗi mạng/timeout/5xx không được tự động retry để tránh tạo dữ liệu trùng.
+- Khi hoàn tất, trang xác nhận “Yêu cầu đã được tiếp nhận” và hiển thị trạng thái do Backend trả về (mới tạo là “Chờ xử lý”). Lỗi phát sinh khi thử lại tệp được giữ trên trang và hiển thị rõ thay vì bị bỏ qua.
 
 Chạy kiểm tra T44 cùng toàn bộ Frontend trong thư mục `frontend`:
 

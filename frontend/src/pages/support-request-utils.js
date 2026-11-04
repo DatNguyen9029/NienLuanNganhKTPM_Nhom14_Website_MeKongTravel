@@ -5,6 +5,16 @@ export const SUPPORT_CONTENT_MAX_LENGTH = 1000
 export const MAX_SUPPORT_ATTACHMENTS = 3
 export const MAX_SUPPORT_ATTACHMENT_SIZE = 5 * 1024 * 1024
 
+export function getSupportStatusLabel(status) {
+  const labels = {
+    CHO_XU_LY: 'Chờ xử lý',
+    DANG_XU_LY: 'Đang xử lý',
+    DA_XU_LY: 'Đã xử lý',
+    TU_CHOI: 'Từ chối',
+  }
+  return labels[String(status ?? '').toUpperCase()] || 'Không xác định'
+}
+
 const attachmentTypes = {
   jpg: {
     extensions: ['jpg', 'jpeg'],

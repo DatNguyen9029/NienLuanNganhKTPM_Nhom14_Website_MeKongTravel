@@ -28,6 +28,7 @@ import { useAuth } from '../auth/useAuth'
 import { EmptyState, ErrorState, LoadingState } from '../components/AsyncState'
 import api from '../lib/api'
 import {
+  ADMIN_USERS_SEARCH_DEBOUNCE_MS,
   adminUsersQueryReducer,
   createLatestRequestTracker,
   createMutationLock,
@@ -99,7 +100,7 @@ export default function AdminUsersPage() {
       setLoading(true)
       setLoadError(null)
       dispatchQuery({ type: 'search', value: nextSearch })
-    }, 350)
+    }, ADMIN_USERS_SEARCH_DEBOUNCE_MS)
     return () => window.clearTimeout(timeoutId)
   }, [query.search, searchInput])
 

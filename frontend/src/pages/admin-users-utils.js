@@ -1,6 +1,7 @@
 export const DEFAULT_ADMIN_USERS_PAGE_SIZE = 20
 export const MAX_ADMIN_USERS_PAGE_SIZE = 100
 export const ADMIN_USER_STATUSES = ['HOAT_DONG', 'DA_KHOA']
+export const ADMIN_USERS_SEARCH_DEBOUNCE_MS = 400
 
 export const initialAdminUsersQuery = Object.freeze({
   search: '',
