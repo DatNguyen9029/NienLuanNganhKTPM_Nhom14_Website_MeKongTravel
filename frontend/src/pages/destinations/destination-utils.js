@@ -1,3 +1,5 @@
+import { formatVietnamDate } from '../../lib/date-time.js'
+
 export const PUBLIC_PAGE_SIZE = 12
 export const ADMIN_PAGE_SIZE = 20
 export const KEYWORD_MAX_LENGTH = 100
@@ -104,10 +106,9 @@ export function formatOpeningHours(open, close) {
 
 export function formatDateTime(value) {
   if (!value) return MISSING_TEXT
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return MISSING_TEXT
-  const day = date.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' })
-  const time = date.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
+  const day = formatVietnamDate(value, { day: '2-digit', month: '2-digit', year: 'numeric' })
+  const time = formatVietnamDate(value, { hour: '2-digit', minute: '2-digit' })
+  if (!day || !time) return MISSING_TEXT
   return `${day} ${time}`
 }
 

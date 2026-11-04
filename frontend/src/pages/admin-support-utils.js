@@ -1,4 +1,5 @@
 import { downloadSupportAttachment } from './support-attachment-utils.js'
+import { formatVietnamDate } from '../lib/date-time.js'
 
 export const DEFAULT_ADMIN_SUPPORT_PAGE_SIZE = 20
 export const MAX_ADMIN_SUPPORT_PAGE_SIZE = 100
@@ -289,13 +290,10 @@ export async function getAdminSupportDownloadError(error) {
 }
 
 export function formatAdminSupportDate(value) {
-  if (!value) return 'Chưa cập nhật'
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return 'Chưa cập nhật'
-  return new Intl.DateTimeFormat('vi-VN', {
+  return formatVietnamDate(value, {
     dateStyle: 'short',
     timeStyle: 'short',
-  }).format(date)
+  }) || 'Chưa cập nhật'
 }
 
 export function formatAdminSupportFileSize(value) {

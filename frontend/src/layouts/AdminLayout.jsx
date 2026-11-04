@@ -12,6 +12,7 @@ import {
 } from '@ant-design/icons'
 import { useAuth } from '../auth/useAuth'
 import useLogout from '../auth/useLogout'
+import NotificationBell from '../components/NotificationBell'
 
 const adminItems = [
   { key: '/admin', icon: <MenuUnfoldOutlined />, label: <Link to="/admin">Tổng quan</Link> },
@@ -87,6 +88,7 @@ export default function AdminLayout() {
             icon={<MenuUnfoldOutlined />}
             onClick={() => setDrawerOpen(true)}
           />
+          <NotificationBell key={user?.ND_MA} />
           <Avatar icon={<UserOutlined />} />
           <span>{user?.ND_HO_TEN || 'Quản trị viên'}</span>
         </header>
