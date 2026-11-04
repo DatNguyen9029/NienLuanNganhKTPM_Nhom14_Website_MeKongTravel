@@ -22,6 +22,7 @@ public/uploads/
 
 build/
 dist/
+.tsupgrader/
 
 
 logs

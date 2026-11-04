@@ -33,7 +33,9 @@ Endpoint cần đăng nhập nhận JWT qua header `Authorization: Bearer <acces
 | Hỗ trợ | `GET /api/support/attachments/:attachmentId/download` | Owner/Admin | Tải tệp sau khi xác thực quyền |
 | Admin | `GET /api/admin/support`, `GET/PATCH /api/admin/support/:id` | Admin | Quản lý yêu cầu và lịch sử xử lý |
 
-`GET /api/destinations` hỗ trợ `keyword`, `provinceId`, `typeId`, `status`, `page` (mặc định 1), `pageSize` (mặc định 20, tối đa 100). Guest/User chỉ xem địa điểm đang hoạt động; Admin xem được mọi trạng thái. Xóa địa điểm là chuyển trạng thái, không xóa vật lý.
+`GET /api/destinations` hỗ trợ `keyword` (tìm theo tên hoặc địa chỉ), `provinceId`, `typeId`, `status`, `sort` (`name_asc` mặc định, `cost_asc`, `updated_desc`), `page` (mặc định 1), `pageSize` (mặc định 20, tối đa 100). Với token Admin, `GET /api/destinations/:id` trả thêm `itineraryCount` là số lịch trình đang dùng địa điểm. Guest/User chỉ xem địa điểm đang hoạt động; Admin xem được mọi trạng thái. Xóa địa điểm là chuyển trạng thái, không xóa vật lý.
+
+`POST /api/admin/destinations/:id/image` (Admin) nhận `multipart/form-data` với một tệp ở field `image`: JPG, PNG hoặc WebP (kiểm tra theo nội dung tệp), tối đa 2 MB. Ảnh lưu ở `DESTINATION_IMAGE_DIR` (mặc định `uploads/destination-images`), được phục vụ công khai tại `/uploads/destination-images/<uuid>.<đuôi>` và ghi vào `DD_HINH_ANH_URL`; trả `200 { destination }`. URL tạo theo `PUBLIC_BASE_URL` nếu có, nếu không thì theo host của request. Khi thay ảnh hoặc đổi URL ảnh, tệp ảnh cũ do hệ thống lưu sẽ được xóa. Lỗi: `400 DESTINATION_IMAGE_REQUIRED`, `400 DESTINATION_IMAGE_INVALID_TYPE`, `400 DESTINATION_IMAGE_UPLOAD_INVALID`, `413 DESTINATION_IMAGE_TOO_LARGE`, `404` khi không có địa điểm.
 
 ### Hợp đồng lịch trình
 

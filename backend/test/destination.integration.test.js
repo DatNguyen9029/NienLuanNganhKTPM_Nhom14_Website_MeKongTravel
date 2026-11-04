@@ -62,9 +62,7 @@ test("Địa điểm & loại địa điểm với MySQL", async (t) => {
       body: JSON.stringify({ email: adminEmail, matKhau: "Password123" }),
     });
     assert.equal(adminLogin.status, 200);
-    const admin = {
-      authorization: `Bearer ${adminLogin.body.data.accessToken}`,
-    };
+    const admin = { authorization: `Bearer ${adminLogin.body.data.accessToken}` };
 
     const provinces = await request(baseUrl, "/api/provinces");
     assert.equal(provinces.status, 200);

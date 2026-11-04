@@ -1,0 +1,204 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs/promises");
+const http = require("node:http");
+const os = require("node:os");
+const path = require("node:path");
+const jwt = require("jsonwebtoken");
+
+process.env.JWT_SECRET ||= "test-secret-for-destination-image";
+
+const app = require("../app");
+const userRepository = require("../repositories/user.repository");
+const { createDestinationService } = require("../services/destination.service");
+const {
+  createDestinationImageStorage,
+  detectDestinationImageType,
+  getStoredNameFromUrl,
+} = require("../utils/destination-image");
+
+const pad = (bytes) => Buffer.concat([Buffer.from(bytes), Buffer.alloc(16)]);
+const JPG = pad([0xff, 0xd8, 0xff, 0xe0]);
+const PNG = pad([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+const WEBP = Buffer.concat([Buffer.from("RIFF"), Buffer.alloc(4), Buffer.from("WEBP"), Buffer.alloc(8)]);
+const GIF = pad([...Buffer.from("GIF89a")]);
+const STORED = "3f2b8c1e-5a4d-4e6f-9a7b-1c2d3e4f5a6b.jpg";
+const OLD_STORED = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d.png";
+
+test("nhận diện JPG/PNG/WebP theo magic bytes, từ chối định dạng khác", () => {
+  assert.equal(detectDestinationImageType(JPG).extension, ".jpg");
+  assert.equal(detectDestinationImageType(PNG).extension, ".png");
+  assert.equal(detectDestinationImageType(WEBP).extension, ".webp");
+  assert.equal(detectDestinationImageType(GIF), null);
+  assert.equal(detectDestinationImageType(Buffer.from("<svg></svg>")), null);
+  assert.equal(detectDestinationImageType(undefined), null);
+});
+
+test("chỉ lấy tên tệp từ URL ảnh do hệ thống lưu", () => {
+  assert.equal(getStoredNameFromUrl(`http://localhost:3000/uploads/destination-images/${STORED}`), STORED);
+  assert.equal(getStoredNameFromUrl("https://example.com/anh.jpg"), null);
+  assert.equal(getStoredNameFromUrl("http://localhost:3000/uploads/destination-images/../.env"), null);
+  assert.equal(getStoredNameFromUrl("http://localhost:3000/uploads/destination-images/abc.jpg"), null);
+  assert.equal(getStoredNameFromUrl("không phải url"), null);
+  assert.equal(getStoredNameFromUrl(null), null);
+});
+
+test("storage lưu tệp với tên UUID và xóa an toàn", async (t) => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), "dd-image-"));
+  t.after(() => fs.rm(directory, { recursive: true, force: true }));
+  const storage = createDestinationImageStorage(directory);
+
+  const { storedName } = await storage.save(PNG, ".png");
+  assert.match(storedName, /^[0-9a-f-]{36}\.png$/);
+  assert.deepEqual(await fs.readFile(path.join(directory, storedName)), PNG);
+
+  await storage.remove(storedName);
+  await assert.rejects(fs.access(path.join(directory, storedName)));
+  await storage.remove(storedName); // xóa lần 2 không lỗi
+  await storage.remove("../ngoai-thu-muc.txt"); // tên lạ bị bỏ qua
+});
+
+const createService = ({ existing, update } = {}) => {
+  const calls = { saved: [], removed: [], updates: [] };
+  const service = createDestinationService({
+    destinationRepository: {
+      findById: async () => existing,
+      update: async (id, data) => {
+        calls.updates.push({ id, data });
+        return update ? update(id, data) : { ...existing, DD_HINH_ANH_URL: data.hinhAnhUrl };
+      },
+    },
+    imageStorage: {
+      save: async (buffer, extension) => {
+        calls.saved.push(extension);
+        return { storedName: STORED };
+      },
+      remove: async (storedName) => {
+        calls.removed.push(storedName);
+      },
+    },
+  });
+  return { service, calls };
+};
+
+const file = (buffer) => ({ buffer, originalname: "anh.jpg", mimetype: "image/jpeg" });
+
+test("uploadImage lưu ảnh, cập nhật URL và dọn ảnh upload cũ", async () => {
+  const { service, calls } = createService({
+    existing: { DD_MA: "dd-1", DD_HINH_ANH_URL: `http://localhost:3000/uploads/destination-images/${OLD_STORED}` },
+  });
+
+  const destination = await service.uploadImage("dd-1", file(JPG), { publicBaseUrl: "http://localhost:3000/" });
+
+  assert.equal(destination.DD_HINH_ANH_URL, `http://localhost:3000/uploads/destination-images/${STORED}`);
+  assert.deepEqual(calls.saved, [".jpg"]);
+  assert.deepEqual(calls.updates, [{ id: "dd-1", data: { hinhAnhUrl: destination.DD_HINH_ANH_URL } }]);
+  assert.deepEqual(calls.removed, [OLD_STORED]);
+});
+
+test("uploadImage không xóa ảnh cũ là URL bên ngoài", async () => {
+  const { service, calls } = createService({
+    existing: { DD_MA: "dd-1", DD_HINH_ANH_URL: "https://example.com/anh.jpg" },
+  });
+  await service.uploadImage("dd-1", file(WEBP), { publicBaseUrl: "http://localhost:3000" });
+  assert.deepEqual(calls.saved, [".webp"]);
+  assert.deepEqual(calls.removed, []);
+});
+
+test("uploadImage từ chối định dạng sai và địa điểm không tồn tại", async () => {
+  const invalid = createService({ existing: { DD_MA: "dd-1" } });
+  await assert.rejects(
+    invalid.service.uploadImage("dd-1", file(GIF), { publicBaseUrl: "http://x" }),
+    { statusCode: 400, code: "DESTINATION_IMAGE_INVALID_TYPE" },
+  );
+  assert.deepEqual(invalid.calls.saved, []);
+
+  const missing = createService({ existing: null });
+  await assert.rejects(
+    missing.service.uploadImage("dd-x", file(JPG), { publicBaseUrl: "http://x" }),
+    { statusCode: 404 },
+  );
+  assert.deepEqual(missing.calls.saved, []);
+});
+
+test("uploadImage xóa tệp vừa lưu nếu cập nhật CSDL thất bại", async () => {
+  const { service, calls } = createService({
+    existing: { DD_MA: "dd-1", DD_HINH_ANH_URL: null },
+    update: async () => {
+      throw new Error("db down");
+    },
+  });
+  await assert.rejects(service.uploadImage("dd-1", file(PNG), { publicBaseUrl: "http://x" }), /db down/);
+  assert.deepEqual(calls.removed, [STORED]);
+});
+
+test("sửa địa điểm đổi URL ảnh thì dọn ảnh upload cũ", async () => {
+  const oldUrl = `http://localhost:3000/uploads/destination-images/${OLD_STORED}`;
+  const existing = { DD_MA: "dd-1", DD_TEN: "A", TT_MA: "p-1", LDD_MA: "t-1", DD_HINH_ANH_URL: oldUrl };
+  const removed = [];
+  const service = createDestinationService({
+    destinationRepository: {
+      findById: async () => existing,
+      update: async (id, data) => ({ ...existing, DD_HINH_ANH_URL: data.hinhAnhUrl }),
+    },
+    transaction: async (work) => work({}),
+    imageStorage: { save: async () => ({}), remove: async (name) => removed.push(name) },
+  });
+
+  await service.update("dd-1", { hinhAnhUrl: "https://example.com/moi.jpg" });
+  assert.deepEqual(removed, [OLD_STORED]);
+});
+
+const startServer = () =>
+  new Promise((resolve) => {
+    const server = http.createServer(app);
+    server.listen(0, () => resolve(server));
+  });
+
+const adminHeaders = {
+  authorization: `Bearer ${jwt.sign({ sub: "ADMIN-1", role: "ADMIN" }, process.env.JWT_SECRET, { algorithm: "HS256" })}`,
+};
+
+// Các lỗi dưới đây bị chặn ở middleware nên không cần MySQL.
+test("route upload ảnh kiểm tra quyền, tệp bắt buộc và giới hạn 2 MB", async (t) => {
+  t.mock.method(userRepository, "findAuthById", async (userId) => ({
+    ND_MA: userId,
+    ND_VAI_TRO: userId.startsWith("ADMIN") ? "ADMIN" : "USER",
+    ND_TRANG_THAI: "HOAT_DONG",
+  }));
+  const server = await startServer();
+  const url = `http://127.0.0.1:${server.address().port}/api/admin/destinations/${STORED.slice(0, 36)}/image`;
+  const send = async (body, headers = adminHeaders) => {
+    const response = await fetch(url, { method: "POST", headers, body });
+    return { status: response.status, body: await response.json() };
+  };
+
+  try {
+    const form = () => {
+      const data = new FormData();
+      data.append("image", new Blob([JPG], { type: "image/jpeg" }), "anh.jpg");
+      return data;
+    };
+
+    const anonymous = await send(form(), {});
+    assert.equal(anonymous.status, 401);
+
+    const empty = await send(new FormData());
+    assert.equal(empty.status, 400);
+    assert.equal(empty.body.error.code, "DESTINATION_IMAGE_REQUIRED");
+
+    const big = new FormData();
+    big.append("image", new Blob([JPG, Buffer.alloc(2 * 1024 * 1024)], { type: "image/jpeg" }), "lon.jpg");
+    const tooLarge = await send(big);
+    assert.equal(tooLarge.status, 413);
+    assert.equal(tooLarge.body.error.code, "DESTINATION_IMAGE_TOO_LARGE");
+
+    const wrongField = new FormData();
+    wrongField.append("file", new Blob([JPG], { type: "image/jpeg" }), "anh.jpg");
+    const invalid = await send(wrongField);
+    assert.equal(invalid.status, 400);
+    assert.equal(invalid.body.error.code, "DESTINATION_IMAGE_UPLOAD_INVALID");
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});

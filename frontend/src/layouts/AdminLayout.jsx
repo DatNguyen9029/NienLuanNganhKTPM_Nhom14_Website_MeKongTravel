@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Avatar, Button, Drawer, Layout, Menu } from 'antd'
 import { Link, Outlet, useLocation } from 'react-router-dom'
 import {
+  AppstoreOutlined,
   EnvironmentOutlined,
   LogoutOutlined,
   MenuUnfoldOutlined,
@@ -15,6 +16,7 @@ import useLogout from '../auth/useLogout'
 const adminItems = [
   { key: '/admin', icon: <MenuUnfoldOutlined />, label: <Link to="/admin">Tổng quan</Link> },
   { key: '/admin/destinations', icon: <EnvironmentOutlined />, label: <Link to="/admin/destinations">Địa điểm</Link> },
+  { key: '/admin/destination-types', icon: <AppstoreOutlined />, label: <Link to="/admin/destination-types">Loại địa điểm</Link> },
   { key: '/admin/users', icon: <TeamOutlined />, label: <Link to="/admin/users">Người dùng</Link> },
   { key: '/admin/support', icon: <MessageOutlined />, label: <Link to="/admin/support">Hỗ trợ</Link> },
 ]
