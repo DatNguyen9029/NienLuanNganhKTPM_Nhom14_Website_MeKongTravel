@@ -1,0 +1,83 @@
+# Hướng dẫn chuẩn bị và trình diễn Mekong Travel
+
+Tài liệu này dành cho bản demo chạy local. Không dùng tài khoản, mật khẩu hoặc API key thật trên máy trình chiếu công khai; không đưa các giá trị bí mật vào Git.
+
+## 1. Điều kiện cần
+
+- Node.js và npm tương thích với phiên bản Vite trong `frontend/package.json`.
+- MySQL chạy local và có quyền tạo database theo cấu hình backend.
+- Gemini API key hợp lệ trong `backend/.env` nếu muốn trình diễn tạo lịch trình bằng AI.
+- Hai terminal riêng để chạy backend và frontend.
+
+## 2. Cài đặt và khởi động
+
+Trong terminal backend:
+
+```powershell
+Set-Location backend
+Copy-Item .env.example .env
+# Điền cấu hình MySQL, JWT_SECRET và GEMINI_API_KEY trong .env; không chia sẻ file này.
+npm install
+npm run db:init
+npm run db:seed
+```
+
+Tạo tài khoản demo với mật khẩu do người trình diễn tự chọn:
+
+```powershell
+$env:ALLOW_LOCAL_DEMO_SEED = "true"
+$env:DEMO_USER_PASSWORD = "<mật-khẩu-user-8-72-ký-tự-gồm-chữ-và-số>"
+$env:DEMO_ADMIN_PASSWORD = "<mật-khẩu-admin-8-72-ký-tự-gồm-chữ-và-số>"
+npm run db:seed:demo
+Remove-Item Env:ALLOW_LOCAL_DEMO_SEED
+Remove-Item Env:DEMO_USER_PASSWORD
+Remove-Item Env:DEMO_ADMIN_PASSWORD
+npm start
+```
+
+Script từ chối chạy trên `NODE_ENV=production`; mật khẩu không có giá trị mặc định và không được in ra. Tài khoản được tạo/cập nhật là `demo.user@example.com` (USER) và `demo.admin@example.com` (ADMIN).
+
+Trong terminal frontend:
+
+```powershell
+Set-Location frontend
+npm install
+npm run dev
+```
+
+Mở URL Vite hiển thị trong terminal (thường là `http://localhost:5173`). Kiểm tra backend tại `http://localhost:3000/api/health`.
+
+## 3. Kịch bản trình diễn
+
+1. **Khám phá địa điểm:** mở trang địa điểm, tìm “Bến Ninh Kiều”, thử lọc theo tỉnh/thành và mở trang chi tiết.
+2. **Tài khoản và lịch trình AI:** đăng nhập bằng tài khoản USER; vào “Tạo lịch trình AI”, chọn một tỉnh/thành, ngày và sở thích; tạo đề xuất, xem các ngày/địa điểm rồi chủ động lưu.
+3. **Quản lý lịch trình:** mở danh sách lịch trình đã lưu, xem chi tiết, chỉnh tên/địa điểm/thời gian, đổi thứ tự bằng kéo-thả và lưu; tải lại trang để xác nhận dữ liệu đã được lưu.
+4. **Hỗ trợ và quản trị:** tạo yêu cầu hỗ trợ bằng USER; đăng xuất; đăng nhập bằng ADMIN để xem và xử lý yêu cầu. Có thể trình diễn quản lý người dùng/địa điểm nếu dữ liệu demo sẵn sàng.
+5. **Đăng xuất:** đăng xuất và thử mở lại trang cần đăng nhập để xác nhận giao diện yêu cầu xác thực.
+
+## 4. Kiểm tra trước buổi demo
+
+Từ thư mục `frontend`:
+
+```powershell
+npm test
+npm run lint
+npm run build
+```
+
+Từ thư mục `backend`:
+
+```powershell
+npm test
+```
+
+Các integration test backend cần MySQL. Trước khi trình diễn, xác nhận cả hai server đã khởi động và đăng nhập được bằng hai tài khoản demo.
+
+## 5. Lưu ý và xử lý sự cố
+
+- **AI trả timeout/quá tải:** kiểm tra backend có `GEMINI_API_KEY`, tên model và kết nối Internet hợp lệ; thử lại sau. Không gửi liên tục vì request có thể tiêu thụ quota. Bản kiểm thử live gần nhất gặp `AI_TIMEOUT` sau 30 giây, vì vậy cần chuẩn bị sẵn kịch bản địa điểm và không khẳng định AI live hoạt động nếu chưa kiểm tra lại trong môi trường trình diễn.
+- **Không kết nối được MySQL:** kiểm tra `DB_HOST`, `DB_PORT`, thông tin đăng nhập và `DB_NAME` trong `backend/.env`, sau đó chạy lại `npm run db:init` và `npm run db:seed` nếu cần.
+- **Đăng nhập demo thất bại:** chạy lại `npm run db:seed:demo` với mật khẩu thỏa điều kiện; không ghi mật khẩu vào tài liệu hoặc commit.
+- **Không có dữ liệu địa điểm:** chạy `npm run db:seed` trong thư mục backend.
+
+Tài liệu này mô tả quy trình local; không cấu hình triển khai production hay chứa thông tin xác thực.

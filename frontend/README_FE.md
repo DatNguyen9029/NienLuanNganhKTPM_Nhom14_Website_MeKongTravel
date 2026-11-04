@@ -88,6 +88,15 @@ Chạy kiểm tra T45 cùng toàn bộ Frontend trong thư mục `frontend` bằ
 - `/admin/destination-types`: bảng loại sắp theo tên, cột số địa điểm (tính cả địa điểm ngừng sử dụng). Tên bắt buộc 2–100 ký tự, không trùng (không phân biệt hoa thường); mô tả tối đa 254 ký tự. Không cho xóa loại còn địa điểm tham chiếu.
 - Kiểm thử hàm xử lý bộ lọc/payload/thông báo lỗi: `npm test` (`test/destinations.test.js`).
 
+## AI và lịch trình (T34–T40)
+
+- `/itineraries/new` lấy tỉnh/thành từ API, kiểm tra số tỉnh (1–3), ngày (1–7), người (1–50), ngân sách, sở thích và mô tả trước khi gọi `POST /api/ai/itineraries/suggestions`.
+- Đề xuất chỉ hiển thị sau khi Backend kiểm tra cấu trúc và mã địa điểm. Timeout, giới hạn dịch vụ và phản hồi AI không hợp lệ có thông báo riêng; đề xuất không tự lưu.
+- Người dùng chủ động chọn lưu; lịch trình được tạo qua `POST /api/itineraries`. `/itineraries` và `/itineraries/:id` chỉ hiển thị dữ liệu thuộc tài khoản đang đăng nhập.
+- Trang chi tiết cho phép thêm/xóa ngày và điểm, đổi ngày, kéo-thả sắp thứ tự trong ngày, sửa thời gian/lý do; khi lưu gửi đầy đủ `ngayLichTrinh` theo semantics replace-all của T24.
+- Mỗi ngày phải có ít nhất một địa điểm hợp lệ; giờ kết thúc phải sau giờ bắt đầu. Địa điểm đã ngừng hoạt động phải được thay bằng địa điểm đang hoạt động trước khi lưu.
+- Chạy `npm test`, `npm run lint`, `npm run build` tại `frontend`.
+
 ## Đăng nhập và phiên người dùng (T23)
 
 - Gọi `POST /api/auth/login`; dùng `data.accessToken` làm Bearer token cho API cần đăng nhập.

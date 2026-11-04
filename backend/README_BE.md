@@ -13,6 +13,8 @@ npm run db:seed
 npm start
 ```
 
+Tạo hai tài khoản demo chỉ trên môi trường local: đặt `ALLOW_LOCAL_DEMO_SEED=true`, `DEMO_USER_PASSWORD` và `DEMO_ADMIN_PASSWORD` trong shell (mật khẩu 8–72 ký tự, có chữ và số), sau đó chạy `npm run db:seed:demo`. Lệnh không có mật khẩu mặc định, không in mật khẩu và từ chối chạy với `NODE_ENV=production`.
+
 Server mặc định: `http://localhost:3000`. Dùng `npm run dev` để chạy chế độ watch; `GET /api/health` kiểm tra server.
 
 ## API

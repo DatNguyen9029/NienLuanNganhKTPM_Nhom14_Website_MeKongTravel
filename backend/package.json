@@ -8,6 +8,7 @@
     "dev": "node --watch server.js",
     "db:init": "node scripts/init-db.js",
     "db:seed": "node scripts/seed-db.js",
+    "db:seed:demo": "node scripts/seed-demo-users.js",
     "test": "node --test --test-isolation=none",
     "test:integration": "node --test --test-isolation=none test/integration.test.js",
     "test:integration:destinations": "node --test --test-isolation=none test/destination.integration.test.js"

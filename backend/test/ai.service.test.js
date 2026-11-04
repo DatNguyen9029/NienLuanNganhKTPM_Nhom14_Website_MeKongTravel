@@ -22,9 +22,9 @@ describe("AI Service", () => {
     };
   }
 
-  function makeService(client) {
+  function makeService(client, options = {}) {
     const { createAIService } = require("../services/ai.service");
-    return createAIService({ createAIClient: () => client });
+    return createAIService({ createAIClient: () => client, ...options });
   }
 
   it("should throw AITimeoutError when request times out", async () => {
@@ -40,6 +40,24 @@ describe("AI Service", () => {
       aiService.classifyRequest("Vé máy bay", "Nội dung test"),
       (err) => err instanceof AITimeoutError && err.statusCode === 504
     );
+  });
+
+  it("should abort the provider request and clear its timeout when the deadline expires", async () => {
+    const { AITimeoutError } = require("../services/ai.service");
+    let requestSignal;
+    const client = makeClient(({ config }) => {
+      requestSignal = config.abortSignal;
+      return new Promise((resolve, reject) => {
+        requestSignal.addEventListener("abort", () => reject(new Error("request aborted")), { once: true });
+      });
+    });
+    const aiService = makeService(client, { timeoutMs: 20 });
+
+    await assert.rejects(
+      aiService.classifyRequest("Vé máy bay", "Nội dung test"),
+      (error) => error instanceof AITimeoutError,
+    );
+    assert.equal(requestSignal.aborted, true);
   });
 
   it("should classify valid request into DU_LICH", async () => {

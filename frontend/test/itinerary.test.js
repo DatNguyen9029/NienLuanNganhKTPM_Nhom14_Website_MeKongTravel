@@ -1,0 +1,184 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {
+  buildCreateItineraryPayload,
+  buildUpdateItineraryPayload,
+  formatItineraryBudget,
+  formatItineraryDate,
+  getSuggestionErrorMessage,
+  mapSuggestionDays,
+  reorderItems,
+  toItineraryFormValues,
+  toSuggestionRequest,
+} from '../src/pages/itineraries/itinerary-utils.js'
+
+const request = {
+  tinhThanhIds: ['province-1'],
+  soNgay: 1,
+  soNguoi: 2,
+  nganSach: 1500000,
+  soThich: ['Ẩm thực'],
+  moTaThem: 'Đi chợ nổi',
+}
+
+const suggestion = {
+  soNgay: 1,
+  lichTrinh: [{
+    thuTu: 1,
+    diaDiem: [{
+      maDiaDiem: 'destination-1',
+      gioBatDau: '08:00',
+      gioKetThuc: '09:30',
+      lyDo: 'Gần trung tâm',
+    }],
+  }],
+}
+
+test('T34: tạo request AI chuẩn hóa số, sở thích và trường tùy chọn', () => {
+  assert.deepEqual(toSuggestionRequest({
+    ...request,
+    soNgay: '2',
+    soNguoi: '3',
+    nganSach: undefined,
+    soThich: [' Ẩm thực ', '', 'Thiên nhiên'],
+    moTaThem: '  Đi chậm  ',
+  }), {
+    tinhThanhIds: ['province-1'],
+    soNgay: 2,
+    soNguoi: 3,
+    soThich: ['Ẩm thực', 'Thiên nhiên'],
+    moTaThem: 'Đi chậm',
+  })
+})
+
+test('T35: ghép mã địa điểm từ AI với thông tin đã được Backend trả về', () => {
+  assert.deepEqual(mapSuggestionDays(suggestion, [{
+    DD_MA: 'destination-1',
+    DD_TEN: 'Bến Ninh Kiều',
+    DD_DIA_CHI: 'Cần Thơ',
+    TT_TEN: 'Cần Thơ',
+  }]), [{
+    dayNumber: 1,
+    spots: [{
+      id: 'destination-1',
+      name: 'Bến Ninh Kiều',
+      address: 'Cần Thơ',
+      type: '',
+      province: 'Cần Thơ',
+      startTime: '08:00',
+      endTime: '09:30',
+      reason: 'Gần trung tâm',
+    }],
+  }])
+})
+
+test('T38: chỉ tạo payload lưu khi có đề xuất đầy đủ và không tự gửi deXuatMa', () => {
+  assert.deepEqual(buildCreateItineraryPayload({
+    title: '  Một ngày Cần Thơ ',
+    request,
+    suggestion,
+  }), {
+    ten: 'Một ngày Cần Thơ',
+    soNgay: 1,
+    nganSach: 1500000,
+    tinhThanhIds: ['province-1'],
+    ngayLichTrinh: [{
+      soThuTu: 1,
+      diemThamQuan: [{
+        diaDiemMa: 'destination-1',
+        gioBatDau: '08:00',
+        gioKetThuc: '09:30',
+        lyDo: 'Gần trung tâm',
+      }],
+    }],
+  })
+  assert.throws(() => buildCreateItineraryPayload({
+    title: 'Thiếu ngày',
+    request: { ...request, soNgay: 2 },
+    suggestion,
+  }), /không đầy đủ/)
+})
+
+test('T40: chuyển lịch trình chi tiết về payload đầy đủ và đánh lại thứ tự ngày', () => {
+  const values = toItineraryFormValues({
+    LT_TEN: 'Cần Thơ',
+    LT_SO_NGAY: 1,
+    LT_NGAN_SACH: '100000',
+    tinhThanh: [{ TT_MA: 'province-1' }],
+    ngayLichTrinh: [{
+      NLT_SO_THU_TU: 5,
+      diemThamQuan: [{
+        diaDiem: { DD_MA: 'destination-1' },
+        DTQ_GIO_BAT_DAU: '08:00:00',
+        DTQ_GIO_KET_THUC: '09:00:00',
+        DTQ_LY_DO: 'Gần trung tâm',
+      }],
+    }],
+  })
+  assert.equal(values.ngayLichTrinh[0].soThuTu, 5)
+  const payload = buildUpdateItineraryPayload(values, new Map([[
+    'destination-1',
+    { DD_MA: 'destination-1', DD_TRANG_THAI: 'HOAT_DONG' },
+  ]]))
+  assert.deepEqual(payload.ngayLichTrinh[0], {
+    soThuTu: 1,
+    diemThamQuan: [{
+      diaDiemMa: 'destination-1',
+      gioBatDau: '08:00',
+      gioKetThuc: '09:00',
+      lyDo: 'Gần trung tâm',
+    }],
+  })
+})
+
+test('T40: không cho gửi địa điểm đã ngừng hoạt động trong payload thay thế', () => {
+  assert.throws(() => buildUpdateItineraryPayload({
+    ten: 'Cần Thơ',
+    soNgay: 1,
+    tinhThanhIds: ['province-1'],
+    ngayLichTrinh: [{
+      diemThamQuan: [{ diaDiemMa: 'destination-1', gioBatDau: '08:00', gioKetThuc: '09:00' }],
+    }],
+  }, new Map([['destination-1', { DD_TRANG_THAI: 'NGUNG_SU_DUNG' }]])), /không còn khả dụng/)
+})
+
+test('T40: chặn ngày rỗng, giờ sai và giờ kết thúc không hợp lệ trước khi gọi API', () => {
+  const activeDestination = new Map([['destination-1', { DD_TRANG_THAI: 'HOAT_DONG' }]])
+  const values = {
+    ten: 'Cần Thơ',
+    soNgay: 1,
+    tinhThanhIds: ['province-1'],
+    ngayLichTrinh: [{
+      diemThamQuan: [{
+        diaDiemMa: 'destination-1',
+        gioBatDau: '08:00',
+        gioKetThuc: '08:00',
+        lyDo: '',
+      }],
+    }],
+  }
+  assert.throws(() => buildUpdateItineraryPayload(values, activeDestination), /kết thúc phải sau/)
+  assert.throws(() => buildUpdateItineraryPayload({
+    ...values,
+    ngayLichTrinh: [{ diemThamQuan: [] }],
+  }, activeDestination), /ít nhất một địa điểm/)
+})
+
+test('T40: kéo thả đổi thứ tự ổn định và bỏ qua ID không hợp lệ', () => {
+  const items = [{ key: 'a' }, { key: 'b' }, { key: 'c' }]
+  assert.deepEqual(reorderItems(items, 'c', 'a').map(({ key }) => key), ['c', 'a', 'b'])
+  assert.equal(reorderItems(items, 'missing', 'a'), items)
+})
+
+test('T39: ngày tạo và ngân sách có trạng thái fallback dễ hiểu', () => {
+  assert.equal(formatItineraryDate('not-a-date'), 'Chưa rõ ngày tạo')
+  assert.equal(formatItineraryBudget(null), 'Chưa đặt ngân sách')
+  assert.equal(formatItineraryBudget(0), 'Chưa giới hạn ngân sách')
+  assert.match(formatItineraryBudget(1500000), /1\.500\.000/)
+})
+
+test('T35/T37: phân loại thông báo timeout, quota và JSON lỗi Gemini', () => {
+  assert.match(getSuggestionErrorMessage({ code: 'AI_TIMEOUT' }), /mất nhiều thời gian/)
+  assert.match(getSuggestionErrorMessage({ status: 429 }), /hạn mức/)
+  assert.match(getSuggestionErrorMessage({ code: 'AI_PARSE_ERROR' }), /đề xuất hợp lệ/)
+})
