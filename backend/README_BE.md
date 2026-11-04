@@ -50,6 +50,12 @@ Endpoint cần đăng nhập nhận JWT qua header `Authorization: Bearer <acces
 - Nếu gửi `ngayLichTrinh`, backend xóa và tạo lại toàn bộ ngày/điểm theo payload. Ngày/điểm cần giữ phải được gửi lại; bỏ khỏi payload nghĩa là xóa. Khi đổi `soNgay`, bắt buộc gửi đủ `ngayLichTrinh`.
 - Địa điểm ngừng sử dụng không được thêm mới. Trùng đề xuất AI đã lưu trả `409 DE_XUAT_DA_LUU`.
 
+### Đề xuất lịch trình bằng Gemini
+
+`POST /api/ai/itineraries/suggestions` yêu cầu JWT User. Backend lấy các địa điểm đang hoạt động trong tỉnh/thành đã chọn, gửi dữ liệu địa điểm cùng số ngày, số người, ngân sách, sở thích và mô tả thêm đến Gemini. AI chỉ được chọn mã địa điểm trong dữ liệu đó; Backend kiểm tra cấu trúc JSON, đủ số ngày, giờ tham quan, địa điểm hợp lệ và không chồng lấn trước khi trả kết quả. Đề xuất chưa được lưu cho đến khi User xác nhận lưu lịch trình.
+
+Cấu hình `GEMINI_API_KEY`, `GEMINI_MODEL` (mặc định `gemini-3.8-flash`) và `AI_TIMEOUT_MS` (mặc định 90000 ms) trong `backend/.env`. Timeout áp dụng cho cả yêu cầu AI và kết nối SDK; lỗi provider, rate limit và timeout được trả về riêng, không dùng lịch trình giả làm phương án thay thế.
+
 ### JWT và phân quyền (T23)
 
 JWT dùng HS256, claim `sub` là `ND_MA`, thời hạn lấy từ `JWT_EXPIRES_IN` (mặc định 1 giờ). Mỗi request có token tra trạng thái/vai trò tài khoản hiện tại từ DB:

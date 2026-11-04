@@ -24,7 +24,7 @@ describe("AI Service", () => {
 
   function makeService(client, options = {}) {
     const { createAIService } = require("../services/ai.service");
-    return createAIService({ createAIClient: () => client, ...options });
+    return createAIService({ createAIClient: () => client, timeoutMs: 100, ...options });
   }
 
   it("should throw AITimeoutError when request times out", async () => {
@@ -69,6 +69,29 @@ describe("AI Service", () => {
       "Tôi muốn đặt vé đi Đà Lạt"
     );
     assert.strictEqual(result.category, "DU_LICH");
+  });
+
+  it("should pass the configured deadline and short-task token limit to Gemini", async () => {
+    let clientTimeout;
+    let generationRequest;
+    const client = makeClient(async (request) => {
+      generationRequest = request;
+      return { text: "DU_LICH" };
+    });
+    const { createAIService } = require("../services/ai.service");
+    const aiService = createAIService({
+      createAIClient: (timeoutMs) => {
+        clientTimeout = timeoutMs;
+        return client;
+      },
+      timeoutMs: 1234,
+    });
+
+    await aiService.classifyRequest("Vé máy bay", "Nội dung test");
+
+    assert.strictEqual(clientTimeout, 1234);
+    assert.strictEqual(generationRequest.config.maxOutputTokens, 100);
+    assert.ok(generationRequest.config.abortSignal instanceof AbortSignal);
   });
 
   it("should retry once when output is invalid", async () => {

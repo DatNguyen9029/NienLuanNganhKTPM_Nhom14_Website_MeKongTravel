@@ -49,8 +49,11 @@ const logger = {
   },
 };
 
-const createAIClient = () => {
-  return new GoogleGenAI({ apiKey: GEMINI_API_KEY });
+const createAIClient = (timeoutMs = AI_TIMEOUT_MS) => {
+  return new GoogleGenAI({
+    apiKey: GEMINI_API_KEY,
+    httpOptions: { timeout: timeoutMs + 1000 },
+  });
 };
 
 const classifyPrompt = (tieuDe, noiDung) => `
@@ -76,8 +79,12 @@ Yêu cầu:
 Trả về bằng tiếng Việt, chỉ trả về nội dung câu trả lời, không thêm tiêu đề hay giải thích.
 `;
 
-const callGemini = async (prompt, createAIClient, timeoutMs) => {
-  const client = createAIClient();
+const callGemini = async (
+  prompt,
+  createClient,
+  { timeoutMs = AI_TIMEOUT_MS, maxOutputTokens = 100, responseMimeType } = {},
+) => {
+  const client = createClient(timeoutMs);
   const abortController = new AbortController();
   let timeoutId;
 
@@ -85,7 +92,8 @@ const callGemini = async (prompt, createAIClient, timeoutMs) => {
     model: GEMINI_MODEL,
     contents: [{ role: "user", parts: [{ text: prompt }] }],
     config: {
-      maxOutputTokens: 100,
+      maxOutputTokens,
+      ...(responseMimeType ? { responseMimeType } : {}),
       abortSignal: abortController.signal,
     },
   });
@@ -148,7 +156,7 @@ const createAIService = ({
           const output = await callGemini(
             prompt,
             _createAIClient,
-            timeoutMs
+            { timeoutMs }
           );
           const normalized = output.toUpperCase();
 
@@ -193,7 +201,7 @@ const createAIService = ({
           const output = await callGemini(
             prompt,
             _createAIClient,
-            timeoutMs
+            { timeoutMs }
           );
 
           if (output && typeof output === "string" && output.trim().length > 0) {
