@@ -41,9 +41,9 @@ const logger = {
   },
   error(message, error) {
     const safeError = {
+      name: error?.name,
       code: error?.code,
       statusCode: error?.statusCode,
-      message: error?.message,
     };
     console.error(`[AI] ${message}`, JSON.stringify(safeError));
   },
@@ -76,19 +76,20 @@ Yêu cầu:
 Trả về bằng tiếng Việt, chỉ trả về nội dung câu trả lời, không thêm tiêu đề hay giải thích.
 `;
 
-const callGemini = async (prompt, createAIClient) => {
+const callGemini = async (prompt, createAIClient, { maxOutputTokens = 100 } = {}) => {
   const client = createAIClient();
 
   const generatePromise = client.models.generateContent({
     model: GEMINI_MODEL,
     contents: [{ role: "user", parts: [{ text: prompt }] }],
-    generationConfig: {
-      maxOutputTokens: 100,
+    config: {
+      maxOutputTokens,
     },
   });
 
+  let timeoutId;
   const timeoutPromise = new Promise((_, reject) => {
-    setTimeout(() => reject(new AITimeoutError()), AI_TIMEOUT_MS);
+    timeoutId = setTimeout(() => reject(new AITimeoutError()), AI_TIMEOUT_MS);
   });
 
   let response;
@@ -99,14 +100,23 @@ const callGemini = async (prompt, createAIClient) => {
       throw error;
     }
 
-    if (error?.response?.status === 429 || error?.message?.toLowerCase().includes("rate limit") || error?.message?.includes("RESOURCE_EXHAUSTED")) {
+    const providerStatus = error?.status || error?.statusCode || error?.response?.status;
+    if (providerStatus === 429 || error?.message?.toLowerCase().includes("rate limit") || error?.message?.includes("RESOURCE_EXHAUSTED")) {
       throw new AIRateLimitError();
     }
+
+    logger.error("Gemini provider request failed", {
+      name: error?.name || error?.constructor?.name,
+      code: error?.code || error?.error?.code,
+      statusCode: providerStatus,
+    });
 
     throw new AIError("Không thể gọi AI. Vui lòng thử lại sau.", 502, "AI_PROVIDER_ERROR", {
       provider: "google-gemini",
       model: GEMINI_MODEL,
     });
+  } finally {
+    clearTimeout(timeoutId);
   }
 
   const text = response.text;

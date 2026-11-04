@@ -8,6 +8,7 @@ const {
 
 const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
 const MAX_DAYS = 7;
+const MAX_ITINERARY_OUTPUT_TOKENS = 4096;
 
 const formatTimeToMinutes = (hhmm) => {
   const [h, m] = hhmm.split(":").map(Number);
@@ -246,7 +247,9 @@ const createAIItineraryService = ({
 
       let rawOutput;
       try {
-        rawOutput = await callGemini(prompt, _createAIClient);
+        rawOutput = await callGemini(prompt, _createAIClient, {
+          maxOutputTokens: MAX_ITINERARY_OUTPUT_TOKENS,
+        });
       } catch (error) {
         if (error instanceof AIParseError) throw error;
         throw error;

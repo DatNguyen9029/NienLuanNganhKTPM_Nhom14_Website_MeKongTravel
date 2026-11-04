@@ -15,6 +15,17 @@ npm start
 
 Server mặc định: `http://localhost:3000`. Dùng `npm run dev` để chạy chế độ watch; `GET /api/health` kiểm tra server.
 
+### Kết nối Gemini
+
+Backend cần truy cập outbound HTTPS (TCP 443) tới `generativelanguage.googleapis.com`. Nếu mạng yêu cầu proxy, cấu hình `HTTPS_PROXY` bằng proxy được tổ chức cho phép và bật proxy env tích hợp của Node.js 24.5 trở lên trước khi khởi động:
+
+```powershell
+$env:NODE_USE_ENV_PROXY = "1"
+npm start
+```
+
+`HTTPS_PROXY` và thông tin xác thực proxy (nếu cần) phải được cấp qua môi trường/secret của backend. Không tắt xác thực TLS để né lỗi chứng chỉ. Khi lỗi provider, log backend chỉ ghi loại lỗi, mã và HTTP status; không ghi thông điệp provider có thể chứa dữ liệu nhạy cảm.
+
 ## API
 
 Endpoint cần đăng nhập nhận JWT qua header `Authorization: Bearer <accessToken>`.
