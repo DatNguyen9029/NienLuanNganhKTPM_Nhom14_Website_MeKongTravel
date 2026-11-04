@@ -27,7 +27,7 @@ export async function fetchDestinationTypes() {
 }
 
 export async function createItinerarySuggestion(payload) {
-  const { data } = await api.post('/ai/itineraries/suggestions', payload)
+  const { data } = await api.post('/ai/itineraries/suggestions', payload, { timeout: 30000 })
   return data
 }
 

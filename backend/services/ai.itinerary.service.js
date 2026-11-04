@@ -292,6 +292,7 @@ const createAIItineraryService = ({
         diaDiem: day.diaDiem.map((spot) => ({
           ...spot,
           tenDiaDiem: destinationById.get(spot.maDiaDiem)?.DD_TEN || spot.maDiaDiem,
+          chiPhiThamKhao: destinationById.get(spot.maDiaDiem)?.DD_CHI_PHI_THAM_KHAO ?? null,
         })),
       }));
 
