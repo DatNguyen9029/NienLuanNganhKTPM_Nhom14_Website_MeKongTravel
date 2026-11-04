@@ -29,7 +29,7 @@ Endpoint cần đăng nhập nhận JWT qua header `Authorization: Bearer <acces
 | Admin | `GET /api/admin/users`, `PATCH /api/admin/users/:id/status` | Admin | Danh sách, khóa/mở khóa tài khoản |
 | Địa điểm | `GET /api/destinations`, `GET /api/destinations/:id` | Công khai; token tùy chọn | Tìm kiếm, lọc, phân trang, xem chi tiết |
 | Địa điểm | `GET /api/provinces`, `GET /api/destination-types`, `GET /api/destination-types/:id` | Công khai | Tỉnh/thành và loại địa điểm |
-| Admin | `/api/admin/destinations`, `/api/admin/destination-types` | Admin | CRUD địa điểm và loại địa điểm |
+| Admin | `/api/admin/destinations`, `/api/admin/destination-types` | Admin | CRUD địa điểm và loại địa điểm, quản lý thư viện ảnh địa điểm |
 | Lịch trình | `POST/GET /api/itineraries`, `GET/PATCH /api/itineraries/:id` | User | Tạo, xem, cập nhật lịch trình của mình |
 | Hỗ trợ | `GET /api/support`, `GET /api/support/:id` | User | Xem danh sách và chi tiết yêu cầu của chính mình |
 | Hỗ trợ | `POST /api/support`, `POST /api/support/:id/attachments` | User | Tạo yêu cầu, tải tệp đính kèm |
@@ -40,7 +40,7 @@ Endpoint cần đăng nhập nhận JWT qua header `Authorization: Bearer <acces
 
 `GET /api/support` phân trang mặc định 10, tối đa 100 yêu cầu và luôn lọc theo `sub` trong JWT. `GET /api/support/:id` chỉ trả nội dung, metadata tệp và lịch sử của yêu cầu thuộc người dùng hiện tại; ID không tồn tại hoặc thuộc tài khoản khác đều trả `404 RESOURCE_NOT_FOUND`. Phản hồi lịch sử cho User chỉ chứa tên hiển thị của Admin, không trả email nội bộ hay đường dẫn vật lý.
 
-`POST /api/admin/destinations/:id/image` (Admin) nhận `multipart/form-data` với một tệp ở field `image`: JPG, PNG hoặc WebP (kiểm tra theo nội dung tệp), tối đa 2 MB. Ảnh lưu ở `DESTINATION_IMAGE_DIR` (mặc định `uploads/destination-images`), được phục vụ công khai tại `/uploads/destination-images/<uuid>.<đuôi>` và ghi vào `DD_HINH_ANH_URL`; trả `200 { destination }`. URL tạo theo `PUBLIC_BASE_URL` nếu có, nếu không thì theo host của request. Khi thay ảnh hoặc đổi URL ảnh, tệp ảnh cũ do hệ thống lưu sẽ được xóa. Lỗi: `400 DESTINATION_IMAGE_REQUIRED`, `400 DESTINATION_IMAGE_INVALID_TYPE`, `400 DESTINATION_IMAGE_UPLOAD_INVALID`, `413 DESTINATION_IMAGE_TOO_LARGE`, `404` khi không có địa điểm.
+`POST /api/admin/destinations/:id/image` (Admin) nhận một tệp field `image` làm ảnh bìa. `POST /api/admin/destinations/:id/images` nhận tối đa 10 tệp field `images` để thêm ảnh vào thư viện; `DELETE /api/admin/destinations/:id/images/:imageId` xóa ảnh phụ. Ảnh nhận JPG/PNG/WebP (xác thực theo nội dung), tối đa 2 MB mỗi ảnh, được lưu trong `DESTINATION_IMAGE_DIR` và phục vụ tại `/uploads/destination-images/<uuid>.<đuôi>`. Ảnh bìa lưu ở `DD_HINH_ANH_URL`; ảnh phụ lưu trong `DIA_DIEM_HINH_ANH`. Chi tiết địa điểm trả `DD_HINH_ANH_LIST` theo thứ tự ảnh bìa rồi đến ảnh phụ. Khi xóa/thay ảnh do hệ thống lưu, tệp tương ứng cũng được dọn. URL ảnh bìa có thể nhập trực tiếp bằng http/https. Chạy `npm run db:init` để tạo bảng ảnh phụ trong CSDL đã có. Lỗi upload: `400 DESTINATION_IMAGE_REQUIRED`, `400 DESTINATION_IMAGE_INVALID_TYPE`, `400 DESTINATION_IMAGE_UPLOAD_INVALID`, `413 DESTINATION_IMAGE_TOO_LARGE`, `404` khi địa điểm không tồn tại.
 
 ### Hợp đồng lịch trình
 
@@ -74,7 +74,7 @@ Các mã thường gặp: `VALIDATION_ERROR`, `AUTH_TOKEN_MISSING`, `AUTH_TOKEN_
 
 ## Database và kiểm thử
 
-`database/schema.sql` định nghĩa 11 bảng nghiệp vụ. `npm run db:init` tạo database theo `DB_NAME` và khởi tạo schema; `npm run db:seed` nạp dữ liệu demo (13 tỉnh/thành, 7 loại, 37 địa điểm; có thể chạy lại).
+`database/schema.sql` định nghĩa các bảng nghiệp vụ, bao gồm thư viện ảnh phụ địa điểm. `npm run db:init` tạo database theo `DB_NAME` và khởi tạo/cập nhật schema; `npm run db:seed` nạp dữ liệu demo (13 tỉnh/thành, 7 loại, 37 địa điểm; có thể chạy lại).
 
 ```powershell
 npm test

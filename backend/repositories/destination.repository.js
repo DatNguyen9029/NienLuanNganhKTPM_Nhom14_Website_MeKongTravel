@@ -125,7 +125,58 @@ const findById = async (destinationId, executor = db) => {
     `SELECT ${destinationColumns} ${fromDestinations} WHERE dd.DD_MA = ? LIMIT 1`,
     [destinationId],
   );
-  return toDestination(rows[0]);
+  const destination = toDestination(rows[0]);
+  if (!destination) return null;
+
+  const [images] = await executor.execute(
+    `SELECT DDHA_MA, DDHA_URL, DDHA_THU_TU
+       FROM DIA_DIEM_HINH_ANH
+      WHERE DD_MA = ?
+      ORDER BY DDHA_THU_TU ASC, DDHA_MA ASC`,
+    [destinationId],
+  );
+  destination.DD_HINH_ANH_LIST = [
+    ...(destination.DD_HINH_ANH_URL
+      ? [{ DDHA_MA: null, DDHA_URL: destination.DD_HINH_ANH_URL, DDHA_THU_TU: 0 }]
+      : []),
+    ...images,
+  ];
+  return destination;
+};
+
+const addGalleryImages = async (destinationId, imageUrls, executor = db) => {
+  const [[destination]] = await executor.execute(
+    "SELECT DD_MA FROM DIA_DIEM WHERE DD_MA = ? FOR UPDATE",
+    [destinationId],
+  );
+  if (!destination) return null;
+
+  const [[{ nextOrder }]] = await executor.execute(
+    "SELECT COALESCE(MAX(DDHA_THU_TU), 0) + 1 AS nextOrder FROM DIA_DIEM_HINH_ANH WHERE DD_MA = ?",
+    [destinationId],
+  );
+  for (const [index, imageUrl] of imageUrls.entries()) {
+    await executor.execute(
+      `INSERT INTO DIA_DIEM_HINH_ANH (DDHA_MA, DDHA_URL, DDHA_THU_TU, DDHA_NGAY_TAO, DD_MA)
+       VALUES (?, ?, ?, NOW(), ?)`,
+      [crypto.randomUUID(), imageUrl, Number(nextOrder) + index, destinationId],
+    );
+  }
+  return findById(destinationId, executor);
+};
+
+const removeGalleryImage = async (destinationId, imageId, executor = db) => {
+  const [rows] = await executor.execute(
+    "SELECT DDHA_URL FROM DIA_DIEM_HINH_ANH WHERE DD_MA = ? AND DDHA_MA = ? LIMIT 1 FOR UPDATE",
+    [destinationId, imageId],
+  );
+  if (!rows[0]) return null;
+
+  await executor.execute(
+    "DELETE FROM DIA_DIEM_HINH_ANH WHERE DD_MA = ? AND DDHA_MA = ?",
+    [destinationId, imageId],
+  );
+  return rows[0].DDHA_URL;
 };
 
 // Địa điểm liên quan: cùng tỉnh/thành, ưu tiên cùng loại, chỉ lấy địa điểm đang hoạt động.
@@ -230,6 +281,8 @@ const findDestinationsByProvinces = async (provinceIds) => {
 module.exports = {
   list,
   findById,
+  addGalleryImages,
+  removeGalleryImage,
   findRelated,
   countItineraries,
   findDuplicateName,

@@ -30,6 +30,17 @@ const uploadDestinationImage = async (req, res) => {
   res.status(200).json({ success: true, data: { destination } });
 };
 
+const uploadDestinationImages = async (req, res) => {
+  const publicBaseUrl = process.env.PUBLIC_BASE_URL || `${req.protocol}://${req.get("host")}`;
+  const destination = await destinationService.uploadGalleryImages(req.params.id, req.files, { publicBaseUrl });
+  res.status(200).json({ success: true, data: { destination } });
+};
+
+const deleteDestinationImage = async (req, res) => {
+  const image = await destinationService.deleteGalleryImage(req.params.id, req.params.imageId);
+  res.status(200).json({ success: true, data: { image } });
+};
+
 const hideDestination = async (req, res) => {
   const destination = await destinationService.hide(req.params.id);
   res.status(200).json({ success: true, data: { destination } });
@@ -41,5 +52,7 @@ module.exports = {
   createDestination,
   updateDestination,
   uploadDestinationImage,
+  uploadDestinationImages,
+  deleteDestinationImage,
   hideDestination,
 };
