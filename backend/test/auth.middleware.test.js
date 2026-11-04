@@ -113,6 +113,30 @@ test("token đã cấp mất hiệu lực khi tài khoản bị khóa và không
   assert.equal(demotedResponse.body.error.code, "AUTH_ADMIN_REQUIRED");
 });
 
+test("T51 JWT có claim ADMIN không thể nâng quyền tài khoản USER", async () => {
+  const { requireAdmin } = createAuthMiddleware({
+    userRepository: {
+      findAuthById: async () => ({
+        ND_MA: "user-7",
+        ND_VAI_TRO: "USER",
+        ND_TRANG_THAI: "HOAT_DONG",
+      }),
+    },
+  });
+  const token = createToken({ sub: "user-7", role: "ADMIN", roles: ["ADMIN"] });
+  const response = createResponse();
+
+  const nextCalled = await runMiddleware(
+    requireAdmin,
+    createRequest(`Bearer ${token}`),
+    response,
+  );
+
+  assert.equal(nextCalled, false);
+  assert.equal(response.statusCode, 403);
+  assert.equal(response.body.error.code, "AUTH_ADMIN_REQUIRED");
+});
+
 test("requireAuth phân biệt token hết hạn", async () => {
   const { requireAuth } = createAuthMiddleware();
   const token = createToken({ sub: "7" }, { expiresIn: -1 });

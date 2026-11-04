@@ -6,11 +6,15 @@ import { useAuth } from './auth/useAuth'
 import AdminLayout from './layouts/AdminLayout'
 import UserLayout from './layouts/UserLayout'
 import PagePlaceholder from './pages/PagePlaceholder'
+import { getSupportRoleRedirect } from './pages/support-request-utils'
 
 const HomePage = lazy(() => import('./pages/HomePage'))
 const LoginPage = lazy(() => import('./pages/LoginPage'))
 const RegisterPage = lazy(() => import('./pages/RegisterPage'))
 const AccountPage = lazy(() => import('./pages/AccountPage'))
+const AdminSupportPage = lazy(() => import('./pages/AdminSupportPage'))
+const AdminUsersPage = lazy(() => import('./pages/AdminUsersPage'))
+const SupportRequestPage = lazy(() => import('./pages/SupportRequestPage'))
 const DestinationListPage = lazy(() => import('./pages/destinations/DestinationListPage'))
 const DestinationDetailPage = lazy(() => import('./pages/destinations/DestinationDetailPage'))
 const AdminDestinationsPage = lazy(() => import('./pages/admin/AdminDestinationsPage'))
@@ -39,6 +43,12 @@ function RequireUser({ children }) {
   const location = useLocation()
   if (user) return children
   return <Navigate to={logoutRedirectPending ? '/' : '/login'} replace state={{ from: location }} />
+}
+
+function RequireSupportUser({ children }) {
+  const { role } = useAuth()
+  const redirectTo = getSupportRoleRedirect(role)
+  return redirectTo ? <Navigate to={redirectTo} replace /> : children
 }
 
 function AdminRoute() {
@@ -72,7 +82,9 @@ function AppRoutes() {
                 : <RequireUser>
                   {path === '/account'
                     ? <AccountPage />
-                    : <PagePlaceholder title={title} description={description} />}
+                    : path === '/support'
+                      ? <RequireSupportUser><SupportRequestPage /></RequireSupportUser>
+                      : <PagePlaceholder title={title} description={description} />}
                 </RequireUser>}
             />
           ))}
@@ -85,7 +97,11 @@ function AppRoutes() {
               key={path}
               index={path === '/admin'}
               path={path === '/admin' ? undefined : path.replace('/admin/', '')}
-              element={element ?? <PagePlaceholder title={title} description={description} />}
+              element={element ?? (path === '/admin/users'
+                ? <AdminUsersPage />
+                : path === '/admin/support'
+                  ? <AdminSupportPage />
+                  : <PagePlaceholder title={title} description={description} />)}
             />
           ))}
         </Route>

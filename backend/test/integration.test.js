@@ -128,6 +128,25 @@ test("Auth/User flow với MySQL", async (t) => {
     assert.equal(loginAdmin.status, 200);
     const adminToken = loginAdmin.body.data.accessToken;
 
+    const userUsersList = await request(
+      baseUrl,
+      `/api/admin/users?search=${encodeURIComponent(email)}&page=1&pageSize=20`,
+      { headers: { authorization: `Bearer ${token}` } },
+    );
+    assert.equal(userUsersList.status, 403);
+    assert.equal(userUsersList.body.error.code, "AUTH_ADMIN_REQUIRED");
+
+    const adminUsersList = await request(
+      baseUrl,
+      `/api/admin/users?search=${encodeURIComponent(email)}&page=1&pageSize=20`,
+      { headers: { authorization: `Bearer ${adminToken}` } },
+    );
+    assert.equal(adminUsersList.status, 200);
+    assert.equal(adminUsersList.body.data.users.length, 1);
+    assert.equal(adminUsersList.body.data.users[0].ND_MA, userId);
+    assert.equal("ND_MAT_KHAU_HASH" in adminUsersList.body.data.users[0], false);
+    assert.equal(adminUsersList.body.data.pagination.pageSize, 20);
+
     const noAuthSupport = await request(baseUrl, "/api/support", {
       method: "POST",
       body: JSON.stringify({
@@ -391,6 +410,19 @@ test("Auth/User flow với MySQL", async (t) => {
     });
     assert.equal(expired.status, 401);
     assert.equal(expired.body.error.code, "AUTH_TOKEN_EXPIRED");
+
+    const unlockUser = await request(baseUrl, `/api/admin/users/${userId}/status`, {
+      method: "PATCH",
+      headers: { authorization: `Bearer ${adminToken}` },
+      body: JSON.stringify({ trangThai: "HOAT_DONG" }),
+    });
+    assert.equal(unlockUser.status, 200);
+    assert.equal(unlockUser.body.data.user.ND_TRANG_THAI, "HOAT_DONG");
+    const unlockedLogin = await request(baseUrl, "/api/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ email, matKhau: "Password123" }),
+    });
+    assert.equal(unlockedLogin.status, 200);
   } finally {
     try {
       if (historyId) {
