@@ -6,12 +6,13 @@ import {
   Button,
   Empty,
   List,
+  Popconfirm,
   Popover,
   Spin,
   Tag,
   Typography,
 } from 'antd'
-import { BellOutlined, CheckOutlined, ReloadOutlined } from '@ant-design/icons'
+import { BellOutlined, CheckOutlined, DeleteOutlined, ReloadOutlined } from '@ant-design/icons'
 import { useNavigate } from 'react-router-dom'
 import api from '../lib/api'
 import { useAuth } from '../auth/useAuth'
@@ -64,6 +65,7 @@ export default function NotificationBell() {
   const [loading, setLoading] = useState(true)
   const [loadingMore, setLoadingMore] = useState(false)
   const [markingAll, setMarkingAll] = useState(false)
+  const [deletingId, setDeletingId] = useState('')
   const [loadError, setLoadError] = useState('')
   const [open, setOpen] = useState(false)
 
@@ -137,6 +139,21 @@ export default function NotificationBell() {
     }
   }
 
+  const deleteNotification = async (item) => {
+    setDeletingId(item.id)
+    try {
+      await api.delete(`/notifications/${item.id}`)
+      setNotifications((current) => current.filter(({ id }) => id !== item.id))
+      if (!item.isRead) setUnreadCount((count) => Math.max(0, count - 1))
+      requestPage(page, { append: true })
+      message.success('Đã xóa thông báo.')
+    } catch (error) {
+      message.error(error?.message || 'Không thể xóa thông báo.')
+    } finally {
+      setDeletingId('')
+    }
+  }
+
   const reloadNotifications = () => {
     setLoading(true)
     requestPage(1)
@@ -202,6 +219,23 @@ export default function NotificationBell() {
                   <time>{formatCreatedAt(item.createdAt)}</time>
                 </span>
               </button>
+              <Popconfirm
+                title="Xóa thông báo này?"
+                description="Thông báo sẽ được xóa khỏi tài khoản của bạn."
+                okText="Xóa"
+                cancelText="Hủy"
+                okButtonProps={{ danger: true }}
+                onConfirm={() => deleteNotification(item)}
+              >
+                <Button
+                  className="notification-delete"
+                  type="text"
+                  danger
+                  icon={<DeleteOutlined />}
+                  loading={deletingId === item.id}
+                  aria-label={`Xóa thông báo: ${item.title}`}
+                />
+              </Popconfirm>
             </List.Item>
           )}
         />

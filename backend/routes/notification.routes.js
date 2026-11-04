@@ -26,5 +26,10 @@ router.patch(
   validate(notificationParamsSchema, "params"),
   asyncHandler(controller.markNotificationAsRead),
 );
+router.delete(
+  "/:id",
+  validate(notificationParamsSchema, "params"),
+  asyncHandler(controller.deleteNotification),
+);
 
 module.exports = router;

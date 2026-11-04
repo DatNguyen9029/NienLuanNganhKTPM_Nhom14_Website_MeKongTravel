@@ -32,6 +32,8 @@
 }
 
 .notification-row {
+  display: flex;
+  align-items: center;
   padding: 0 !important;
 }
 
@@ -47,6 +49,16 @@
   color: inherit;
   cursor: pointer;
   text-align: left;
+}
+
+.notification-row .notification-item {
+  min-width: 0;
+  flex: 1;
+}
+
+.notification-delete {
+  flex: 0 0 auto;
+  margin-right: 6px;
 }
 
 .notification-item:hover,

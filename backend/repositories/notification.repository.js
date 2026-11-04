@@ -32,9 +32,12 @@ const createNotificationRepository = (database = db) => {
          FROM THONG_BAO notification
          LEFT JOIN THONG_BAO_DA_XEM readState
            ON readState.TB_MA = notification.TB_MA AND readState.ND_MA = ?
-        WHERE notification.TB_ND_MA = ?
-           OR (notification.TB_ND_MA IS NULL AND notification.TB_VAI_TRO_NHAN = ?)`,
-      [userId, userId, role],
+         LEFT JOIN THONG_BAO_DA_AN hiddenState
+           ON hiddenState.TB_MA = notification.TB_MA AND hiddenState.ND_MA = ?
+        WHERE (notification.TB_ND_MA = ?
+           OR (notification.TB_ND_MA IS NULL AND notification.TB_VAI_TRO_NHAN = ?))
+          AND hiddenState.ND_MA IS NULL`,
+      [userId, userId, userId, role],
     );
     const [notifications] = await database.execute(
       `SELECT notification.TB_MA,
@@ -47,11 +50,14 @@ const createNotificationRepository = (database = db) => {
          FROM THONG_BAO notification
          LEFT JOIN THONG_BAO_DA_XEM readState
            ON readState.TB_MA = notification.TB_MA AND readState.ND_MA = ?
-        WHERE notification.TB_ND_MA = ?
-           OR (notification.TB_ND_MA IS NULL AND notification.TB_VAI_TRO_NHAN = ?)
+         LEFT JOIN THONG_BAO_DA_AN hiddenState
+           ON hiddenState.TB_MA = notification.TB_MA AND hiddenState.ND_MA = ?
+        WHERE (notification.TB_ND_MA = ?
+           OR (notification.TB_ND_MA IS NULL AND notification.TB_VAI_TRO_NHAN = ?))
+          AND hiddenState.ND_MA IS NULL
         ORDER BY notification.TB_NGAY_TAO DESC, notification.TB_MA DESC
         LIMIT ? OFFSET ?`,
-      [userId, userId, role, limit, offset],
+      [userId, userId, userId, role, limit, offset],
     );
 
     return {
@@ -68,8 +74,13 @@ const createNotificationRepository = (database = db) => {
         WHERE notification.TB_MA = ?
           AND (notification.TB_ND_MA = ?
                OR (notification.TB_ND_MA IS NULL AND notification.TB_VAI_TRO_NHAN = ?))
+          AND NOT EXISTS (
+            SELECT 1
+              FROM THONG_BAO_DA_AN hiddenState
+             WHERE hiddenState.TB_MA = notification.TB_MA AND hiddenState.ND_MA = ?
+          )
         LIMIT 1`,
-      [notificationId, userId, role],
+      [notificationId, userId, role, userId],
     );
     if (!visibleRows[0]) return false;
 
@@ -86,14 +97,37 @@ const createNotificationRepository = (database = db) => {
       `INSERT IGNORE INTO THONG_BAO_DA_XEM (TB_MA, ND_MA, TBX_NGAY_XEM)
        SELECT notification.TB_MA, ?, NOW()
          FROM THONG_BAO notification
-        WHERE notification.TB_ND_MA = ?
-           OR (notification.TB_ND_MA IS NULL AND notification.TB_VAI_TRO_NHAN = ?)`,
-      [userId, userId, role],
+        WHERE (notification.TB_ND_MA = ?
+           OR (notification.TB_ND_MA IS NULL AND notification.TB_VAI_TRO_NHAN = ?))
+          AND NOT EXISTS (
+            SELECT 1
+              FROM THONG_BAO_DA_AN hiddenState
+             WHERE hiddenState.TB_MA = notification.TB_MA AND hiddenState.ND_MA = ?
+          )`,
+      [userId, userId, role, userId],
     );
     return Number(result.affectedRows || 0);
   };
 
-  return { create, listForRecipient, markAsRead, markAllAsRead };
+  const deleteForRecipient = async ({ notificationId, userId, role }) => {
+    const [result] = await database.execute(
+      `INSERT INTO THONG_BAO_DA_AN (TB_MA, ND_MA, TBA_NGAY_AN)
+       SELECT notification.TB_MA, ?, NOW()
+         FROM THONG_BAO notification
+        WHERE notification.TB_MA = ?
+          AND (notification.TB_ND_MA = ?
+               OR (notification.TB_ND_MA IS NULL AND notification.TB_VAI_TRO_NHAN = ?))
+          AND NOT EXISTS (
+            SELECT 1
+              FROM THONG_BAO_DA_AN hiddenState
+             WHERE hiddenState.TB_MA = notification.TB_MA AND hiddenState.ND_MA = ?
+          )`,
+      [userId, notificationId, userId, role, userId],
+    );
+    return Number(result.affectedRows || 0) > 0;
+  };
+
+  return { create, listForRecipient, markAsRead, markAllAsRead, deleteForRecipient };
 };
 
 module.exports = { ...createNotificationRepository(), createNotificationRepository };

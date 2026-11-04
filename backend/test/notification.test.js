@@ -36,10 +36,11 @@ test("notification list is scoped to the current user and role", async () => {
     offset: 0,
   });
 
-  assert.deepEqual(calls[0].params, ["user-1", "user-1", "USER"]);
-  assert.deepEqual(calls[1].params, ["user-1", "user-1", "USER", 10, 0]);
+  assert.deepEqual(calls[0].params, ["user-1", "user-1", "user-1", "USER"]);
+  assert.deepEqual(calls[1].params, ["user-1", "user-1", "user-1", "USER", 10, 0]);
   assert.match(calls[0].sql, /notification\.TB_ND_MA = \?/);
   assert.match(calls[0].sql, /notification\.TB_VAI_TRO_NHAN = \?/);
+  assert.match(calls[0].sql, /THONG_BAO_DA_AN/);
   assert.equal(result.total, 3);
   assert.equal(result.unreadCount, 2);
 });
@@ -102,7 +103,49 @@ test("notification read endpoint cannot mark another recipient's notification", 
 
   assert.equal(marked, false);
   assert.equal(calls.length, 1);
-  assert.deepEqual(calls[0].params, [notificationRow.TB_MA, "user-1", "USER"]);
+  assert.deepEqual(calls[0].params, [notificationRow.TB_MA, "user-1", "USER", "user-1"]);
+});
+
+test("notification deletion hides only the current recipient's notification", async () => {
+  const calls = [];
+  const repository = createNotificationRepository({
+    async execute(sql, params) {
+      calls.push({ sql, params });
+      return [{ affectedRows: 1 }];
+    },
+  });
+
+  const deleted = await repository.deleteForRecipient({
+    notificationId: notificationRow.TB_MA,
+    userId: "user-1",
+    role: "USER",
+  });
+
+  assert.equal(deleted, true);
+  assert.match(calls[0].sql, /INSERT INTO THONG_BAO_DA_AN/);
+  assert.match(calls[0].sql, /notification\.TB_ND_MA = \?/);
+  assert.match(calls[0].sql, /notification\.TB_VAI_TRO_NHAN = \?/);
+  assert.deepEqual(calls[0].params, [
+    "user-1",
+    notificationRow.TB_MA,
+    "user-1",
+    "USER",
+    "user-1",
+  ]);
+});
+
+test("notification deletion reports an ID outside the recipient scope as not found", async () => {
+  const repository = createNotificationRepository({
+    execute: async () => [{ affectedRows: 0 }],
+  });
+
+  const deleted = await repository.deleteForRecipient({
+    notificationId: notificationRow.TB_MA,
+    userId: "other-user",
+    role: "USER",
+  });
+
+  assert.equal(deleted, false);
 });
 
 test("notification service returns a frontend-friendly paginated response", async () => {
@@ -130,6 +173,17 @@ test("notification service returns a frontend-friendly paginated response", asyn
     unreadCount: 2,
     pagination: { page: 2, pageSize: 10, totalItems: 11, totalPages: 2 },
   });
+});
+
+test("notification service returns 404 when a recipient deletes an unavailable notification", async () => {
+  const service = createNotificationService({
+    notificationRepository: { deleteForRecipient: async () => false },
+  });
+
+  await assert.rejects(
+    service.deleteForRecipient("user-1", "user", notificationRow.TB_MA),
+    (error) => error.statusCode === 404 && error.code === "RESOURCE_NOT_FOUND",
+  );
 });
 
 test("notification validators apply bounded pagination and UUID IDs", () => {

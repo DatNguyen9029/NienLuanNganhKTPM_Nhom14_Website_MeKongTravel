@@ -53,6 +53,18 @@ const createNotificationService = ({
     });
     return { updatedCount };
   },
+
+  async deleteForRecipient(userId, role, notificationId) {
+    const deleted = await notificationRepository.deleteForRecipient({
+      notificationId,
+      userId,
+      role: role.toUpperCase(),
+    });
+    if (!deleted) {
+      throw new AppError("Không tìm thấy thông báo", 404, "RESOURCE_NOT_FOUND");
+    }
+    return { deleted: true };
+  },
 });
 
 module.exports = { createNotificationService, toNotification };

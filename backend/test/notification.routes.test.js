@@ -33,6 +33,11 @@ test("notification routes authenticate, validate and pass recipient scope to the
   });
   t.mock.method(notificationRepository, "markAsRead", async () => true);
   t.mock.method(notificationRepository, "markAllAsRead", async () => 2);
+  const deletedNotifications = [];
+  t.mock.method(notificationRepository, "deleteForRecipient", async (args) => {
+    deletedNotifications.push(args);
+    return true;
+  });
 
   const server = await startServer();
   const baseUrl = `http://127.0.0.1:${server.address().port}/api/notifications`;
@@ -81,6 +86,22 @@ test("notification routes authenticate, validate and pass recipient scope to the
       success: true,
       data: { updatedCount: 2 },
     });
+
+    const deleted = await send(
+      "/b3f09d53-a9ea-4c7a-b95f-768e48ef3bc9",
+      "USER",
+      { method: "DELETE" },
+    );
+    assert.equal(deleted.status, 200);
+    assert.deepEqual(await deleted.json(), { success: true, data: { deleted: true } });
+    assert.deepEqual(deletedNotifications[0], {
+      notificationId: "b3f09d53-a9ea-4c7a-b95f-768e48ef3bc9",
+      userId: "user-notification-test",
+      role: "USER",
+    });
+
+    const invalidDeleteId = await send("/not-a-uuid", "USER", { method: "DELETE" });
+    assert.equal(invalidDeleteId.status, 400);
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
