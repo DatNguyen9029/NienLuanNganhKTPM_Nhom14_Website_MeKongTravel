@@ -9,6 +9,8 @@ jspm_packages/
 # ==========================================
 # File chứa mật khẩu DB, API Key AI, JWT Secret... tuyệt đối không đẩy lên Git
 .env
+.env.*
+!.env.example
 .env.local
 .env.development.local
 .env.test.local
