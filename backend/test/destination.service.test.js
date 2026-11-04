@@ -98,6 +98,7 @@ test("chi tiết: Guest không thấy địa điểm ẩn hoặc thuộc tỉnh 
 test("tạo địa điểm kiểm tra loại, tỉnh/thành và trùng tên trong cùng transaction", async () => {
   const { connection, transaction } = fakeTransaction();
   const calls = [];
+  const notifications = [];
   const service = createDestinationService({
     destinationRepository: {
       findDuplicateName: async (criteria, conn) => {
@@ -112,6 +113,7 @@ test("tạo địa điểm kiểm tra loại, tỉnh/thành và trùng tên tron
     destinationTypeRepository: typeRepository,
     provinceRepository,
     transaction,
+    notificationRepository: { create: async (...args) => notifications.push(args) },
   });
 
   await assert.rejects(
@@ -134,6 +136,8 @@ test("tạo địa điểm kiểm tra loại, tỉnh/thành và trùng tên tron
   assert.equal(created.hinhAnhUrl, null);
   assert.equal(createConnection, connection);
   assert.equal(calls.at(-2)[2], connection);
+  assert.equal(notifications[0][0].recipientRole, "USER");
+  assert.equal(notifications[0][1], connection);
 });
 
 test("cập nhật chỉ kiểm tra trùng tên khi đổi tên hoặc tỉnh/thành, bỏ qua chính nó", async () => {
@@ -160,6 +164,30 @@ test("cập nhật chỉ kiểm tra trùng tên khi đổi tên hoặc tỉnh/th
   assert.deepEqual(duplicateChecks[0], { ten: "Bến Ninh Kiều", tinhThanhMa: "province-1", excludeId: "dd-1" });
 
   await assert.rejects(service.update("missing", { ten: "Tên mới" }), (error) => error.statusCode === 404);
+});
+
+test("mở lại địa điểm công khai gửi thông báo tới User trong cùng transaction", async () => {
+  const { connection, transaction } = fakeTransaction();
+  const notifications = [];
+  const hiddenDestination = {
+    ...activeDestination,
+    DD_TRANG_THAI: "NGUNG_SU_DUNG",
+  };
+  const service = createDestinationService({
+    destinationRepository: {
+      findById: async () => hiddenDestination,
+      update: async (id, data) => ({ ...activeDestination, ...data }),
+    },
+    transaction,
+    notificationRepository: { create: async (...args) => notifications.push(args) },
+  });
+
+  await service.update("dd-1", { trangThai: "HOAT_DONG" });
+
+  assert.equal(notifications.length, 1);
+  assert.equal(notifications[0][0].recipientRole, "USER");
+  assert.equal(notifications[0][0].url, "/destinations/dd-1");
+  assert.equal(notifications[0][1], connection);
 });
 
 test("DELETE địa điểm chỉ chuyển trạng thái sang NGUNG_SU_DUNG", async () => {

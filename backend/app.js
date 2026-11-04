@@ -14,6 +14,7 @@ const adminRoutes = require("./routes/admin.routes");
 const supportRoutes = require("./routes/support.routes");
 const aiRoutes = require("./routes/ai.routes");
 const itineraryRoutes = require("./routes/itinerary.routes");
+const notificationRoutes = require("./routes/notification.routes");
 const { destinationImageDirectory, DESTINATION_IMAGE_PUBLIC_PATH } = require("./config/destination-image");
 
 const app = express();
@@ -41,6 +42,7 @@ app.use("/api/admin", adminRoutes);
 app.use("/api/support", supportRoutes);
 app.use("/api/ai", aiRoutes);
 app.use("/api/itineraries", itineraryRoutes);
+app.use("/api/notifications", notificationRoutes);
 
 app.get("/api/health", (req, res) => {
   res.status(200).json({

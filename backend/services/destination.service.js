@@ -3,6 +3,7 @@ const defaultDestinationTypeRepository = require("../repositories/destination-ty
 const defaultProvinceRepository = require("../repositories/province.repository");
 const defaultTransaction = require("../utils/transaction");
 const defaultImageStorage = require("../utils/destination-image");
+const defaultNotificationRepository = require("../repositories/notification.repository");
 const { detectDestinationImageType, getStoredNameFromUrl } = require("../utils/destination-image");
 const { DESTINATION_IMAGE_PUBLIC_PATH } = require("../config/destination-image");
 const AppError = require("../utils/app-error");
@@ -38,6 +39,7 @@ const createDestinationService = ({
   provinceRepository = defaultProvinceRepository,
   transaction = defaultTransaction,
   imageStorage = defaultImageStorage,
+  notificationRepository = defaultNotificationRepository,
 } = {}) => {
   // Xóa ảnh đã upload trước đó khi địa điểm đổi sang ảnh khác; lỗi xóa tệp không làm hỏng thao tác chính.
   const removeReplacedImage = async (previousUrl, nextUrl) => {
@@ -120,7 +122,18 @@ const createDestinationService = ({
       try {
         return await transaction(async (connection) => {
           await assertUniqueName({ ten: data.ten, tinhThanhMa: data.tinhThanhMa }, connection);
-          return destinationRepository.create(normalizeInput({ trangThai: ACTIVE, ...data }), connection);
+          const destination = await destinationRepository.create(
+            normalizeInput({ trangThai: ACTIVE, ...data }),
+            connection,
+          );
+          await notificationRepository.create({
+            recipientRole: "USER",
+            type: "DESTINATION",
+            title: "Có địa điểm mới",
+            message: `Địa điểm “${destination.DD_TEN || data.ten}” vừa được thêm vào Mekong Travel.`,
+            url: `/destinations/${destination.DD_MA}`,
+          }, connection);
+          return destination;
         });
       } catch (error) {
         return rethrowReferenceError(error);
@@ -145,6 +158,15 @@ const createDestinationService = ({
 
           const destination = await destinationRepository.update(destinationId, normalizeInput(data), connection);
           if (!destination) throw notFound();
+          if (!isPubliclyVisible(existing) && isPubliclyVisible(destination)) {
+            await notificationRepository.create({
+              recipientRole: "USER",
+              type: "DESTINATION",
+              title: "Địa điểm đã được mở lại",
+              message: `Địa điểm “${destination.DD_TEN}” hiện đã có thể khám phá.`,
+              url: `/destinations/${destination.DD_MA}`,
+            }, connection);
+          }
           return destination;
         });
       } catch (error) {

@@ -155,3 +155,7 @@ Ví dụ payload đầy đủ cho lịch trình hai ngày:
 ```
 
 ID bản ghi ngày/điểm cũ không được giữ nguyên sau PATCH có `ngayLichTrinh`; backend tạo lại các bản ghi con. Dùng ID địa điểm thật còn hoạt động và gửi đủ các ngày/điểm cần giữ.
+
+## Thông báo
+
+Chuông thông báo xuất hiện trên thanh điều hướng User và Admin. Frontend tải thông báo phân trang từ `GET /api/notifications`, cập nhật số chưa đọc định kỳ, hỗ trợ tải thêm, đánh dấu từng mục khi mở và đánh dấu tất cả đã đọc. Nội dung và liên kết điều hướng được lấy từ API; chỉ điều hướng đến đường dẫn nội bộ.
