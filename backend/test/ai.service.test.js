@@ -113,16 +113,41 @@ describe("AI Service", () => {
 
   it("should throw AIRateLimitError on 429", async () => {
     const { AIRateLimitError } = require("../services/ai.service");
-    const error = { response: { status: 429 }, message: "rate limit exceeded" };
-    const client = makeClient(async () => {
-      throw error;
-    });
-    const aiService = makeService(client);
+    for (const error of [
+      { response: { status: 429 }, message: "quota exceeded" },
+      { status: 429, message: "RESOURCE_EXHAUSTED" },
+      { statusCode: 429, message: "quota exceeded" },
+    ]) {
+      const aiService = makeService(makeClient(async () => { throw error; }));
 
-    await assert.rejects(
-      aiService.classifyRequest("Vé máy bay", "Nội dung test"),
-      (err) => err instanceof AIRateLimitError && err.statusCode === 429
-    );
+      await assert.rejects(
+        aiService.classifyRequest("Vé máy bay", "Nội dung test"),
+        (err) => err instanceof AIRateLimitError && err.statusCode === 429,
+      );
+    }
+  });
+
+  it("should report authentication and permission errors without exposing provider details", async () => {
+    const { AIError } = require("../services/ai.service");
+    for (const status of [401, 403]) {
+      const aiService = makeService(
+        makeClient(async () => {
+          const error = new Error("sensitive provider response");
+          error.status = status;
+          throw error;
+        }),
+      );
+
+      await assert.rejects(
+        aiService.classifyRequest("Vé máy bay", "Nội dung test"),
+        (error) =>
+          error instanceof AIError &&
+          error.code === "AI_CONFIGURATION_ERROR" &&
+          error.statusCode === 502 &&
+          error.details.providerStatus === status &&
+          !error.message.includes("sensitive provider response"),
+      );
+    }
   });
 
   it("should throw AIError on provider error", async () => {

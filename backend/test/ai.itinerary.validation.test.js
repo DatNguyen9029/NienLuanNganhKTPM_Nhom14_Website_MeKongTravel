@@ -258,6 +258,62 @@ describe("AI Itinerary Validation", () => {
     );
   });
 
+  it("should reject visits outside a destination's opening hours", async () => {
+    const output = {
+      ...validOutput,
+      lichTrinh: [
+        {
+          thuTu: 1,
+          diaDiem: [{
+            maDiaDiem: "dd-1",
+            gioBatDau: "04:30",
+            gioKetThuc: "06:00",
+            lyDo: "Đón bình minh",
+          }],
+        },
+        validOutput.lichTrinh[1],
+      ],
+    };
+    const service = makeService(
+      makeClient(async () => ({ text: JSON.stringify(output) })),
+      makeDestinationRepository(),
+    );
+
+    await assert.rejects(
+      service.createItinerarySuggestion(validInput),
+      (error) =>
+        error.statusCode === 400 &&
+        error.code === "VALIDATION_ERROR" &&
+        error.details.some((detail) => detail.message.includes("giờ mở cửa 05:00-09:00")),
+    );
+  });
+
+  it("should accept destination schedules without known opening hours", async () => {
+    const output = {
+      ...validOutput,
+      lichTrinh: [
+        validOutput.lichTrinh[0],
+        {
+          thuTu: 2,
+          diaDiem: [{
+            maDiaDiem: "dd-3",
+            gioBatDau: "20:00",
+            gioKetThuc: "21:00",
+            lyDo: "Dạo bến sông buổi tối",
+          }],
+        },
+      ],
+    };
+    const service = makeService(
+      makeClient(async () => ({ text: JSON.stringify(output) })),
+      makeDestinationRepository(),
+    );
+
+    const result = await service.createItinerarySuggestion(validInput);
+
+    assert.strictEqual(result.lichTrinh[1].diaDiem[0].maDiaDiem, "dd-3");
+  });
+
   it("should throw VALIDATION_ERROR when maDiaDiem does not exist in DB", async () => {
     const outputWithBadId = {
       ...validOutput,

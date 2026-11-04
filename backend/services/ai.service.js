@@ -114,13 +114,30 @@ const callGemini = async (
     }
     if (abortController.signal.aborted) throw new AITimeoutError();
 
-    if (error?.response?.status === 429 || error?.message?.toLowerCase().includes("rate limit") || error?.message?.includes("RESOURCE_EXHAUSTED")) {
+    const providerStatus = Number(
+      error?.status ?? error?.statusCode ?? error?.response?.status,
+    );
+    if (
+      providerStatus === 429 ||
+      error?.message?.toLowerCase().includes("rate limit") ||
+      error?.message?.includes("RESOURCE_EXHAUSTED")
+    ) {
       throw new AIRateLimitError();
+    }
+
+    if (providerStatus === 401 || providerStatus === 403) {
+      throw new AIError(
+        "Gemini từ chối xác thực hoặc quyền truy cập. Vui lòng kiểm tra API key và model đã cấu hình.",
+        502,
+        "AI_CONFIGURATION_ERROR",
+        { provider: "google-gemini", model: GEMINI_MODEL, providerStatus },
+      );
     }
 
     throw new AIError("Không thể gọi AI. Vui lòng thử lại sau.", 502, "AI_PROVIDER_ERROR", {
       provider: "google-gemini",
       model: GEMINI_MODEL,
+      ...(Number.isInteger(providerStatus) && providerStatus > 0 ? { providerStatus } : {}),
     });
   } finally {
     clearTimeout(timeoutId);
