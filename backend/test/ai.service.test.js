@@ -94,6 +94,18 @@ describe("AI Service", () => {
     assert.ok(generationRequest.config.abortSignal instanceof AbortSignal);
   });
 
+  it("should retry transient provider errors once without retrying rate limits", () => {
+    const { GEMINI_HTTP_RETRY_OPTIONS } = require("../services/ai.service");
+
+    assert.deepEqual(GEMINI_HTTP_RETRY_OPTIONS, {
+      attempts: 2,
+      initialDelay: 1,
+      maxDelay: 1,
+      jitter: 0,
+      httpStatusCodes: [408, 500, 502, 503, 504],
+    });
+  });
+
   it("should retry once when output is invalid", async () => {
     const responses = [{ text: "invalid" }, { text: "THANH_TOAN" }];
     let callCount = 0;
@@ -113,16 +125,74 @@ describe("AI Service", () => {
 
   it("should throw AIRateLimitError on 429", async () => {
     const { AIRateLimitError } = require("../services/ai.service");
-    const error = { response: { status: 429 }, message: "rate limit exceeded" };
-    const client = makeClient(async () => {
-      throw error;
-    });
-    const aiService = makeService(client);
+    for (const error of [
+      { response: { status: 429 }, message: "quota exceeded" },
+      { status: 429, message: "RESOURCE_EXHAUSTED" },
+      { statusCode: 429, message: "quota exceeded" },
+    ]) {
+      const aiService = makeService(makeClient(async () => { throw error; }));
 
-    await assert.rejects(
-      aiService.classifyRequest("Vé máy bay", "Nội dung test"),
-      (err) => err instanceof AIRateLimitError && err.statusCode === 429
-    );
+      await assert.rejects(
+        aiService.classifyRequest("Vé máy bay", "Nội dung test"),
+        (err) => err instanceof AIRateLimitError && err.statusCode === 429,
+      );
+    }
+  });
+
+  it("should report authentication and permission errors without exposing provider details", async () => {
+    const { AIError } = require("../services/ai.service");
+    for (const status of [401, 403]) {
+      const aiService = makeService(
+        makeClient(async () => {
+          const error = new Error("sensitive provider response");
+          error.status = status;
+          throw error;
+        }),
+      );
+
+      await assert.rejects(
+        aiService.classifyRequest("Vé máy bay", "Nội dung test"),
+        (error) =>
+          error instanceof AIError &&
+          error.code === "AI_CONFIGURATION_ERROR" &&
+          error.statusCode === 502 &&
+          error.details.providerStatus === status &&
+          !error.message.includes("sensitive provider response"),
+      );
+    }
+  });
+
+  it("should log safe Gemini status metadata without logging provider messages or API keys", async () => {
+    const { AIError } = require("../services/ai.service");
+    const { GEMINI_API_KEY } = require("../config/ai.config");
+    const providerError = new Error("sensitive provider response");
+    providerError.statusCode = 502;
+    providerError.error = { status: "UNAVAILABLE", message: "private upstream response" };
+    providerError.headers = new Headers({ "x-goog-request-id": "request-123" });
+    const service = makeService(makeClient(async () => { throw providerError; }));
+    const originalError = console.error;
+    const logged = [];
+    console.error = (...args) => logged.push(args.join(" "));
+
+    try {
+      await assert.rejects(
+        service.classifyRequest("private prompt", "private content"),
+        (error) =>
+          error instanceof AIError &&
+          error.code === "AI_PROVIDER_ERROR" &&
+          error.details.providerStatus === 502 &&
+          error.details.providerCode === "UNAVAILABLE" &&
+          error.details.providerRequestId === "request-123",
+      );
+    } finally {
+      console.error = originalError;
+    }
+
+    const log = logged.join(" ");
+    assert.match(log, /request-123/);
+    assert.match(log, /UNAVAILABLE/);
+    assert.doesNotMatch(log, /sensitive provider response|private upstream response|private prompt|private content/);
+    assert.equal(log.includes(GEMINI_API_KEY), false);
   });
 
   it("should throw AIError on provider error", async () => {

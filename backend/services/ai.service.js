@@ -3,6 +3,13 @@ const AppError = require("../utils/app-error");
 const { GEMINI_API_KEY, GEMINI_MODEL, AI_TIMEOUT_MS } = require("../config/ai.config");
 
 const VALID_OUTPUTS = ["DU_LICH", "THANH_TOAN", "KHAC"];
+const GEMINI_HTTP_RETRY_OPTIONS = Object.freeze({
+  attempts: 2,
+  initialDelay: 1,
+  maxDelay: 1,
+  jitter: 0,
+  httpStatusCodes: Object.freeze([408, 500, 502, 503, 504]),
+});
 
 class AIError extends AppError {
   constructor(message, statusCode = 500, code = "AI_ERROR", details) {
@@ -47,12 +54,40 @@ const logger = {
     };
     console.error(`[AI] ${message}`, JSON.stringify(safeError));
   },
+  providerError({ status, code, requestId }) {
+    console.error("[AI] Gemini provider request failed", JSON.stringify({
+      timestamp: new Date().toISOString(),
+      provider: "google-gemini",
+      model: GEMINI_MODEL,
+      providerStatus: status,
+      providerCode: code,
+      providerRequestId: requestId,
+    }));
+  },
+};
+
+const getProviderRequestId = (headers) => {
+  const value = headers?.get?.("x-goog-request-id")
+    ?? headers?.get?.("x-request-id")
+    ?? headers?.["x-goog-request-id"]
+    ?? headers?.["x-request-id"];
+  return typeof value === "string" && /^[\w.-]{1,128}$/.test(value) ? value : undefined;
+};
+
+const getProviderErrorCode = (error) => {
+  const value = error?.error?.status ?? error?.code;
+  return typeof value === "string" && /^[A-Z][A-Z0-9_]{0,79}$/.test(value)
+    ? value
+    : undefined;
 };
 
 const createAIClient = (timeoutMs = AI_TIMEOUT_MS) => {
   return new GoogleGenAI({
     apiKey: GEMINI_API_KEY,
-    httpOptions: { timeout: timeoutMs + 1000 },
+    httpOptions: {
+      timeout: timeoutMs + 1000,
+      retryOptions: GEMINI_HTTP_RETRY_OPTIONS,
+    },
   });
 };
 
@@ -114,13 +149,49 @@ const callGemini = async (
     }
     if (abortController.signal.aborted) throw new AITimeoutError();
 
-    if (error?.response?.status === 429 || error?.message?.toLowerCase().includes("rate limit") || error?.message?.includes("RESOURCE_EXHAUSTED")) {
+    const providerStatus = Number(
+      error?.status ?? error?.statusCode ?? error?.response?.status,
+    );
+    const safeProviderStatus = Number.isInteger(providerStatus) && providerStatus > 0
+      ? providerStatus
+      : undefined;
+    const providerCode = getProviderErrorCode(error);
+    const providerRequestId = getProviderRequestId(error?.headers ?? error?.response?.headers);
+    logger.providerError({
+      status: safeProviderStatus,
+      code: providerCode,
+      requestId: providerRequestId,
+    });
+
+    if (
+      providerStatus === 429 ||
+      error?.message?.toLowerCase().includes("rate limit") ||
+      error?.message?.includes("RESOURCE_EXHAUSTED")
+    ) {
       throw new AIRateLimitError();
+    }
+
+    if (providerStatus === 401 || providerStatus === 403) {
+      throw new AIError(
+        "Gemini từ chối xác thực hoặc quyền truy cập. Vui lòng kiểm tra API key và model đã cấu hình.",
+        502,
+        "AI_CONFIGURATION_ERROR",
+        {
+          provider: "google-gemini",
+          model: GEMINI_MODEL,
+          providerStatus: safeProviderStatus,
+          ...(providerCode ? { providerCode } : {}),
+          ...(providerRequestId ? { providerRequestId } : {}),
+        },
+      );
     }
 
     throw new AIError("Không thể gọi AI. Vui lòng thử lại sau.", 502, "AI_PROVIDER_ERROR", {
       provider: "google-gemini",
       model: GEMINI_MODEL,
+      ...(safeProviderStatus ? { providerStatus: safeProviderStatus } : {}),
+      ...(providerCode ? { providerCode } : {}),
+      ...(providerRequestId ? { providerRequestId } : {}),
     });
   } finally {
     clearTimeout(timeoutId);
@@ -241,4 +312,5 @@ module.exports = {
   callGemini,
   createAIClient,
   logger,
+  GEMINI_HTTP_RETRY_OPTIONS,
 };

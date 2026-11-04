@@ -224,5 +224,6 @@ test('T39: ngày tạo và ngân sách có trạng thái fallback dễ hiểu', 
 test('T35/T37: phân loại thông báo timeout, quota và JSON lỗi Gemini', () => {
   assert.match(getSuggestionErrorMessage({ code: 'AI_TIMEOUT' }), /mất nhiều thời gian/)
   assert.match(getSuggestionErrorMessage({ status: 429 }), /hạn mức/)
+  assert.match(getSuggestionErrorMessage({ code: 'AI_CONFIGURATION_ERROR' }), /cấu hình đúng/)
   assert.match(getSuggestionErrorMessage({ code: 'AI_PARSE_ERROR' }), /đề xuất hợp lệ/)
 })

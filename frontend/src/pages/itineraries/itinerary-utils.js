@@ -10,6 +10,9 @@ export function getSuggestionErrorMessage(error) {
   if (error?.code === 'AI_RATE_LIMIT' || error?.status === 429) {
     return 'Dịch vụ AI đang quá tải hoặc hết hạn mức. Vui lòng chờ một chút rồi thử lại.'
   }
+  if (error?.code === 'AI_CONFIGURATION_ERROR') {
+    return 'Dịch vụ AI chưa được cấu hình đúng hoặc không có quyền truy cập model. Vui lòng liên hệ quản trị viên.'
+  }
   if (error?.code === 'AI_PARSE_ERROR' || error?.code === 'AI_PROVIDER_ERROR') {
     return 'Chưa thể tạo đề xuất hợp lệ. Hãy thử lại hoặc điều chỉnh yêu cầu.'
   }

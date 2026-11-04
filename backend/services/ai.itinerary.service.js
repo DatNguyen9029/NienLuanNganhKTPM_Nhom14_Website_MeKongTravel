@@ -58,6 +58,7 @@ Quy tắc bắt buộc:
 3. Giờ bắt đầu (gioBatDau) và giờ kết thúc (gioKetThuc) phải có định dạng HH:mm (ví dụ 08:00, 17:30).
 4. Giờ kết thúc phải sau giờ bắt đầu.
 5. Thời gian tham quan tại mỗi địa điểm không nên vượt quá thoiGianThamQuan của địa điểm đó.
+6. Nếu địa điểm có giờ mở cửa và giờ đóng cửa dạng HH:mm, chỉ xếp lịch trong khoảng giờ đó.
 
 Trả về đúng một đối tượng JSON, không giải thích, không thêm văn bản khác, không bao bọc trong markdown code fence. Cấu trúc JSON:
 {
@@ -117,8 +118,11 @@ const validateStructure = (output, expectedSoNgay) => {
   return errors;
 };
 
-const validateDayAndSpots = (lichTrinh, allowedDestinationIds) => {
+const validateDayAndSpots = (lichTrinh, allowedDestinationIds, destinations) => {
   const errors = [];
+  const destinationsById = new Map(
+    destinations.map((destination) => [destination.DD_MA, destination]),
+  );
 
   lichTrinh.forEach((day, dayIndex) => {
     const dayPrefix = `lichTrinh[${dayIndex}]`;
@@ -159,6 +163,7 @@ const validateDayAndSpots = (lichTrinh, allowedDestinationIds) => {
       }
 
       const ddMa = spot.maDiaDiem;
+      const destination = destinationsById.get(ddMa);
 
       if (!allowedDestinationIds.includes(ddMa)) {
         errors.push({
@@ -198,6 +203,22 @@ const validateDayAndSpots = (lichTrinh, allowedDestinationIds) => {
           errors.push({
             field: `${spotPrefix}.gioKetThuc`,
             message: "Giờ kết thúc phải sau giờ bắt đầu",
+          });
+        }
+        if (
+          destination &&
+          typeof destination.DD_GIO_MO === "string" &&
+          typeof destination.DD_GIO_DONG === "string" &&
+          TIME_PATTERN.test(destination.DD_GIO_MO) &&
+          TIME_PATTERN.test(destination.DD_GIO_DONG) &&
+          (
+            formatTimeToMinutes(spot.gioBatDau) < formatTimeToMinutes(destination.DD_GIO_MO) ||
+            formatTimeToMinutes(spot.gioKetThuc) > formatTimeToMinutes(destination.DD_GIO_DONG)
+          )
+        ) {
+          errors.push({
+            field: `${spotPrefix}.gioBatDau`,
+            message: `Thời gian tham quan phải nằm trong giờ mở cửa ${destination.DD_GIO_MO}-${destination.DD_GIO_DONG}`,
           });
         }
         if (
@@ -312,6 +333,7 @@ const createAIItineraryService = ({
       const spotErrors = validateDayAndSpots(
         parsed.lichTrinh,
         allowedDestinationIds,
+        destinations,
       );
       if (spotErrors.length > 0) {
         throw new AppError(
