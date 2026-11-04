@@ -94,6 +94,18 @@ describe("AI Service", () => {
     assert.ok(generationRequest.config.abortSignal instanceof AbortSignal);
   });
 
+  it("should retry transient provider errors once without retrying rate limits", () => {
+    const { GEMINI_HTTP_RETRY_OPTIONS } = require("../services/ai.service");
+
+    assert.deepEqual(GEMINI_HTTP_RETRY_OPTIONS, {
+      attempts: 2,
+      initialDelay: 1,
+      maxDelay: 1,
+      jitter: 0,
+      httpStatusCodes: [408, 500, 502, 503, 504],
+    });
+  });
+
   it("should retry once when output is invalid", async () => {
     const responses = [{ text: "invalid" }, { text: "THANH_TOAN" }];
     let callCount = 0;
@@ -148,6 +160,39 @@ describe("AI Service", () => {
           !error.message.includes("sensitive provider response"),
       );
     }
+  });
+
+  it("should log safe Gemini status metadata without logging provider messages or API keys", async () => {
+    const { AIError } = require("../services/ai.service");
+    const { GEMINI_API_KEY } = require("../config/ai.config");
+    const providerError = new Error("sensitive provider response");
+    providerError.statusCode = 502;
+    providerError.error = { status: "UNAVAILABLE", message: "private upstream response" };
+    providerError.headers = new Headers({ "x-goog-request-id": "request-123" });
+    const service = makeService(makeClient(async () => { throw providerError; }));
+    const originalError = console.error;
+    const logged = [];
+    console.error = (...args) => logged.push(args.join(" "));
+
+    try {
+      await assert.rejects(
+        service.classifyRequest("private prompt", "private content"),
+        (error) =>
+          error instanceof AIError &&
+          error.code === "AI_PROVIDER_ERROR" &&
+          error.details.providerStatus === 502 &&
+          error.details.providerCode === "UNAVAILABLE" &&
+          error.details.providerRequestId === "request-123",
+      );
+    } finally {
+      console.error = originalError;
+    }
+
+    const log = logged.join(" ");
+    assert.match(log, /request-123/);
+    assert.match(log, /UNAVAILABLE/);
+    assert.doesNotMatch(log, /sensitive provider response|private upstream response|private prompt|private content/);
+    assert.equal(log.includes(GEMINI_API_KEY), false);
   });
 
   it("should throw AIError on provider error", async () => {
