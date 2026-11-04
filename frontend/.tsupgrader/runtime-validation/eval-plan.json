@@ -40,6 +40,20 @@
       "verificationMethod": "exit-code",
       "expected": "0",
       "timeoutSeconds": 120
+    },
+    {
+      "name": "support-history-api-requires-auth",
+      "kind": "http-probe",
+      "startCommand": "node",
+      "startArgs": ["scripts/e2e-server.js"],
+      "env": {
+        "E2E_API_PORT": "3101",
+        "E2E_FRONTEND_PORT": "4174"
+      },
+      "url": "http://127.0.0.1:3101/api/support",
+      "verificationMethod": "http-status",
+      "expected": "401",
+      "timeoutSeconds": 60
     }
   ]
 }

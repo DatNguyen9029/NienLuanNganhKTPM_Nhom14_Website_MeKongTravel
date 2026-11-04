@@ -34,6 +34,18 @@ const toHistoryEntry = (row) => ({
   },
 });
 
+const toUserHistoryEntry = (row) => ({
+  LSHT_MA: row.LSHT_MA,
+  LSHT_LOAI_THAO_TAC: row.LSHT_LOAI_THAO_TAC,
+  LSHT_TRANG_THAI_CU: row.LSHT_TRANG_THAI_CU,
+  LSHT_TRANG_THAI_MOI: row.LSHT_TRANG_THAI_MOI,
+  LSHT_NOI_DUNG: row.LSHT_NOI_DUNG,
+  LSHT_NGAY_TAO: row.LSHT_NGAY_TAO,
+  admin: {
+    ND_HO_TEN: row.ADMIN_HO_TEN,
+  },
+});
+
 const toAttachmentMetadata = (attachment) => ({
   TEP_MA: attachment.TEP_MA,
   TEP_TEN: attachment.TEP_TEN,
@@ -50,6 +62,37 @@ const createSupportService = ({ supportRepository = defaultSupportRepository } =
       tieuDe: tieuDe.trim(),
       noiDung: noiDung.trim(),
     });
+  },
+
+  async listForUser(userId, { page, pageSize }) {
+    const { supportRequests, total } = await supportRepository.findAllForUser({
+      userId,
+      limit: pageSize,
+      offset: (page - 1) * pageSize,
+    });
+
+    return {
+      supportRequests: supportRequests.map((request) => toSupportRequest(request)),
+      pagination: {
+        page,
+        pageSize,
+        total,
+        totalPages: total === 0 ? 0 : Math.ceil(total / pageSize),
+      },
+    };
+  },
+
+  async getDetailForUser(userId, supportRequestId) {
+    const detail = await supportRepository.findDetailForUser(supportRequestId, userId);
+    if (!detail) {
+      throw new AppError("Không tìm thấy yêu cầu hỗ trợ", 404, "RESOURCE_NOT_FOUND");
+    }
+
+    return {
+      ...toSupportRequest(detail.supportRequest, { includeContent: true }),
+      attachments: detail.attachments.map(toAttachmentMetadata),
+      history: detail.history.map(toUserHistoryEntry),
+    };
   },
 
   async listForAdmin({ search, status, page, pageSize }) {
@@ -102,4 +145,10 @@ const createSupportService = ({ supportRepository = defaultSupportRepository } =
   },
 });
 
-module.exports = { createSupportService, toSupportRequest, toHistoryEntry, toAttachmentMetadata };
+module.exports = {
+  createSupportService,
+  toSupportRequest,
+  toHistoryEntry,
+  toUserHistoryEntry,
+  toAttachmentMetadata,
+};

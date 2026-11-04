@@ -15,6 +15,7 @@ const AccountPage = lazy(() => import('./pages/AccountPage'))
 const AdminSupportPage = lazy(() => import('./pages/AdminSupportPage'))
 const AdminUsersPage = lazy(() => import('./pages/AdminUsersPage'))
 const SupportRequestPage = lazy(() => import('./pages/SupportRequestPage'))
+const SupportHistoryPage = lazy(() => import('./pages/SupportHistoryPage'))
 const DestinationListPage = lazy(() => import('./pages/destinations/DestinationListPage'))
 const DestinationDetailPage = lazy(() => import('./pages/destinations/DestinationDetailPage'))
 const ItineraryCreatePage = lazy(() => import('./pages/itineraries/ItineraryCreatePage'))
@@ -31,6 +32,12 @@ const pages = [
   { path: '/itineraries', title: 'Lịch trình của tôi', description: 'Xem và quản lý các lịch trình đã lưu.', element: <ItinerariesPage /> },
   { path: '/itineraries/:id', title: 'Chi tiết lịch trình', description: 'Xem và chỉnh sửa lịch trình đã lưu.', element: <ItineraryDetailPage /> },
   { path: '/support', title: 'Hỗ trợ', description: 'Gửi yêu cầu và theo dõi hỗ trợ từ đội ngũ.' },
+  {
+    path: '/support/requests',
+    title: 'Yêu cầu hỗ trợ của tôi',
+    description: 'Theo dõi trạng thái và phản hồi cho các yêu cầu hỗ trợ.',
+    element: <RequireSupportUser><SupportHistoryPage /></RequireSupportUser>,
+  },
   { path: '/account', title: 'Tài khoản', description: 'Quản lý thông tin tài khoản của bạn.' },
 ]
 

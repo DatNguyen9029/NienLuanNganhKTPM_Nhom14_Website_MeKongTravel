@@ -52,7 +52,7 @@ Mở URL Vite hiển thị trong terminal (thường là `http://localhost:5173`
 1. **Khám phá địa điểm:** mở trang địa điểm, tìm “Bến Ninh Kiều”, thử lọc theo tỉnh/thành và mở trang chi tiết.
 2. **Tài khoản và lịch trình AI:** đăng nhập bằng tài khoản USER; vào “Tạo lịch trình AI”, chọn một tỉnh/thành, ngày và sở thích; tạo đề xuất, xem các ngày/địa điểm rồi chủ động lưu.
 3. **Quản lý lịch trình:** mở danh sách lịch trình đã lưu, xem chi tiết, chỉnh tên/địa điểm/thời gian, đổi thứ tự bằng kéo-thả và lưu; tải lại trang để xác nhận dữ liệu đã được lưu.
-4. **Hỗ trợ và quản trị:** tạo yêu cầu hỗ trợ bằng USER; đăng xuất; đăng nhập bằng ADMIN để xem và xử lý yêu cầu. Có thể trình diễn quản lý người dùng/địa điểm nếu dữ liệu demo sẵn sàng.
+4. **Hỗ trợ và quản trị:** tạo yêu cầu bằng USER; vào “Theo dõi yêu cầu của tôi” để xem trạng thái và nội dung. Đăng xuất, đăng nhập ADMIN để phản hồi/cập nhật trạng thái; trở lại tài khoản USER và tải lại danh sách để xem diễn biến mới. Có thể trình diễn quản lý người dùng/địa điểm nếu dữ liệu demo sẵn sàng.
 5. **Đăng xuất:** đăng xuất và thử mở lại trang cần đăng nhập để xác nhận giao diện yêu cầu xác thực.
 
 ## 4. Kiểm tra trước buổi demo

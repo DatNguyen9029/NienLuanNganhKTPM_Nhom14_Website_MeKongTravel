@@ -4,8 +4,9 @@ import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
 const frontendDirectory = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const apiPort = 3100
-const frontendPort = 4173
+const apiPort = Number(process.env.E2E_API_PORT || 3100)
+const frontendPort = Number(process.env.E2E_FRONTEND_PORT || 4173)
+let uploadedAttachmentCount = 0
 
 const admin = {
   ND_MA: 'e2e-admin',
@@ -136,6 +137,25 @@ const handleApiRequest = async (request, response) => {
 
   if (!role) return failure(request, response, 401, 'AUTH_TOKEN_MISSING', 'Vui lòng đăng nhập.')
 
+  if (request.method === 'GET' && pathname === '/support') {
+    if (role !== 'USER') return failure(request, response, 403, 'AUTH_USER_REQUIRED', 'Không đủ quyền.')
+    const page = Math.max(1, Number(url.searchParams.get('page')) || 1)
+    const pageSize = Math.min(100, Math.max(1, Number(url.searchParams.get('pageSize')) || 10))
+    const requests = supportRequest.ND_MA === user.ND_MA ? [getListRequest()] : []
+    return sendJson(request, response, 200, {
+      success: true,
+      data: {
+        supportRequests: requests.slice((page - 1) * pageSize, page * pageSize),
+        pagination: {
+          page,
+          pageSize,
+          total: requests.length,
+          totalPages: requests.length ? Math.ceil(requests.length / pageSize) : 0,
+        },
+      },
+    })
+  }
+
   if (request.method === 'POST' && pathname === '/support') {
     if (role !== 'USER') return failure(request, response, 403, 'AUTH_USER_REQUIRED', 'Không đủ quyền.')
     const body = await readJson(request)
@@ -148,6 +168,53 @@ const handleApiRequest = async (request, response) => {
     }
     history = []
     return sendJson(request, response, 201, { success: true, data: { supportRequest } })
+  }
+
+  const supportAttachmentUploadMatch = pathname.match(/^\/support\/([^/]+)\/attachments$/)
+  if (supportAttachmentUploadMatch && request.method === 'POST') {
+    if (role !== 'USER') return failure(request, response, 403, 'AUTH_USER_REQUIRED', 'Không đủ quyền.')
+    if (decodeURIComponent(supportAttachmentUploadMatch[1]) !== supportRequest.YCHT_MA
+      || supportRequest.ND_MA !== user.ND_MA) {
+      return failure(request, response, 404, 'RESOURCE_NOT_FOUND', 'Không tìm thấy yêu cầu.')
+    }
+
+    request.resume()
+    request.once('end', () => {
+      uploadedAttachmentCount += 1
+      const attachment = {
+        TEP_MA: `attachment-e2e-${uploadedAttachmentCount}`,
+        TEP_TEN: `e2e-upload-${uploadedAttachmentCount}.pdf`,
+        TEP_LOAI_MIME: 'application/pdf',
+        TEP_DUNG_LUONG: 9,
+        TEP_NGAY_TAI_LEN: '2026-01-01T00:05:00.000Z',
+        YCHT_MA: supportRequest.YCHT_MA,
+      }
+      attachments.push(attachment)
+      sendJson(request, response, 201, { success: true, data: { attachment } })
+    })
+    return
+  }
+
+  const userSupportDetailMatch = pathname.match(/^\/support\/([^/]+)$/)
+  if (userSupportDetailMatch && request.method === 'GET') {
+    if (role !== 'USER') return failure(request, response, 403, 'AUTH_USER_REQUIRED', 'Không đủ quyền.')
+    if (decodeURIComponent(userSupportDetailMatch[1]) !== supportRequest.YCHT_MA
+      || supportRequest.ND_MA !== user.ND_MA) {
+      return failure(request, response, 404, 'RESOURCE_NOT_FOUND', 'Không tìm thấy yêu cầu.')
+    }
+    return sendJson(request, response, 200, {
+      success: true,
+      data: {
+        supportRequest: {
+          ...supportRequest,
+          attachments,
+          history: history.map((entry) => ({
+            ...entry,
+            admin: { ND_HO_TEN: entry.admin.ND_HO_TEN },
+          })),
+        },
+      },
+    })
   }
 
   if (pathname === '/admin/users' && request.method === 'GET') {
@@ -238,7 +305,11 @@ const handleApiRequest = async (request, response) => {
 
   const downloadMatch = pathname.match(/^\/support\/attachments\/([^/]+)\/download$/)
   if (downloadMatch && request.method === 'GET') {
-    const isOwner = role === 'USER' && getRole(request) === role
+    const attachment = attachments.find((item) => item.TEP_MA === decodeURIComponent(downloadMatch[1]))
+    if (!attachment) return failure(request, response, 404, 'RESOURCE_NOT_FOUND', 'Không tìm thấy tệp.')
+    const isOwner = role === 'USER'
+      && supportRequest.ND_MA === user.ND_MA
+      && attachment.YCHT_MA === supportRequest.YCHT_MA
     if (role !== 'ADMIN' && !isOwner) return failure(request, response, 403, 'ATTACHMENT_FORBIDDEN', 'Không đủ quyền.')
     response.writeHead(200, {
       ...originHeaders,

@@ -31,11 +31,14 @@ Endpoint cần đăng nhập nhận JWT qua header `Authorization: Bearer <acces
 | Địa điểm | `GET /api/provinces`, `GET /api/destination-types`, `GET /api/destination-types/:id` | Công khai | Tỉnh/thành và loại địa điểm |
 | Admin | `/api/admin/destinations`, `/api/admin/destination-types` | Admin | CRUD địa điểm và loại địa điểm |
 | Lịch trình | `POST/GET /api/itineraries`, `GET/PATCH /api/itineraries/:id` | User | Tạo, xem, cập nhật lịch trình của mình |
+| Hỗ trợ | `GET /api/support`, `GET /api/support/:id` | User | Xem danh sách và chi tiết yêu cầu của chính mình |
 | Hỗ trợ | `POST /api/support`, `POST /api/support/:id/attachments` | User | Tạo yêu cầu, tải tệp đính kèm |
 | Hỗ trợ | `GET /api/support/attachments/:attachmentId/download` | Owner/Admin | Tải tệp sau khi xác thực quyền |
 | Admin | `GET /api/admin/support`, `GET/PATCH /api/admin/support/:id` | Admin | Quản lý yêu cầu và lịch sử xử lý |
 
 `GET /api/destinations` hỗ trợ `keyword` (tìm theo tên hoặc địa chỉ), `provinceId`, `typeId`, `status`, `sort` (`name_asc` mặc định, `cost_asc`, `updated_desc`), `page` (mặc định 1), `pageSize` (mặc định 20, tối đa 100). Với token Admin, `GET /api/destinations/:id` trả thêm `itineraryCount` là số lịch trình đang dùng địa điểm. Guest/User chỉ xem địa điểm đang hoạt động; Admin xem được mọi trạng thái. Xóa địa điểm là chuyển trạng thái, không xóa vật lý.
+
+`GET /api/support` phân trang mặc định 10, tối đa 100 yêu cầu và luôn lọc theo `sub` trong JWT. `GET /api/support/:id` chỉ trả nội dung, metadata tệp và lịch sử của yêu cầu thuộc người dùng hiện tại; ID không tồn tại hoặc thuộc tài khoản khác đều trả `404 RESOURCE_NOT_FOUND`. Phản hồi lịch sử cho User chỉ chứa tên hiển thị của Admin, không trả email nội bộ hay đường dẫn vật lý.
 
 `POST /api/admin/destinations/:id/image` (Admin) nhận `multipart/form-data` với một tệp ở field `image`: JPG, PNG hoặc WebP (kiểm tra theo nội dung tệp), tối đa 2 MB. Ảnh lưu ở `DESTINATION_IMAGE_DIR` (mặc định `uploads/destination-images`), được phục vụ công khai tại `/uploads/destination-images/<uuid>.<đuôi>` và ghi vào `DD_HINH_ANH_URL`; trả `200 { destination }`. URL tạo theo `PUBLIC_BASE_URL` nếu có, nếu không thì theo host của request. Khi thay ảnh hoặc đổi URL ảnh, tệp ảnh cũ do hệ thống lưu sẽ được xóa. Lỗi: `400 DESTINATION_IMAGE_REQUIRED`, `400 DESTINATION_IMAGE_INVALID_TYPE`, `400 DESTINATION_IMAGE_UPLOAD_INVALID`, `413 DESTINATION_IMAGE_TOO_LARGE`, `404` khi không có địa điểm.
 

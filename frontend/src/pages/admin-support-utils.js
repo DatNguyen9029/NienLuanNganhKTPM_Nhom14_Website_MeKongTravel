@@ -1,3 +1,5 @@
+import { downloadSupportAttachment } from './support-attachment-utils.js'
+
 export const DEFAULT_ADMIN_SUPPORT_PAGE_SIZE = 20
 export const MAX_ADMIN_SUPPORT_PAGE_SIZE = 100
 export const MAX_ADMIN_SUPPORT_SEARCH_LENGTH = 254
@@ -263,37 +265,7 @@ export async function updateAdminSupportRequest(client, supportRequestId, values
   }
 }
 
-export async function downloadAdminSupportAttachment(
-  client,
-  attachment,
-  {
-    documentRef = globalThis.document,
-    urlApi = globalThis.URL,
-    schedule = globalThis.setTimeout,
-  } = {},
-) {
-  const attachmentId = normalizeId(attachment?.TEP_MA)
-  const fileName = String(attachment?.TEP_TEN || 'tep-dinh-kem').trim() || 'tep-dinh-kem'
-  if (!attachmentId) throw new Error('Mã tệp đính kèm không hợp lệ.')
-
-  const { data } = await client.get(
-    `/support/attachments/${encodeURIComponent(attachmentId)}/download`,
-    { responseType: 'blob' },
-  )
-  const blob = data instanceof Blob
-    ? data
-    : new Blob([data], { type: attachment?.TEP_LOAI_MIME || 'application/octet-stream' })
-  const objectUrl = urlApi.createObjectURL(blob)
-  const anchor = documentRef.createElement('a')
-  anchor.href = objectUrl
-  anchor.download = fileName
-  anchor.style.display = 'none'
-  documentRef.body.appendChild(anchor)
-  anchor.click()
-  anchor.remove()
-  schedule(() => urlApi.revokeObjectURL(objectUrl), 0)
-  return { fileName, size: blob.size }
-}
+export { downloadSupportAttachment as downloadAdminSupportAttachment }
 
 export async function getAdminSupportDownloadError(error) {
   const blob = error?.cause?.response?.data
