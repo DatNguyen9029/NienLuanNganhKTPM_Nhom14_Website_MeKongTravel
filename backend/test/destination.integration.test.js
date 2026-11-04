@@ -5,6 +5,10 @@ require("dotenv").config();
 
 const app = require("../app");
 const db = require("../config/db");
+const {
+  assertT50DatabaseConnection,
+  isT50StrictMode,
+} = require("../config/test-safety");
 
 const request = async (baseUrl, path, options = {}) => {
   const { headers = {}, ...requestOptions } = options;
@@ -28,7 +32,9 @@ test.after(async () => {
 test("Địa điểm & loại địa điểm với MySQL", async (t) => {
   try {
     await db.testConnection();
+    await assertT50DatabaseConnection(db);
   } catch (error) {
+    if (isT50StrictMode()) throw error;
     t.skip(`MySQL chưa sẵn sàng: ${error.code || error.message}`);
     return;
   }

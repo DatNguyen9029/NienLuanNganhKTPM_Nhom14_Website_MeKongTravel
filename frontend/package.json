@@ -5,6 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:t50": "node scripts/start-t50-frontend.mjs",
+    "check:t50": "node scripts/start-t50-frontend.mjs --check-only",
     "build": "vite build",
     "lint": "oxlint",
     "preview": "vite preview",
