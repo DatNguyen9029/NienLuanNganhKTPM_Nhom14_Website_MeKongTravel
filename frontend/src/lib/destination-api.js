@@ -26,6 +26,16 @@ export async function fetchDestinationTypes() {
   return data?.destinationTypes ?? []
 }
 
+export async function createItinerarySuggestion(payload) {
+  const { data } = await api.post('/ai/itineraries/suggestions', payload)
+  return data
+}
+
+export async function saveItinerary(payload) {
+  const { data } = await api.post('/itineraries', payload)
+  return data
+}
+
 export async function createDestination(payload) {
   const { data } = await api.post('/admin/destinations', payload)
   return data.destination

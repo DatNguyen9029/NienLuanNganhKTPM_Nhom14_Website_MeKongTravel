@@ -286,6 +286,15 @@ const createAIItineraryService = ({
 
       await validateDestinationsExist(parsed.lichTrinh, destinationRepository);
 
+      const destinationById = new Map(destinations.map((destination) => [destination.DD_MA, destination]));
+      const itineraryWithNames = parsed.lichTrinh.map((day) => ({
+        ...day,
+        diaDiem: day.diaDiem.map((spot) => ({
+          ...spot,
+          tenDiaDiem: destinationById.get(spot.maDiaDiem)?.DD_TEN || spot.maDiaDiem,
+        })),
+      }));
+
       logger.info("Tạo đề xuất lịch trình AI thành công", {
         soNgay: parsed.soNgay,
         soNguoi,
@@ -294,7 +303,7 @@ const createAIItineraryService = ({
 
       return {
         soNgay: parsed.soNgay,
-        lichTrinh: parsed.lichTrinh,
+        lichTrinh: itineraryWithNames,
       };
     },
   };

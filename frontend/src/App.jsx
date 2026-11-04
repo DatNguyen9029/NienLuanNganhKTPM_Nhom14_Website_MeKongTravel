@@ -3,6 +3,7 @@ import { App as AntdApp, ConfigProvider } from 'antd'
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { AuthProvider } from './auth/AuthProvider'
 import { useAuth } from './auth/useAuth'
+import './App.css'
 import AdminLayout from './layouts/AdminLayout'
 import UserLayout from './layouts/UserLayout'
 import PagePlaceholder from './pages/PagePlaceholder'
@@ -15,12 +16,13 @@ const DestinationListPage = lazy(() => import('./pages/destinations/DestinationL
 const DestinationDetailPage = lazy(() => import('./pages/destinations/DestinationDetailPage'))
 const AdminDestinationsPage = lazy(() => import('./pages/admin/AdminDestinationsPage'))
 const AdminDestinationTypesPage = lazy(() => import('./pages/admin/AdminDestinationTypesPage'))
+const ItineraryRequestPage = lazy(() => import('./pages/itineraries/ItineraryRequestPage'))
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage'))
 
 const pages = [
   { path: '/destinations', title: 'Địa điểm', description: 'Tìm kiếm và khám phá các địa điểm du lịch.', isPublic: true, element: <DestinationListPage /> },
   { path: '/destinations/:id', title: 'Chi tiết địa điểm', description: 'Thông tin chi tiết địa điểm du lịch.', isPublic: true, element: <DestinationDetailPage /> },
-  { path: '/itineraries/new', title: 'Tạo lịch trình AI', description: 'Tạo lịch trình du lịch phù hợp với nhu cầu của bạn.' },
+  { path: '/itineraries/new', title: 'Tạo lịch trình AI', description: 'Tạo lịch trình du lịch phù hợp với nhu cầu của bạn.', element: <ItineraryRequestPage /> },
   { path: '/itineraries', title: 'Lịch trình của tôi', description: 'Xem và quản lý các lịch trình đã lưu.' },
   { path: '/support', title: 'Hỗ trợ', description: 'Gửi yêu cầu và theo dõi hỗ trợ từ đội ngũ.' },
   { path: '/account', title: 'Tài khoản', description: 'Quản lý thông tin tài khoản của bạn.' },
@@ -72,7 +74,7 @@ function AppRoutes() {
                 : <RequireUser>
                   {path === '/account'
                     ? <AccountPage />
-                    : <PagePlaceholder title={title} description={description} />}
+                    : element ?? <PagePlaceholder title={title} description={description} />}
                 </RequireUser>}
             />
           ))}

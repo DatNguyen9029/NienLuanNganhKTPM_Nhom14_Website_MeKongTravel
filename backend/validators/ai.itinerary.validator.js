@@ -20,15 +20,15 @@ const itinerarySuggestionSchema = Joi.object({
     "number.max": "soNguoi phải nhỏ hơn hoặc bằng 50",
     "any.required": "soNguoi là trường bắt buộc",
   }),
-  nganSach: Joi.number().min(0).max(9999999999.99).precision(2).allow(null, "").messages({
-    "number.min": "nganSach không được nhỏ hơn 0",
+  nganSach: Joi.number().min(100000).max(9999999999.99).precision(2).allow(null, "").messages({
+    "number.min": "nganSach phải lớn hơn hoặc bằng 100.000đ",
     "number.max": "nganSach quá lớn",
   }),
   soThich: Joi.array().items(Joi.string().trim().max(100)).max(10).allow(null, "").messages({
     "array.max": "soThich tối đa 10 phần tử",
   }),
-  moTaThem: Joi.string().trim().max(1000).allow(null, "").messages({
-    "string.max": "moTaThem tối đa 1000 ký tự",
+  moTaThem: Joi.string().trim().max(300).allow(null, "").messages({
+    "string.max": "moTaThem tối đa 300 ký tự",
   }),
 });
 
