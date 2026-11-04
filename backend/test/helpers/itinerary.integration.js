@@ -141,7 +141,8 @@ const runItineraryIntegration = async (baseUrl) => {
         }],
       }),
     });
-    assert.equal(failedDayUpdate.status, 500);
+    assert.equal(failedDayUpdate.status, 400);
+    assert.equal(failedDayUpdate.body.error.code, "VALIDATION_ERROR");
 
     const afterRollback = await request(baseUrl, `/api/itineraries/${itineraryId}`, {
       headers: { authorization: owner.authorization },

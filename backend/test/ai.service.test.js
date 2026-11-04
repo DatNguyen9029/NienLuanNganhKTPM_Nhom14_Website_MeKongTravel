@@ -22,9 +22,9 @@ describe("AI Service", () => {
     };
   }
 
-  function makeService(client) {
+  function makeService(client, options = {}) {
     const { createAIService } = require("../services/ai.service");
-    return createAIService({ createAIClient: () => client });
+    return createAIService({ createAIClient: () => client, timeoutMs: 100, ...options });
   }
 
   it("should throw AITimeoutError when request times out", async () => {
@@ -42,6 +42,24 @@ describe("AI Service", () => {
     );
   });
 
+  it("should abort the provider request and clear its timeout when the deadline expires", async () => {
+    const { AITimeoutError } = require("../services/ai.service");
+    let requestSignal;
+    const client = makeClient(({ config }) => {
+      requestSignal = config.abortSignal;
+      return new Promise((resolve, reject) => {
+        requestSignal.addEventListener("abort", () => reject(new Error("request aborted")), { once: true });
+      });
+    });
+    const aiService = makeService(client, { timeoutMs: 20 });
+
+    await assert.rejects(
+      aiService.classifyRequest("Vé máy bay", "Nội dung test"),
+      (error) => error instanceof AITimeoutError,
+    );
+    assert.equal(requestSignal.aborted, true);
+  });
+
   it("should classify valid request into DU_LICH", async () => {
     const client = makeClient(async () => ({ text: "DU_LICH" }));
     const aiService = makeService(client);
@@ -51,6 +69,29 @@ describe("AI Service", () => {
       "Tôi muốn đặt vé đi Đà Lạt"
     );
     assert.strictEqual(result.category, "DU_LICH");
+  });
+
+  it("should pass the configured deadline and short-task token limit to Gemini", async () => {
+    let clientTimeout;
+    let generationRequest;
+    const client = makeClient(async (request) => {
+      generationRequest = request;
+      return { text: "DU_LICH" };
+    });
+    const { createAIService } = require("../services/ai.service");
+    const aiService = createAIService({
+      createAIClient: (timeoutMs) => {
+        clientTimeout = timeoutMs;
+        return client;
+      },
+      timeoutMs: 1234,
+    });
+
+    await aiService.classifyRequest("Vé máy bay", "Nội dung test");
+
+    assert.strictEqual(clientTimeout, 1234);
+    assert.strictEqual(generationRequest.config.maxOutputTokens, 100);
+    assert.ok(generationRequest.config.abortSignal instanceof AbortSignal);
   });
 
   it("should retry once when output is invalid", async () => {

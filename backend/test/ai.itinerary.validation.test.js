@@ -68,11 +68,13 @@ describe("AI Itinerary Validation", () => {
     };
   }
 
-  function makeService(client, repository) {
+  function makeService(client, repository, options = {}) {
     const { createAIItineraryService } = require("../services/ai.itinerary.service");
     return createAIItineraryService({
       destinationRepository: repository,
       createAIClient: () => client,
+      timeoutMs: 100,
+      ...options,
     });
   }
 
@@ -123,6 +125,38 @@ describe("AI Itinerary Validation", () => {
     assert.strictEqual(result.lichTrinh.length, 2);
   });
 
+  it("should request structured JSON with enough output tokens for a multi-day itinerary", async () => {
+    let generationRequest;
+    const client = makeClient(async (request) => {
+      generationRequest = request;
+      return { text: JSON.stringify(validOutput) };
+    });
+    const service = makeService(client, makeDestinationRepository());
+
+    await service.createItinerarySuggestion(validInput);
+
+    assert.strictEqual(generationRequest.config.responseMimeType, "application/json");
+    assert.strictEqual(generationRequest.config.maxOutputTokens, 4096);
+  });
+
+  it("should forward the configured timeout to the provider client", async () => {
+    let clientTimeout;
+    const client = makeClient(async () => ({ text: JSON.stringify(validOutput) }));
+    const { createAIItineraryService } = require("../services/ai.itinerary.service");
+    const service = createAIItineraryService({
+      destinationRepository: makeDestinationRepository(),
+      createAIClient: (timeoutMs) => {
+        clientTimeout = timeoutMs;
+        return client;
+      },
+      timeoutMs: 1234,
+    });
+
+    await service.createItinerarySuggestion(validInput);
+
+    assert.strictEqual(clientTimeout, 1234);
+  });
+
   it("should throw AIParseError when AI output is not valid JSON", async () => {
     const { AIParseError } = require("../services/ai.service");
     const client = makeClient(async () => ({ text: "not json at all" }));
@@ -159,6 +193,68 @@ describe("AI Itinerary Validation", () => {
     await assert.rejects(
       service.createItinerarySuggestion(validInput),
       (err) => err.statusCode === 400 && err.code === "VALIDATION_ERROR"
+    );
+  });
+
+  it("should throw VALIDATION_ERROR when AI returns a different day count", async () => {
+    const output = { ...validOutput, soNgay: 1 };
+    const service = makeService(
+      makeClient(async () => ({ text: JSON.stringify(output) })),
+      makeDestinationRepository(),
+    );
+
+    await assert.rejects(
+      service.createItinerarySuggestion(validInput),
+      (error) => error.statusCode === 400 && error.code === "VALIDATION_ERROR",
+    );
+  });
+
+  it("should reject empty itinerary days and non-sequential day numbers", async () => {
+    const output = {
+      ...validOutput,
+      lichTrinh: [
+        { thuTu: 2, diaDiem: validOutput.lichTrinh[0].diaDiem },
+        { thuTu: 2, diaDiem: [] },
+      ],
+    };
+    const service = makeService(
+      makeClient(async () => ({ text: JSON.stringify(output) })),
+      makeDestinationRepository(),
+    );
+
+    await assert.rejects(
+      service.createItinerarySuggestion(validInput),
+      (error) => error.statusCode === 400 && error.code === "VALIDATION_ERROR",
+    );
+  });
+
+  it("should reject overlapping visits in the same day", async () => {
+    const output = {
+      ...validOutput,
+      lichTrinh: [
+        {
+          thuTu: 1,
+          diaDiem: [
+            validOutput.lichTrinh[0].diaDiem[0],
+            {
+              maDiaDiem: "dd-2",
+              gioBatDau: "06:30",
+              gioKetThuc: "07:30",
+              lyDo: "Tham quan tiếp",
+            },
+          ],
+        },
+        validOutput.lichTrinh[1],
+      ],
+    };
+    const service = makeService(
+      makeClient(async () => ({ text: JSON.stringify(output) })),
+      makeDestinationRepository(),
+    );
+
+    await assert.rejects(
+      service.createItinerarySuggestion(validInput),
+      (error) => error.statusCode === 400 && error.code === "VALIDATION_ERROR",
     );
   });
 

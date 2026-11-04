@@ -9,6 +9,11 @@ const supportRequestParamsSchema = Joi.object({
   id: Joi.string().trim().min(1).max(36).required(),
 });
 
+const userSupportQuerySchema = Joi.object({
+  page: Joi.number().integer().min(1).default(1),
+  pageSize: Joi.number().integer().min(1).max(100).default(10),
+});
+
 const attachmentParamsSchema = Joi.object({
   attachmentId: Joi.string().trim().min(1).max(36).required(),
 });
@@ -40,6 +45,7 @@ const updateSupportRequestSchema = Joi.object({
 module.exports = {
   createSupportRequestSchema,
   supportRequestParamsSchema,
+  userSupportQuerySchema,
   attachmentParamsSchema,
   adminSupportQuerySchema,
   updateSupportRequestSchema,

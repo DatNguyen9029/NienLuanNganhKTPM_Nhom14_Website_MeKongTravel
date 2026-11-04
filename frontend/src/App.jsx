@@ -7,13 +7,21 @@ import './App.css'
 import AdminLayout from './layouts/AdminLayout'
 import UserLayout from './layouts/UserLayout'
 import PagePlaceholder from './pages/PagePlaceholder'
+import { getSupportRoleRedirect } from './pages/support-request-utils'
 
 const HomePage = lazy(() => import('./pages/HomePage'))
 const LoginPage = lazy(() => import('./pages/LoginPage'))
 const RegisterPage = lazy(() => import('./pages/RegisterPage'))
 const AccountPage = lazy(() => import('./pages/AccountPage'))
+const AdminSupportPage = lazy(() => import('./pages/AdminSupportPage'))
+const AdminUsersPage = lazy(() => import('./pages/AdminUsersPage'))
+const SupportRequestPage = lazy(() => import('./pages/SupportRequestPage'))
+const SupportHistoryPage = lazy(() => import('./pages/SupportHistoryPage'))
 const DestinationListPage = lazy(() => import('./pages/destinations/DestinationListPage'))
 const DestinationDetailPage = lazy(() => import('./pages/destinations/DestinationDetailPage'))
+const ItineraryCreatePage = lazy(() => import('./pages/itineraries/ItineraryCreatePage'))
+const ItinerariesPage = lazy(() => import('./pages/itineraries/ItinerariesPage'))
+const ItineraryDetailPage = lazy(() => import('./pages/itineraries/ItineraryDetailPage'))
 const AdminDestinationsPage = lazy(() => import('./pages/admin/AdminDestinationsPage'))
 const AdminDestinationTypesPage = lazy(() => import('./pages/admin/AdminDestinationTypesPage'))
 const ItineraryRequestPage = lazy(() => import('./pages/itineraries/ItineraryRequestPage'))
@@ -23,8 +31,15 @@ const pages = [
   { path: '/destinations', title: 'Địa điểm', description: 'Tìm kiếm và khám phá các địa điểm du lịch.', isPublic: true, element: <DestinationListPage /> },
   { path: '/destinations/:id', title: 'Chi tiết địa điểm', description: 'Thông tin chi tiết địa điểm du lịch.', isPublic: true, element: <DestinationDetailPage /> },
   { path: '/itineraries/new', title: 'Tạo lịch trình AI', description: 'Tạo lịch trình du lịch phù hợp với nhu cầu của bạn.', element: <ItineraryRequestPage /> },
-  { path: '/itineraries', title: 'Lịch trình của tôi', description: 'Xem và quản lý các lịch trình đã lưu.' },
+  { path: '/itineraries', title: 'Lịch trình của tôi', description: 'Xem và quản lý các lịch trình đã lưu.', element: <ItinerariesPage /> },
+  { path: '/itineraries/:id', title: 'Chi tiết lịch trình', description: 'Xem và chỉnh sửa lịch trình đã lưu.', element: <ItineraryDetailPage /> },
   { path: '/support', title: 'Hỗ trợ', description: 'Gửi yêu cầu và theo dõi hỗ trợ từ đội ngũ.' },
+  {
+    path: '/support/requests',
+    title: 'Yêu cầu hỗ trợ của tôi',
+    description: 'Theo dõi trạng thái và phản hồi cho các yêu cầu hỗ trợ.',
+    element: <RequireSupportUser><SupportHistoryPage /></RequireSupportUser>,
+  },
   { path: '/account', title: 'Tài khoản', description: 'Quản lý thông tin tài khoản của bạn.' },
 ]
 
@@ -41,6 +56,12 @@ function RequireUser({ children }) {
   const location = useLocation()
   if (user) return children
   return <Navigate to={logoutRedirectPending ? '/' : '/login'} replace state={{ from: location }} />
+}
+
+function RequireSupportUser({ children }) {
+  const { role } = useAuth()
+  const redirectTo = getSupportRoleRedirect(role)
+  return redirectTo ? <Navigate to={redirectTo} replace /> : children
 }
 
 function AdminRoute() {
@@ -72,9 +93,11 @@ function AppRoutes() {
               element={isPublic
                 ? element ?? <PagePlaceholder title={title} description={description} />
                 : <RequireUser>
-                  {path === '/account'
+                  {element ?? (path === '/account'
                     ? <AccountPage />
-                    : element ?? <PagePlaceholder title={title} description={description} />}
+                    : path === '/support'
+                      ? <RequireSupportUser><SupportRequestPage /></RequireSupportUser>
+                      : <PagePlaceholder title={title} description={description} />)}
                 </RequireUser>}
             />
           ))}
@@ -87,7 +110,11 @@ function AppRoutes() {
               key={path}
               index={path === '/admin'}
               path={path === '/admin' ? undefined : path.replace('/admin/', '')}
-              element={element ?? <PagePlaceholder title={title} description={description} />}
+              element={element ?? (path === '/admin/users'
+                ? <AdminUsersPage />
+                : path === '/admin/support'
+                  ? <AdminSupportPage />
+                  : <PagePlaceholder title={title} description={description} />)}
             />
           ))}
         </Route>

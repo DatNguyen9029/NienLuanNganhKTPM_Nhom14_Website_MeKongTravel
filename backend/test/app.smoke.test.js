@@ -42,6 +42,7 @@ test("app tích hợp health, validation và auth route", async (t) => {
   let receivedFilters;
   const statusUpdates = [];
   const createdSupportRequests = [];
+  const userSupportLookups = [];
   const createdAttachments = [];
   const removedFiles = [];
   t.mock.method(userRepository, "findAuthById", async (userId) => ({
@@ -96,6 +97,38 @@ test("app tích hợp health, validation và auth route", async (t) => {
     return {
       YCHT_MA: supportRequestId,
       ND_MA: supportRequestId === "other-support" ? "other-user" : "user-1",
+    };
+  });
+  t.mock.method(supportRepository, "findAllForUser", async (filters) => ({
+    supportRequests: [{
+      YCHT_MA: "support-1",
+      YCHT_TIEU_DE: "Khong the dang nhap",
+      YCHT_TRANG_THAI: "CHO_XU_LY",
+      YCHT_NGAY_TAO: "2026-10-25 12:00:00",
+      YCHT_NGAY_CAP_NHAT: null,
+      NGUOI_GUI_MA: filters.userId,
+      NGUOI_GUI_HO_TEN: "Nguyen Van A",
+      NGUOI_GUI_EMAIL: "user@example.com",
+    }],
+    total: 11,
+  }));
+  t.mock.method(supportRepository, "findDetailForUser", async (supportRequestId, userId) => {
+    userSupportLookups.push({ supportRequestId, userId });
+    if (supportRequestId !== "support-1" || userId !== "user-1") return null;
+    return {
+      supportRequest: {
+        YCHT_MA: "support-1",
+        YCHT_TIEU_DE: "Khong the dang nhap",
+        YCHT_NOI_DUNG: "Toi khong the dang nhap vao tai khoan.",
+        YCHT_TRANG_THAI: "CHO_XU_LY",
+        YCHT_NGAY_TAO: "2026-10-25 12:00:00",
+        YCHT_NGAY_CAP_NHAT: null,
+        NGUOI_GUI_MA: userId,
+        NGUOI_GUI_HO_TEN: "Nguyen Van A",
+        NGUOI_GUI_EMAIL: "user@example.com",
+      },
+      attachments: [],
+      history: [],
     };
   });
   t.mock.method(attachmentRepository, "countBySupportRequestId", async (supportRequestId) => (
@@ -182,6 +215,49 @@ test("app tích hợp health, validation và auth route", async (t) => {
     assert.equal(missingUser.body.error.code, "RESOURCE_NOT_FOUND");
 
     const userToken = jwt.sign({ sub: "user-1", role: "USER" }, process.env.JWT_SECRET);
+
+    const noAuthSupportHistory = await request(server, "/api/support");
+    assert.equal(noAuthSupportHistory.status, 401);
+
+    const adminSupportHistory = await request(server, "/api/support", {
+      headers: { authorization: `Bearer ${adminToken}` },
+    });
+    assert.equal(adminSupportHistory.status, 403);
+    assert.equal(adminSupportHistory.body.error.code, "AUTH_USER_REQUIRED");
+
+    const invalidSupportHistoryQuery = await request(server, "/api/support?page=0", {
+      headers: { authorization: `Bearer ${userToken}` },
+    });
+    assert.equal(invalidSupportHistoryQuery.status, 400);
+    assert.equal(invalidSupportHistoryQuery.body.error.code, "VALIDATION_ERROR");
+
+    const supportHistory = await request(server, "/api/support?page=2&pageSize=5", {
+      headers: { authorization: `Bearer ${userToken}` },
+    });
+    assert.equal(supportHistory.status, 200);
+    assert.equal(supportHistory.body.data.supportRequests[0].YCHT_MA, "support-1");
+    assert.deepEqual(supportHistory.body.data.pagination, {
+      page: 2,
+      pageSize: 5,
+      total: 11,
+      totalPages: 3,
+    });
+
+    const supportDetail = await request(server, "/api/support/support-1", {
+      headers: { authorization: `Bearer ${userToken}` },
+    });
+    assert.equal(supportDetail.status, 200);
+    assert.equal(supportDetail.body.data.supportRequest.YCHT_NOI_DUNG, "Toi khong the dang nhap vao tai khoan.");
+
+    const otherUsersSupportDetail = await request(server, "/api/support/other-support", {
+      headers: { authorization: `Bearer ${userToken}` },
+    });
+    assert.equal(otherUsersSupportDetail.status, 404);
+    assert.equal(otherUsersSupportDetail.body.error.code, "RESOURCE_NOT_FOUND");
+    assert.deepEqual(userSupportLookups, [
+      { supportRequestId: "support-1", userId: "user-1" },
+      { supportRequestId: "other-support", userId: "user-1" },
+    ]);
 
     const noAuthSupport = await request(server, "/api/support", {
       method: "POST",

@@ -5,6 +5,7 @@ const {
   AIParseError,
   logger,
 } = require("./ai.service");
+const { AI_TIMEOUT_MS } = require("../config/ai.config");
 
 const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
 const MAX_DAYS = 7;
@@ -33,7 +34,7 @@ const buildItineraryPrompt = ({
   const list = destinations
     .map(
       (d) =>
-        `- ${d.DD_MA} | ${d.DD_TEN} | ${d.DD_DIA_CHI} | ${d.LDD_TEN} | ${d.TT_TEN} | Giờ mở: ${d.DD_GIO_MO || "N/A"} | Giờ đóng: ${d.DD_GIO_DONG || "N/A"} | Chi phí tham khảo: ${d.DD_CHI_PHI_THAM_KHAO || "N/A"} VNĐ | Thời gian tham quan: ${d.DD_THOI_GIAN_THAM_QUAN || "N/A"} giờ`,
+        `- ${d.DD_MA} | ${d.DD_TEN} | ${d.DD_DIA_CHI} | ${d.LDD_TEN} | ${d.TT_TEN} | Giờ mở: ${d.DD_GIO_MO || "N/A"} | Giờ đóng: ${d.DD_GIO_DONG || "N/A"} | Chi phí tham khảo: ${d.DD_CHI_PHI_THAM_KHAO ?? "Chưa có dữ liệu"} VNĐ | Thời gian tham quan: ${d.DD_THOI_GIAN_THAM_QUAN ?? "Chưa có dữ liệu"} giờ`,
     )
     .join("\n");
 
@@ -43,9 +44,11 @@ Bạn là trợ lý AI lập lịch trình du lịch tại Đồng bằng sông 
 Yêu cầu người dùng:
 - Số ngày: ${soNgay}
 - Số người: ${soNguoi}
-- Ngân sách: ${nganSach ? nganSach.toLocaleString("vi-VN") + " VNĐ" : "Không giới hạn"}
+- Ngân sách: ${nganSach !== undefined && nganSach !== null ? nganSach.toLocaleString("vi-VN") + " VNĐ" : "Không giới hạn"}
 - Sở thích: ${soThich && soThich.length ? soThich.join(", ") : "Không có"}
 - Mô tả thêm: ${moTaThem || "Không có"}
+
+Ngân sách là tổng cho cả nhóm. Nếu có chi phí tham khảo, hãy ước tính chi phí tham quan theo số người; không tự bịa chi phí chưa có trong dữ liệu. Ưu tiên địa điểm phù hợp sở thích và ngân sách.
 
 Danh sách địa điểm được phép chọn (CHỈ được chọn địa điểm có mã trong danh sách này, mỗi địa điểm có mã DD_MA):
 ${list}
@@ -93,6 +96,11 @@ const validateStructure = (output, expectedSoNgay) => {
     output.soNgay > MAX_DAYS
   ) {
     errors.push({ field: "soNgay", message: "Số ngày phải là số nguyên từ 1 đến 7" });
+  } else if (output.soNgay !== expectedSoNgay) {
+    errors.push({
+      field: "soNgay",
+      message: `Số ngày do AI trả về (${output.soNgay}) không khớp yêu cầu (${expectedSoNgay})`,
+    });
   }
 
   if (!Array.isArray(output.lichTrinh)) {
@@ -121,12 +129,27 @@ const validateDayAndSpots = (lichTrinh, allowedDestinationIds) => {
       return;
     }
 
+    if (day.thuTu !== dayIndex + 1) {
+      errors.push({
+        field: `${dayPrefix}.thuTu`,
+        message: "Thứ tự ngày phải bắt đầu từ 1 và tăng liên tục",
+      });
+    }
+
     if (!Array.isArray(day.diaDiem)) {
       errors.push({ field: `${dayPrefix}.diaDiem`, message: "diaDiem phải là một mảng" });
       return;
     }
+    if (day.diaDiem.length === 0) {
+      errors.push({
+        field: `${dayPrefix}.diaDiem`,
+        message: "Mỗi ngày phải có ít nhất một địa điểm",
+      });
+      return;
+    }
 
     const seenIds = new Set();
+    let previousEndTime = null;
 
     day.diaDiem.forEach((spot, spotIndex) => {
       const spotPrefix = `${dayPrefix}.diaDiem[${spotIndex}]`;
@@ -153,16 +176,16 @@ const validateDayAndSpots = (lichTrinh, allowedDestinationIds) => {
       }
       if (ddMa) seenIds.add(ddMa);
 
-      if (spot.gioBatDau && !TIME_PATTERN.test(spot.gioBatDau)) {
+      if (typeof spot.gioBatDau !== "string" || !TIME_PATTERN.test(spot.gioBatDau)) {
         errors.push({
           field: `${spotPrefix}.gioBatDau`,
-          message: "Giờ bắt đầu phải có định dạng HH:mm",
+          message: "Giờ bắt đầu là bắt buộc và phải có định dạng HH:mm",
         });
       }
-      if (spot.gioKetThuc && !TIME_PATTERN.test(spot.gioKetThuc)) {
+      if (typeof spot.gioKetThuc !== "string" || !TIME_PATTERN.test(spot.gioKetThuc)) {
         errors.push({
           field: `${spotPrefix}.gioKetThuc`,
-          message: "Giờ kết thúc phải có định dạng HH:mm",
+          message: "Giờ kết thúc là bắt buộc và phải có định dạng HH:mm",
         });
       }
 
@@ -178,6 +201,16 @@ const validateDayAndSpots = (lichTrinh, allowedDestinationIds) => {
             message: "Giờ kết thúc phải sau giờ bắt đầu",
           });
         }
+        if (
+          previousEndTime !== null &&
+          formatTimeToMinutes(spot.gioBatDau) < previousEndTime
+        ) {
+          errors.push({
+            field: `${spotPrefix}.gioBatDau`,
+            message: "Các địa điểm trong ngày không được chồng lấn thời gian",
+          });
+        }
+        previousEndTime = formatTimeToMinutes(spot.gioKetThuc);
       }
     });
   });
@@ -214,6 +247,7 @@ const validateDestinationsExist = async (lichTrinh, destinationRepository) => {
 const createAIItineraryService = ({
   destinationRepository = require("../repositories/destination.repository"),
   createAIClient: customCreateAIClient,
+  timeoutMs = AI_TIMEOUT_MS,
 } = {}) => {
   const _createAIClient = customCreateAIClient || defaultCreateAIClient;
 
@@ -248,7 +282,9 @@ const createAIItineraryService = ({
       let rawOutput;
       try {
         rawOutput = await callGemini(prompt, _createAIClient, {
+          timeoutMs,
           maxOutputTokens: MAX_ITINERARY_OUTPUT_TOKENS,
+          responseMimeType: "application/json",
         });
       } catch (error) {
         if (error instanceof AIParseError) throw error;

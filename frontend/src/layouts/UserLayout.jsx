@@ -19,8 +19,10 @@ export default function UserLayout() {
   const navigate = useNavigate()
   const confirmLogout = useLogout()
   const isAdmin = role?.toUpperCase() === 'ADMIN'
+  const canSendSupport = role?.toUpperCase() === 'USER'
+  const selectedMenuKey = location.pathname.startsWith('/support') ? '/support' : location.pathname
   const items = user
-    ? baseItems
+    ? baseItems.filter(({ key }) => key !== '/support' || canSendSupport)
     : baseItems.filter(({ key }) => key === '/destinations')
   const accountItems = [
     ...(isAdmin ? [{ key: 'admin', label: 'Khu vực quản trị' }] : []),
@@ -40,7 +42,7 @@ export default function UserLayout() {
     <Menu
       className="mobile-drawer-menu"
       mode="inline"
-      selectedKeys={[location.pathname]}
+      selectedKeys={[selectedMenuKey]}
       items={items}
       onClick={() => setDrawerOpen(false)}
     />
@@ -56,7 +58,7 @@ export default function UserLayout() {
         <Menu
           className="user-nav"
           mode="horizontal"
-          selectedKeys={[location.pathname]}
+          selectedKeys={[selectedMenuKey]}
           items={items}
         />
         <div className="account-menu">

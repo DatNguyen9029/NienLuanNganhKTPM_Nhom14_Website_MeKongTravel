@@ -95,7 +95,10 @@ const createAttachmentService = ({
         mimeType: attachment.TEP_LOAI_MIME,
       };
     } catch (error) {
-      throw new AppError("Không tìm thấy tệp đính kèm", 404, "RESOURCE_NOT_FOUND");
+      if (["ENOENT", "INVALID_STORED_FILE_NAME", "INVALID_STORED_FILE_PATH"].includes(error.code)) {
+        throw new AppError("Không tìm thấy tệp đính kèm", 404, "RESOURCE_NOT_FOUND");
+      }
+      throw error;
     }
   },
 });
