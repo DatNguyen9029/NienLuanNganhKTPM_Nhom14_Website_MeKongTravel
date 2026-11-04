@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { App, Button, Card, Form, Input, InputNumber, Modal, Select, Space, Table, Tag, Upload } from 'antd'
+import { App, Button, Card, Form, Input, InputNumber, Modal, Popconfirm, Select, Space, Table, Tag, Upload } from 'antd'
 import { DeleteOutlined, EditOutlined, PlusOutlined, StopOutlined, UndoOutlined, UploadOutlined } from '@ant-design/icons'
 import { Link, useSearchParams } from 'react-router-dom'
 import { ErrorState } from '../../components/AsyncState'
 import {
   createDestination,
+  deleteDestinationImage,
   fetchDestination,
   fetchDestinations,
   hideDestination,
   updateDestination,
   uploadDestinationImage,
+  uploadDestinationImages,
 } from '../../lib/destination-api'
 import { applyApiFieldErrors } from '../auth-form-utils'
 import DestinationImage from '../destinations/DestinationImage'
@@ -47,6 +49,10 @@ function DestinationFormModal({ open, editing, lookups, onClose, onSaved }) {
   const [formError, setFormError] = useState(null)
   const [imageFile, setImageFile] = useState(null)
   const [imageError, setImageError] = useState(null)
+  const [galleryImages, setGalleryImages] = useState([])
+  const [galleryFiles, setGalleryFiles] = useState([])
+  const [galleryError, setGalleryError] = useState(null)
+  const [removingImageId, setRemovingImageId] = useState(null)
   const { message } = App.useApp()
   const imageUrl = Form.useWatch('hinhAnhUrl', form)
   const initialValues = useMemo(() => toDestinationFormValues(editing), [editing])
@@ -54,6 +60,26 @@ function DestinationFormModal({ open, editing, lookups, onClose, onSaved }) {
   useEffect(() => () => {
     if (filePreview) URL.revokeObjectURL(filePreview)
   }, [filePreview])
+  const galleryPreviews = useMemo(
+    () => galleryFiles.map((file) => ({ file, url: URL.createObjectURL(file) })),
+    [galleryFiles],
+  )
+  useEffect(() => () => {
+    galleryPreviews.forEach(({ url }) => URL.revokeObjectURL(url))
+  }, [galleryPreviews])
+
+  useEffect(() => {
+    let active = true
+    if (!open || !editing) return () => { active = false }
+
+    fetchDestination(editing.DD_MA).then((detail) => {
+      if (active) setGalleryImages(detail?.destination?.DD_HINH_ANH_LIST ?? [])
+    }).catch((error) => {
+      if (active) message.error(`Không tải được thư viện ảnh: ${getDestinationErrorMessage(error)}`)
+    })
+
+    return () => { active = false }
+  }, [editing, message, open])
 
   // Chỉ giữ tệp trong state, việc upload thực hiện sau khi lưu thông tin địa điểm.
   const pickImage = (file) => {
@@ -63,12 +89,43 @@ function DestinationFormModal({ open, editing, lookups, onClose, onSaved }) {
     return Upload.LIST_IGNORE
   }
 
+  const pickGalleryImage = (file) => {
+    const error = validateImageFile(file)
+    if (error) {
+      setGalleryError(error)
+      return Upload.LIST_IGNORE
+    }
+
+    setGalleryFiles((current) => {
+      if (current.length >= 10) {
+        setGalleryError('Mỗi lần chỉ có thể tải lên tối đa 10 ảnh.')
+        return current
+      }
+      setGalleryError(null)
+      return [...current, file]
+    })
+    return Upload.LIST_IGNORE
+  }
+
+  const removeGalleryImage = async (image) => {
+    setRemovingImageId(image.DDHA_MA)
+    try {
+      await deleteDestinationImage(editing.DD_MA, image.DDHA_MA)
+      setGalleryImages((current) => current.filter((item) => item.DDHA_MA !== image.DDHA_MA))
+      message.success('Đã xóa ảnh khỏi thư viện.')
+    } catch (error) {
+      message.error(`Không thể xóa ảnh: ${getDestinationErrorMessage(error)}`)
+    } finally {
+      setRemovingImageId(null)
+    }
+  }
+
   const submit = async (values) => {
     const payload = toDestinationPayload(values, editing ? initialValues : null)
     // Có tệp ảnh thì URL ảnh do backend gán sau khi upload.
     if (imageFile) delete payload.hinhAnhUrl
     const hasChanges = Object.keys(payload).length > 0
-    if (editing && !hasChanges && !imageFile) {
+    if (editing && !hasChanges && !imageFile && galleryFiles.length === 0) {
       message.info('Chưa có thay đổi nào để lưu.')
       return
     }
@@ -80,17 +137,23 @@ function DestinationFormModal({ open, editing, lookups, onClose, onSaved }) {
         ? (hasChanges ? await updateDestination(editing.DD_MA, payload) : editing)
         : await createDestination(payload)
       const successText = editing ? 'Đã cập nhật địa điểm.' : 'Đã thêm địa điểm mới.'
+      const uploadWarnings = []
       if (imageFile) {
         try {
           saved = await uploadDestinationImage(saved.DD_MA, imageFile)
-          message.success(successText)
         } catch (uploadError) {
-          // Thông tin địa điểm đã lưu, chỉ báo ảnh lỗi để Admin sửa lại sau.
-          message.warning(`${successText} Nhưng chưa tải được ảnh: ${getDestinationErrorMessage(uploadError, 'lỗi không xác định.')}`)
+          uploadWarnings.push(`ảnh bìa: ${getDestinationErrorMessage(uploadError, 'lỗi không xác định.')}`)
         }
-      } else {
-        message.success(successText)
       }
+      if (galleryFiles.length > 0) {
+        try {
+          saved = await uploadDestinationImages(saved.DD_MA, galleryFiles)
+        } catch (uploadError) {
+          uploadWarnings.push(`ảnh bổ sung: ${getDestinationErrorMessage(uploadError, 'lỗi không xác định.')}`)
+        }
+      }
+      if (uploadWarnings.length > 0) message.warning(`${successText} Chưa tải được ${uploadWarnings.join('; ')}.`)
+      else message.success(successText)
       onSaved(saved)
     } catch (error) {
       applyApiFieldErrors(form, error.details)
@@ -250,6 +313,67 @@ function DestinationFormModal({ open, editing, lookups, onClose, onSaved }) {
               <DestinationImage className="admin-image-preview" src={filePreview || imageUrl.trim()} alt="Xem trước ảnh" />
             </div>
           )}
+          <Form.Item
+            className="admin-form-full"
+            label="Ảnh bổ sung cho thư viện"
+            validateStatus={galleryError ? 'error' : undefined}
+            help={galleryError || 'Chọn tối đa 10 ảnh mỗi lần; mỗi ảnh JPG, PNG hoặc WebP không quá 2 MB.'}
+          >
+            <Space wrap>
+              <Upload
+                accept={IMAGE_ACCEPT}
+                beforeUpload={pickGalleryImage}
+                showUploadList={false}
+                multiple
+                disabled={saving}
+              >
+                <Button icon={<UploadOutlined />}>Chọn ảnh bổ sung</Button>
+              </Upload>
+              {galleryFiles.length > 0 && (
+                <Button size="small" type="link" onClick={() => setGalleryFiles([])}>
+                  Bỏ {galleryFiles.length} ảnh đang chọn
+                </Button>
+              )}
+            </Space>
+            {(galleryImages.some((image) => image.DDHA_MA) || galleryPreviews.length > 0) && (
+              <div className="admin-gallery-items" aria-label="Ảnh bổ sung hiện có">
+                {galleryImages.filter((image) => image.DDHA_MA).map((image) => (
+                  <div className="admin-gallery-item" key={image.DDHA_MA}>
+                    <DestinationImage src={image.DDHA_URL} alt="Ảnh bổ sung" />
+                    <Popconfirm
+                      title="Xóa ảnh này khỏi thư viện?"
+                      okText="Xóa"
+                      cancelText="Hủy"
+                      onConfirm={() => removeGalleryImage(image)}
+                    >
+                      <Button
+                        danger
+                        size="small"
+                        shape="circle"
+                        icon={<DeleteOutlined />}
+                        aria-label="Xóa ảnh bổ sung"
+                        loading={removingImageId === image.DDHA_MA}
+                        disabled={saving}
+                      />
+                    </Popconfirm>
+                  </div>
+                ))}
+                {galleryPreviews.map(({ file, url }) => (
+                  <div className="admin-gallery-item" key={`${file.name}-${file.lastModified}`}>
+                    <DestinationImage src={url} alt={file.name} />
+                    <Button
+                      danger
+                      size="small"
+                      shape="circle"
+                      icon={<DeleteOutlined />}
+                      aria-label={`Bỏ chọn ${file.name}`}
+                      onClick={() => setGalleryFiles((current) => current.filter((item) => item !== file))}
+                    />
+                  </div>
+                ))}
+              </div>
+            )}
+          </Form.Item>
           {editing && (
             <Form.Item label="Trạng thái" name="trangThai">
               <Select options={statusOptions} />

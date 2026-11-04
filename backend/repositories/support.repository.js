@@ -1,6 +1,7 @@
 const crypto = require("node:crypto");
 
 const db = require("../config/db");
+const defaultNotificationRepository = require("./notification.repository");
 
 const supportRequestColumns = `
   YCHT_MA,
@@ -37,9 +38,12 @@ const userSupportColumns = `
   sender.ND_EMAIL AS NGUOI_GUI_EMAIL
 `;
 
-const createSupportRepository = (database = db) => {
-  const findById = async (supportRequestId) => {
-    const [rows] = await database.execute(
+const createSupportRepository = (
+  database = db,
+  notificationRepository = defaultNotificationRepository,
+) => {
+  const findById = async (supportRequestId, executor = database) => {
+    const [rows] = await executor.execute(
       `SELECT ${supportRequestColumns}
          FROM YEU_CAU_HT
         WHERE YCHT_MA = ?
@@ -52,15 +56,34 @@ const createSupportRepository = (database = db) => {
 
   const create = async ({ userId, tieuDe, noiDung }) => {
     const supportRequestId = crypto.randomUUID();
+    const connection = await database.getConnection();
+    let transactionSettled = false;
 
-    await database.execute(
-      `INSERT INTO YEU_CAU_HT
-        (YCHT_MA, YCHT_TIEU_DE, YCHT_NOI_DUNG, YCHT_TRANG_THAI, YCHT_NGAY_TAO, ND_MA)
-       VALUES (?, ?, ?, 'CHO_XU_LY', NOW(), ?)`,
-      [supportRequestId, tieuDe, noiDung, userId],
-    );
-
-    return findById(supportRequestId);
+    try {
+      await connection.beginTransaction();
+      await connection.execute(
+        `INSERT INTO YEU_CAU_HT
+          (YCHT_MA, YCHT_TIEU_DE, YCHT_NOI_DUNG, YCHT_TRANG_THAI, YCHT_NGAY_TAO, ND_MA)
+         VALUES (?, ?, ?, 'CHO_XU_LY', NOW(), ?)`,
+        [supportRequestId, tieuDe, noiDung, userId],
+      );
+      await notificationRepository.create({
+        recipientRole: "ADMIN",
+        type: "SUPPORT",
+        title: "Có yêu cầu hỗ trợ mới",
+        message: `Người dùng vừa gửi yêu cầu “${tieuDe}”.`,
+        url: "/admin/support",
+      }, connection);
+      const supportRequest = await findById(supportRequestId, connection);
+      await connection.commit();
+      transactionSettled = true;
+      return supportRequest;
+    } catch (error) {
+      if (!transactionSettled) await connection.rollback().catch(() => {});
+      throw error;
+    } finally {
+      connection.release();
+    }
   };
 
   const findAllForUser = async ({ userId, limit, offset }) => {
@@ -200,7 +223,7 @@ const createSupportRepository = (database = db) => {
     try {
       await connection.beginTransaction();
       const [currentRows] = await connection.execute(
-        `SELECT YCHT_TRANG_THAI
+        `SELECT YCHT_TRANG_THAI, ND_MA, YCHT_TIEU_DE
            FROM YEU_CAU_HT
           WHERE YCHT_MA = ?
           FOR UPDATE`,
@@ -261,6 +284,14 @@ const createSupportRepository = (database = db) => {
           LIMIT 1`,
         [historyId],
       );
+
+      await notificationRepository.create({
+        recipientUserId: currentRows[0].ND_MA,
+        type: "SUPPORT",
+        title: "Yêu cầu hỗ trợ đã được cập nhật",
+        message: `Đội ngũ đã cập nhật yêu cầu “${currentRows[0].YCHT_TIEU_DE}”.`,
+        url: "/support/requests",
+      }, connection);
 
       await connection.commit();
       transactionSettled = true;

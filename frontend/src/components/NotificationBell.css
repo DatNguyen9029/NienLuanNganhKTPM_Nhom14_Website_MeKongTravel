@@ -1,0 +1,122 @@
+.notification-content {
+  display: flex;
+  width: min(380px, calc(100vw - 32px));
+  max-height: min(480px, calc(100vh - 110px));
+  flex-direction: column;
+}
+
+.notification-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  border-bottom: 1px solid #e8eef5;
+}
+
+.notification-error {
+  margin: 10px 12px 0;
+}
+
+.notification-loading {
+  display: grid;
+  min-height: 120px;
+  place-items: center;
+}
+
+.notification-empty {
+  margin: 20px 0;
+}
+
+.notification-list {
+  overflow-y: auto;
+}
+
+.notification-row {
+  display: flex;
+  align-items: center;
+  padding: 0 !important;
+}
+
+.notification-item {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
+  padding: 12px 14px;
+  border: 0;
+  background: #fff;
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+
+.notification-row .notification-item {
+  min-width: 0;
+  flex: 1;
+}
+
+.notification-delete {
+  flex: 0 0 auto;
+  margin-right: 6px;
+}
+
+.notification-item:hover,
+.notification-row.is-unread .notification-item {
+  background: #f3f8ff;
+}
+
+.notification-item-heading,
+.notification-item-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.notification-title {
+  overflow: hidden;
+  color: #173a5e;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.notification-message {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: 13px;
+}
+
+.notification-item-meta {
+  color: #7a8796;
+  font-size: 11px;
+}
+
+.notification-item-meta .ant-tag {
+  margin-inline-end: 0;
+}
+
+.notification-unread-dot {
+  width: 8px;
+  height: 8px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: #1677d2;
+}
+
+.notification-load-more,
+.notification-mark-all {
+  flex: 0 0 auto;
+  margin: 4px 12px;
+}
+
+.notification-bell {
+  color: #34516e;
+}
+
+.notification-bell:hover {
+  color: #1677d2 !important;
+}

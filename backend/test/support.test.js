@@ -61,12 +61,21 @@ test("T09 validate tieu de, noi dung va tu choi field ND_MA", () => {
 
 test("T09 dung parameterized SQL va gan trang thai CHO_XU_LY", async () => {
   const calls = [];
-  const repository = createSupportRepository({
+  const notifications = [];
+  const connection = {
+    beginTransaction: async () => {},
     async execute(sql, params) {
       calls.push({ sql, params });
       return calls.length === 1 ? [{ affectedRows: 1 }] : [[supportRequest]];
     },
-  });
+    commit: async () => {},
+    rollback: async () => {},
+    release: () => {},
+  };
+  const repository = createSupportRepository(
+    { getConnection: async () => connection },
+    { create: async (...args) => notifications.push(args) },
+  );
 
   await repository.create({
     userId: "user-from-token",
@@ -81,6 +90,8 @@ test("T09 dung parameterized SQL va gan trang thai CHO_XU_LY", async () => {
   assert.equal(calls[0].sql.includes("Khong the dang nhap"), false);
   assert.ok(calls[0].sql.includes("'CHO_XU_LY'"));
   assert.deepEqual(calls[1].params, [calls[0].params[0]]);
+  assert.equal(notifications[0][0].recipientRole, "ADMIN");
+  assert.equal(notifications[0][1], connection);
 });
 
 test("Support history validates pagination and enforces its bounds", () => {

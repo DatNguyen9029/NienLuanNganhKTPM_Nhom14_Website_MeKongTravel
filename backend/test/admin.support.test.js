@@ -164,7 +164,10 @@ test("T11 transaction rollback neu ghi lich su that bai", async () => {
     rollback: async () => calls.push("rollback"),
     release: () => calls.push("release"),
   };
-  const repository = createSupportRepository({ getConnection: async () => connection });
+  const repository = createSupportRepository(
+    { getConnection: async () => connection },
+    { create: async () => {} },
+  );
 
   await assert.rejects(
     repository.updateForAdmin({
@@ -186,7 +189,9 @@ test("T11 phan hoi khong doi trang thai van duoc ghi trong transaction", async (
     beginTransaction: async () => {},
     execute: async (sql, params) => {
       sqlCalls.push({ sql, params });
-      if (sql.includes("SELECT YCHT_TRANG_THAI")) return [[{ YCHT_TRANG_THAI: "DANG_XU_LY" }]];
+      if (sql.includes("SELECT YCHT_TRANG_THAI")) {
+        return [[{ YCHT_TRANG_THAI: "DANG_XU_LY", ND_MA: "user-1", YCHT_TIEU_DE: "Cần hỗ trợ" }]];
+      }
       if (sql.includes("UPDATE YEU_CAU_HT")) return [{ affectedRows: 1 }];
       if (sql.includes("INSERT INTO LICH_SU_HT")) return [{ affectedRows: 1 }];
       if (sql.includes("WHERE request.YCHT_MA")) return [[{ ...requestRow, YCHT_TRANG_THAI: "DANG_XU_LY" }]];
@@ -205,7 +210,11 @@ test("T11 phan hoi khong doi trang thai van duoc ghi trong transaction", async (
     rollback: async () => {},
     release: () => {},
   };
-  const repository = createSupportRepository({ getConnection: async () => connection });
+  const notifications = [];
+  const repository = createSupportRepository(
+    { getConnection: async () => connection },
+    { create: async (...args) => notifications.push(args) },
+  );
 
   const result = await repository.updateForAdmin({
     supportRequestId: "support-1",
@@ -217,10 +226,49 @@ test("T11 phan hoi khong doi trang thai van duoc ghi trong transaction", async (
   const historyCall = sqlCalls.find((call) => call.sql.includes("INSERT INTO LICH_SU_HT"));
   assert.deepEqual(updateCall.params, ["DANG_XU_LY", "support-1"]);
   assert.equal(historyCall.params[1], "PHAN_HOI");
+  assert.equal(notifications[0][0].recipientUserId, "user-1");
+  assert.equal(notifications[0][1], connection);
   assert.equal(historyCall.params[2], null);
   assert.equal(historyCall.params[3], null);
   assert.equal(historyCall.params[4], "Can bo sung them thong tin");
   assert.equal(result.historyEntry.LSHT_LOAI_THAO_TAC, "PHAN_HOI");
+});
+
+test("T11 rollback cập nhật nếu không ghi được thông báo cho người gửi", async () => {
+  const calls = [];
+  const connection = {
+    beginTransaction: async () => {},
+    execute: async (sql) => {
+      calls.push(sql);
+      if (sql.includes("SELECT YCHT_TRANG_THAI")) {
+        return [[{ YCHT_TRANG_THAI: "CHO_XU_LY", ND_MA: "user-1", YCHT_TIEU_DE: "Cần hỗ trợ" }]];
+      }
+      if (sql.includes("UPDATE YEU_CAU_HT") || sql.includes("INSERT INTO LICH_SU_HT")) {
+        return [{ affectedRows: 1 }];
+      }
+      if (sql.includes("WHERE request.YCHT_MA")) return [[requestRow]];
+      if (sql.includes("WHERE history.LSHT_MA")) return [[historyRow]];
+      throw new Error("unexpected SQL");
+    },
+    commit: async () => calls.push("commit"),
+    rollback: async () => calls.push("rollback"),
+    release: () => {},
+  };
+  const repository = createSupportRepository(
+    { getConnection: async () => connection },
+    { create: async () => { throw new Error("notification insert failed"); } },
+  );
+
+  await assert.rejects(
+    repository.updateForAdmin({
+      supportRequestId: "support-1",
+      adminId: "admin-1",
+      status: "DANG_XU_LY",
+    }),
+    /notification insert failed/,
+  );
+  assert.ok(calls.includes("rollback"));
+  assert.equal(calls.includes("commit"), false);
 });
 
 test("T11 cap nhat ID khong ton tai tra RESOURCE_NOT_FOUND", async () => {

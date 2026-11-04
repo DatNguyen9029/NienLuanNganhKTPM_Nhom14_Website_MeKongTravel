@@ -3,6 +3,7 @@ const crypto = require("node:crypto");
 const AppError = require("../utils/app-error");
 const withTransaction = require("../utils/transaction");
 const itineraryRepository = require("../repositories/itinerary.repository");
+const defaultNotificationRepository = require("../repositories/notification.repository");
 
 const SUSPENDED = "NGUNG_SU_DUNG";
 const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -14,6 +15,7 @@ const formatTimeToMinutes = (hhmm) => {
 
 const createItineraryService = ({
   itineraryRepository = require("../repositories/itinerary.repository"),
+  notificationRepository = defaultNotificationRepository,
   transaction = withTransaction,
 } = {}) => {
   const assertDiaDiemActive = async (diaDiemMais, connection) => {
@@ -181,6 +183,13 @@ const createItineraryService = ({
           }
         }
 
+        await notificationRepository.create({
+          recipientUserId: ndMa,
+          type: "ITINERARY",
+          title: "Lịch trình đã được lưu",
+          message: `Lịch trình “${ten}” đã được lưu vào tài khoản của bạn.`,
+          url: `/itineraries/${lichTrinh.LT_MA}`,
+        }, connection);
         return buildItineraryDetail(lichTrinh.LT_MA, connection);
       });
     },
@@ -292,6 +301,13 @@ const createItineraryService = ({
           }
         }
 
+        await notificationRepository.create({
+          recipientUserId: ndMa,
+          type: "ITINERARY",
+          title: "Lịch trình đã được cập nhật",
+          message: `Lịch trình “${ten ?? existing.LT_TEN}” đã được cập nhật.`,
+          url: `/itineraries/${ltMa}`,
+        }, connection);
         return buildItineraryDetail(ltMa, connection);
       });
     },

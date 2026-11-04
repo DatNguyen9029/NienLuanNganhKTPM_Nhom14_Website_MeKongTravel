@@ -87,11 +87,11 @@ Chạy kiểm tra T45 cùng toàn bộ Frontend trong thư mục `frontend` bằ
 
 - `/destinations`: lưới 12 card/trang (ảnh, tên, tỉnh/thành, loại, chi phí tham khảo), chỉ hiện địa điểm đang hoạt động. Tìm theo tên/địa chỉ (tối đa 100 ký tự), lọc tỉnh/thành và loại, sắp xếp Tên A–Z / Chi phí tăng dần / Mới cập nhật qua `GET /api/destinations` (`keyword`, `provinceId`, `typeId`, `sort`, `page`, `pageSize=12`).
 - Bộ lọc và trang hiện tại lưu trên URL nên đổi filter không tải lại trang, F5 hoặc quay lại vẫn giữ kết quả. CSDL trống hiện "Chưa có địa điểm du lịch", tra cứu 0 kết quả hiện "Không tìm thấy địa điểm phù hợp".
-- `/destinations/:id`: ảnh 4:3 lazy-load, ảnh mặc định khi thiếu hoặc lỗi; trường thiếu hiện "Đang cập nhật"; ID sai hoặc địa điểm ngừng sử dụng hiện trang không tìm thấy; nút Quay lại về đúng danh sách/bộ lọc trước đó.
+- `/destinations/:id`: thư viện ảnh 4:3 có thể kéo/swipe, nút điều hướng và thumbnail; thiếu ảnh thì dùng ảnh mặc định. Trường thiếu hiện "Đang cập nhật"; ID sai hoặc địa điểm ngừng sử dụng hiện trang không tìm thấy; nút Quay lại về đúng danh sách/bộ lọc trước đó.
 
 ## Quản trị địa điểm và loại địa điểm (T42–T43)
 
-- `/admin/destinations`: bảng 20 dòng/trang, tìm theo tên/địa chỉ, lọc tỉnh/loại/trạng thái (Admin thấy cả địa điểm ngừng sử dụng). Form thêm/sửa bắt buộc tên, loại, tỉnh/thành, địa chỉ, mô tả; chi phí ≥ 0; thời gian tham quan > 0; giờ HH:mm và giờ đóng sau giờ mở. Ảnh: chọn tệp JPG/PNG/WebP tối đa 2 MB (kiểm tra ngay khi chọn, có xem trước) hoặc dán đường dẫn http/https. Tệp được gửi lên `POST /api/admin/destinations/:id/image` sau khi lưu thông tin; nếu upload lỗi thì địa điểm vẫn được lưu và hiện cảnh báo để Admin chọn lại ảnh.
+- `/admin/destinations`: bảng 20 dòng/trang, tìm theo tên/địa chỉ, lọc tỉnh/loại/trạng thái (Admin thấy cả địa điểm ngừng sử dụng). Form thêm/sửa bắt buộc tên, loại, tỉnh/thành, địa chỉ, mô tả; chi phí ≥ 0; thời gian tham quan > 0; giờ HH:mm và giờ đóng sau giờ mở. Ảnh bìa: chọn tệp JPG/PNG/WebP tối đa 2 MB hoặc dán đường dẫn http/https. Có thể tải nhiều ảnh phụ (tối đa 10 ảnh/lượt, 2 MB/ảnh), xem trước và xóa ảnh trong thư viện. Ảnh được tải lên qua `/api/admin/destinations/:id/image` và `/api/admin/destinations/:id/images`.
 - Ngừng sử dụng gọi `DELETE /api/admin/destinations/:id` (không xóa vật lý); hộp thoại xác nhận nêu số lịch trình đang dùng địa điểm (`itineraryCount` từ `GET /api/destinations/:id` với token Admin). Có thể kích hoạt lại bằng PATCH `trangThai`.
 - `/admin/destination-types`: bảng loại sắp theo tên, cột số địa điểm (tính cả địa điểm ngừng sử dụng). Tên bắt buộc 2–100 ký tự, không trùng (không phân biệt hoa thường); mô tả tối đa 254 ký tự. Không cho xóa loại còn địa điểm tham chiếu.
 - Kiểm thử hàm xử lý bộ lọc/payload/thông báo lỗi: `npm test` (`test/destinations.test.js`).
@@ -155,3 +155,7 @@ Ví dụ payload đầy đủ cho lịch trình hai ngày:
 ```
 
 ID bản ghi ngày/điểm cũ không được giữ nguyên sau PATCH có `ngayLichTrinh`; backend tạo lại các bản ghi con. Dùng ID địa điểm thật còn hoạt động và gửi đủ các ngày/điểm cần giữ.
+
+## Thông báo
+
+Ngày giờ trả về từ API được hiển thị theo múi giờ Việt Nam (Asia/Ho_Chi_Minh, UTC+7). Chuông thông báo xuất hiện trên thanh điều hướng User và Admin. Frontend tải thông báo phân trang từ `GET /api/notifications`, cập nhật số chưa đọc định kỳ, hỗ trợ tải thêm, đánh dấu từng mục khi mở, đánh dấu tất cả đã đọc và xóa từng thông báo sau khi xác nhận. Xóa thông báo chỉ ẩn nó khỏi tài khoản hiện tại. Nội dung và liên kết điều hướng được lấy từ API; chỉ điều hướng đến đường dẫn nội bộ.

@@ -1,3 +1,5 @@
+import { formatVietnamDate } from '../lib/date-time.js'
+
 export const DEFAULT_SUPPORT_HISTORY_PAGE_SIZE = 10
 export const MAX_SUPPORT_HISTORY_PAGE_SIZE = 100
 
@@ -116,13 +118,10 @@ export function getSupportHistoryStatusLabel(status) {
 }
 
 export function formatSupportHistoryDate(value) {
-  if (!value) return 'Chưa cập nhật'
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return 'Chưa cập nhật'
-  return new Intl.DateTimeFormat('vi-VN', {
+  return formatVietnamDate(value, {
     dateStyle: 'short',
     timeStyle: 'short',
-  }).format(date)
+  }) || 'Chưa cập nhật'
 }
 
 export function formatSupportHistoryFileSize(value) {

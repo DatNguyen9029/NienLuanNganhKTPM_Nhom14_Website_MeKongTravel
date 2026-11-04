@@ -4,6 +4,7 @@ import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { DownOutlined, EnvironmentOutlined, MenuOutlined, UserOutlined } from '@ant-design/icons'
 import { useAuth } from '../auth/useAuth'
 import useLogout from '../auth/useLogout'
+import NotificationBell from '../components/NotificationBell'
 
 const baseItems = [
   { key: '/destinations', label: <Link to="/destinations">Địa điểm</Link> },
@@ -61,6 +62,7 @@ export default function UserLayout() {
           selectedKeys={[selectedMenuKey]}
           items={items}
         />
+        {user && <NotificationBell key={user.ND_MA} />}
         <div className="account-menu">
           {user ? (
             <Dropdown menu={{ items: accountItems, onClick: handleAccountAction }}>

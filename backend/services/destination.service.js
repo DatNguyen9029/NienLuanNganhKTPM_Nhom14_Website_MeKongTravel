@@ -3,6 +3,7 @@ const defaultDestinationTypeRepository = require("../repositories/destination-ty
 const defaultProvinceRepository = require("../repositories/province.repository");
 const defaultTransaction = require("../utils/transaction");
 const defaultImageStorage = require("../utils/destination-image");
+const defaultNotificationRepository = require("../repositories/notification.repository");
 const { detectDestinationImageType, getStoredNameFromUrl } = require("../utils/destination-image");
 const { DESTINATION_IMAGE_PUBLIC_PATH } = require("../config/destination-image");
 const AppError = require("../utils/app-error");
@@ -38,6 +39,7 @@ const createDestinationService = ({
   provinceRepository = defaultProvinceRepository,
   transaction = defaultTransaction,
   imageStorage = defaultImageStorage,
+  notificationRepository = defaultNotificationRepository,
 } = {}) => {
   // Xóa ảnh đã upload trước đó khi địa điểm đổi sang ảnh khác; lỗi xóa tệp không làm hỏng thao tác chính.
   const removeReplacedImage = async (previousUrl, nextUrl) => {
@@ -120,7 +122,18 @@ const createDestinationService = ({
       try {
         return await transaction(async (connection) => {
           await assertUniqueName({ ten: data.ten, tinhThanhMa: data.tinhThanhMa }, connection);
-          return destinationRepository.create(normalizeInput({ trangThai: ACTIVE, ...data }), connection);
+          const destination = await destinationRepository.create(
+            normalizeInput({ trangThai: ACTIVE, ...data }),
+            connection,
+          );
+          await notificationRepository.create({
+            recipientRole: "USER",
+            type: "DESTINATION",
+            title: "Có địa điểm mới",
+            message: `Địa điểm “${destination.DD_TEN || data.ten}” vừa được thêm vào Mekong Travel.`,
+            url: `/destinations/${destination.DD_MA}`,
+          }, connection);
+          return destination;
         });
       } catch (error) {
         return rethrowReferenceError(error);
@@ -145,6 +158,15 @@ const createDestinationService = ({
 
           const destination = await destinationRepository.update(destinationId, normalizeInput(data), connection);
           if (!destination) throw notFound();
+          if (!isPubliclyVisible(existing) && isPubliclyVisible(destination)) {
+            await notificationRepository.create({
+              recipientRole: "USER",
+              type: "DESTINATION",
+              title: "Địa điểm đã được mở lại",
+              message: `Địa điểm “${destination.DD_TEN}” hiện đã có thể khám phá.`,
+              url: `/destinations/${destination.DD_MA}`,
+            }, connection);
+          }
           return destination;
         });
       } catch (error) {
@@ -182,6 +204,53 @@ const createDestinationService = ({
 
       await removeReplacedImage(existing.DD_HINH_ANH_URL, imageUrl);
       return destination;
+    },
+
+    async uploadGalleryImages(destinationId, files, { publicBaseUrl }) {
+      const existing = await destinationRepository.findById(destinationId);
+      if (!existing) throw notFound();
+      if (!Array.isArray(files) || files.length === 0) {
+        throw new AppError("Vui lòng chọn ít nhất một ảnh địa điểm", 400, "DESTINATION_IMAGE_REQUIRED");
+      }
+
+      const imageTypes = files.map((file) => detectDestinationImageType(file?.buffer));
+      if (imageTypes.some((imageType) => !imageType)) {
+        throw new AppError("Ảnh địa điểm chỉ nhận định dạng JPG, PNG hoặc WebP", 400, "DESTINATION_IMAGE_INVALID_TYPE");
+      }
+
+      const savedNames = [];
+      try {
+        const imageUrls = [];
+        for (const [index, file] of files.entries()) {
+          const { storedName } = await imageStorage.save(file.buffer, imageTypes[index].extension);
+          savedNames.push(storedName);
+          imageUrls.push(`${publicBaseUrl.replace(/\/+$/, "")}${DESTINATION_IMAGE_PUBLIC_PATH}/${storedName}`);
+        }
+
+        return await transaction(async (connection) => {
+          const destination = await destinationRepository.addGalleryImages(destinationId, imageUrls, connection);
+          if (!destination) throw notFound();
+          return destination;
+        });
+      } catch (error) {
+        await Promise.all(savedNames.map((storedName) =>
+          imageStorage.remove(storedName).catch((cleanupError) => {
+            console.error("Không dọn được ảnh địa điểm chưa lưu:", cleanupError.code || "UNKNOWN");
+          })));
+        throw error;
+      }
+    },
+
+    async deleteGalleryImage(destinationId, imageId) {
+      const imageUrl = await transaction((connection) =>
+        destinationRepository.removeGalleryImage(destinationId, imageId, connection));
+      if (!imageUrl) throw notFound();
+
+      const storedName = getStoredNameFromUrl(imageUrl);
+      if (storedName) {
+        await imageStorage.remove(storedName).catch((error) => console.error("Không xóa được ảnh địa điểm cũ:", error));
+      }
+      return { DDHA_MA: imageId, DDHA_URL: imageUrl };
     },
 
     // DELETE không xóa vật lý vì DIEM_THAM_QUAN của lịch trình đã lưu có thể đang tham chiếu.

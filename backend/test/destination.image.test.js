@@ -132,6 +132,98 @@ test("uploadImage xóa tệp vừa lưu nếu cập nhật CSDL thất bại", a
   assert.deepEqual(calls.removed, [STORED]);
 });
 
+test("uploadGalleryImages lưu nhiều ảnh, lưu theo thứ tự và trả thư viện đã cập nhật", async () => {
+  const saved = [];
+  let uploaded;
+  const service = createDestinationService({
+    destinationRepository: {
+      findById: async () => ({ DD_MA: "dd-1" }),
+      addGalleryImages: async (id, urls, connection) => {
+        uploaded = { id, urls, connection };
+        return { DD_MA: id, DD_HINH_ANH_LIST: urls.map((url, index) => ({ DDHA_URL: url, DDHA_THU_TU: index + 1 })) };
+      },
+    },
+    transaction: async (work) => work({ name: "tx" }),
+    imageStorage: {
+      save: async (buffer, extension) => {
+        const storedName = `${String(saved.length + 1).padStart(8, "0")}-5a4d-4e6f-9a7b-1c2d3e4f5a6b${extension}`;
+        saved.push(storedName);
+        return { storedName };
+      },
+      remove: async () => {},
+    },
+  });
+
+  const destination = await service.uploadGalleryImages(
+    "dd-1",
+    [file(JPG), file(PNG)],
+    { publicBaseUrl: "http://localhost:3000/" },
+  );
+
+  assert.equal(uploaded.id, "dd-1");
+  assert.deepEqual(uploaded.connection, { name: "tx" });
+  assert.deepEqual(uploaded.urls, [
+    "http://localhost:3000/uploads/destination-images/00000001-5a4d-4e6f-9a7b-1c2d3e4f5a6b.jpg",
+    "http://localhost:3000/uploads/destination-images/00000002-5a4d-4e6f-9a7b-1c2d3e4f5a6b.png",
+  ]);
+  assert.equal(destination.DD_HINH_ANH_LIST.length, 2);
+});
+
+test("uploadGalleryImages dọn tệp đã lưu nếu một ảnh sai định dạng hoặc transaction lỗi", async () => {
+  const removed = [];
+  let saveCount = 0;
+  const imageStorage = {
+    save: async (_, extension) => {
+      saveCount += 1;
+      return { storedName: `${String(saveCount).padStart(8, "0")}-5a4d-4e6f-9a7b-1c2d3e4f5a6b${extension}` };
+    },
+    remove: async (storedName) => removed.push(storedName),
+  };
+  const baseRepository = {
+    findById: async () => ({ DD_MA: "dd-1" }),
+    addGalleryImages: async () => { throw new Error("db down"); },
+  };
+  const service = createDestinationService({
+    destinationRepository: baseRepository,
+    transaction: async (work) => work({}),
+    imageStorage,
+  });
+
+  await assert.rejects(
+    service.uploadGalleryImages("dd-1", [file(JPG), file(GIF)], { publicBaseUrl: "http://x" }),
+    { code: "DESTINATION_IMAGE_INVALID_TYPE" },
+  );
+  assert.equal(saveCount, 0);
+
+  await assert.rejects(
+    service.uploadGalleryImages("dd-1", [file(JPG), file(PNG)], { publicBaseUrl: "http://x" }),
+    /db down/,
+  );
+  assert.equal(removed.length, 2);
+});
+
+test("deleteGalleryImage xóa tệp nội bộ và từ chối ảnh không thuộc địa điểm", async () => {
+  const removed = [];
+  const service = createDestinationService({
+    destinationRepository: {
+      removeGalleryImage: async (destinationId, imageId) => (
+        destinationId === "dd-1" && imageId === "image-1"
+          ? `http://localhost:3000/uploads/destination-images/${STORED}`
+          : null
+      ),
+    },
+    transaction: async (work) => work({}),
+    imageStorage: { save: async () => ({}), remove: async (storedName) => removed.push(storedName) },
+  });
+
+  assert.deepEqual(await service.deleteGalleryImage("dd-1", "image-1"), {
+    DDHA_MA: "image-1",
+    DDHA_URL: `http://localhost:3000/uploads/destination-images/${STORED}`,
+  });
+  assert.deepEqual(removed, [STORED]);
+  await assert.rejects(service.deleteGalleryImage("dd-1", "missing"), { statusCode: 404 });
+});
+
 test("sửa địa điểm đổi URL ảnh thì dọn ảnh upload cũ", async () => {
   const oldUrl = `http://localhost:3000/uploads/destination-images/${OLD_STORED}`;
   const existing = { DD_MA: "dd-1", DD_TEN: "A", TT_MA: "p-1", LDD_MA: "t-1", DD_HINH_ANH_URL: oldUrl };
@@ -168,8 +260,13 @@ test("route upload ảnh kiểm tra quyền, tệp bắt buộc và giới hạn
   }));
   const server = await startServer();
   const url = `http://127.0.0.1:${server.address().port}/api/admin/destinations/${STORED.slice(0, 36)}/image`;
+  const galleryUrl = `http://127.0.0.1:${server.address().port}/api/admin/destinations/${STORED.slice(0, 36)}/images`;
   const send = async (body, headers = adminHeaders) => {
     const response = await fetch(url, { method: "POST", headers, body });
+    return { status: response.status, body: await response.json() };
+  };
+  const sendGallery = async (body, headers = adminHeaders) => {
+    const response = await fetch(galleryUrl, { method: "POST", headers, body });
     return { status: response.status, body: await response.json() };
   };
 
@@ -198,6 +295,19 @@ test("route upload ảnh kiểm tra quyền, tệp bắt buộc và giới hạn
     const invalid = await send(wrongField);
     assert.equal(invalid.status, 400);
     assert.equal(invalid.body.error.code, "DESTINATION_IMAGE_UPLOAD_INVALID");
+
+    const anonymousGallery = await sendGallery(new FormData(), {});
+    assert.equal(anonymousGallery.status, 401);
+
+    const emptyGallery = await sendGallery(new FormData());
+    assert.equal(emptyGallery.status, 400);
+    assert.equal(emptyGallery.body.error.code, "DESTINATION_IMAGE_REQUIRED");
+
+    const wrongGalleryField = new FormData();
+    wrongGalleryField.append("image", new Blob([JPG], { type: "image/jpeg" }), "anh.jpg");
+    const invalidGallery = await sendGallery(wrongGalleryField);
+    assert.equal(invalidGallery.status, 400);
+    assert.equal(invalidGallery.body.error.code, "DESTINATION_IMAGE_UPLOAD_INVALID");
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }

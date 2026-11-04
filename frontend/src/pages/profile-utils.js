@@ -1,3 +1,5 @@
+import { formatVietnamDate } from '../lib/date-time.js'
+
 export function hasProfileNameChanged(value, originalName) {
   return typeof value === 'string' && value.trim() !== originalName
 }
@@ -12,12 +14,9 @@ export function formatProfileRole(role) {
 export function formatRegistrationDate(value) {
   if (!value) return 'Chưa có thông tin'
 
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return 'Chưa có thông tin'
-
-  return date.toLocaleDateString('vi-VN', {
+  return formatVietnamDate(value, {
     day: '2-digit',
     month: '2-digit',
     year: 'numeric',
-  })
+  }) || 'Chưa có thông tin'
 }

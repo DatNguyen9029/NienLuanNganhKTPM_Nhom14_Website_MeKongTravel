@@ -47,6 +47,22 @@ export async function uploadDestinationImage(id, file) {
   return data.destination
 }
 
+export async function uploadDestinationImages(id, files) {
+  const formData = new FormData()
+  files.forEach((file) => formData.append('images', file))
+  const { data } = await api.post(`/admin/destinations/${encodeURIComponent(id)}/images`, formData, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+  })
+  return data.destination
+}
+
+export async function deleteDestinationImage(id, imageId) {
+  const { data } = await api.delete(
+    `/admin/destinations/${encodeURIComponent(id)}/images/${encodeURIComponent(imageId)}`,
+  )
+  return data.image
+}
+
 // DELETE là chuyển sang NGUNG_SU_DUNG, không xóa vật lý.
 export async function hideDestination(id) {
   const { data } = await api.delete(`/admin/destinations/${encodeURIComponent(id)}`)

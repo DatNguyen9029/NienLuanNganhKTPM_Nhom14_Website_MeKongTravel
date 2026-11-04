@@ -40,6 +40,7 @@ test("DELETE phân biệt lịch trình không tồn tại và lịch trình c�
 
 test("PATCH chỉ cập nhật tên lịch trình không yêu cầu tinhThanhIds", async () => {
   const updatedFields = [];
+  const notifications = [];
   const repository = {
     findByIdAndUser: async () => ({ LT_MA: "itinerary-1", LT_SO_NGAY: 1 }),
     findById: async () => ({ LT_MA: "itinerary-1", LT_TEN: "Tên mới", LT_SO_NGAY: 1 }),
@@ -49,6 +50,7 @@ test("PATCH chỉ cập nhật tên lịch trình không yêu cầu tinhThanhIds
   };
   const service = createItineraryService({
     itineraryRepository: repository,
+    notificationRepository: { create: async (...args) => notifications.push(args) },
     transaction: async (work) => work({}),
   });
 
@@ -56,6 +58,8 @@ test("PATCH chỉ cập nhật tên lịch trình không yêu cầu tinhThanhIds
 
   assert.equal(result.LT_TEN, "Tên mới");
   assert.deepEqual(updatedFields, [{ ltMa: "itinerary-1", fields: { ten: "Tên mới", soNgay: undefined, nganSach: undefined } }]);
+  assert.equal(notifications[0][0].recipientUserId, "user-1");
+  assert.equal(notifications[0][0].url, "/itineraries/itinerary-1");
 });
 
 test("PATCH thay thế toàn bộ tỉnh, ngày và điểm khi gửi các mảng đầy đủ", async () => {
@@ -75,6 +79,7 @@ test("PATCH thay thế toàn bộ tỉnh, ngày và điểm khi gửi các mản
   };
   const service = createItineraryService({
     itineraryRepository: repository,
+    notificationRepository: { create: async () => {} },
     transaction: async (work) => work({}),
   });
 

@@ -1,3 +1,5 @@
+import { formatVietnamDate } from '../../lib/date-time.js'
+
 export const MAX_PROVINCES = 3
 export const MAX_DAYS = 7
 export const MAX_TRAVELERS = 50
@@ -219,10 +221,7 @@ export function buildUpdateItineraryPayload(values, destinationsById) {
 }
 
 export function formatItineraryDate(value) {
-  if (!value) return 'Chưa rõ ngày tạo'
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return 'Chưa rõ ngày tạo'
-  return new Intl.DateTimeFormat('vi-VN', { dateStyle: 'medium' }).format(date)
+  return formatVietnamDate(value, { dateStyle: 'medium' }) || 'Chưa rõ ngày tạo'
 }
 
 export function formatItineraryBudget(value) {
