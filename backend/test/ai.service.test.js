@@ -84,6 +84,19 @@ describe("AI Service", () => {
     );
   });
 
+  it("should map quota exhaustion to AIQuotaError without provider details", async () => {
+    const { AIQuotaError } = require("../services/ai.service");
+    const client = makeClient(async () => {
+      throw { status: 429, message: "Quota exceeded for project; key=test-key-123" };
+    });
+    const aiService = makeService(client);
+
+    await assert.rejects(
+      aiService.classifyRequest("test", "test"),
+      (err) => err instanceof AIQuotaError && err.statusCode === 429 && err.code === "AI_QUOTA_EXCEEDED" && !err.message.includes("test-key-123")
+    );
+  });
+
   it("should throw AIError on provider error", async () => {
     const { AIError } = require("../services/ai.service");
     const error = { message: "Internal server error" };

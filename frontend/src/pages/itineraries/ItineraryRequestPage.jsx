@@ -3,6 +3,7 @@ import { Alert, Button, Card, Col, Form, Input, InputNumber, Result, Row, Select
 import { BulbOutlined, LoadingOutlined, SaveOutlined } from '@ant-design/icons'
 import { Link } from 'react-router-dom'
 import { createItinerarySuggestion, fetchProvinces, saveItinerary } from '../../lib/destination-api'
+import { getItineraryErrorMessage } from './itinerary-error'
 import './ItineraryRequestPage.css'
 
 const interests = ['Văn hóa', 'Ẩm thực', 'Sinh thái', 'Vui chơi', 'Nghỉ dưỡng', 'Lịch sử', 'Mua sắm']
@@ -67,11 +68,7 @@ export default function ItineraryRequestPage() {
       setRequest(payload)
     } catch (cause) {
       setSuggestion(null)
-      let detail = cause?.message || 'Chưa thể tạo lịch trình. Vui lòng thử lại.'
-      if (cause?.kind === 'timeout' || cause?.code === 'ECONNABORTED') detail = 'Yêu cầu đã quá thời gian chờ 30 giây. Vui lòng thử lại.'
-      else if (cause?.status === 429) detail = 'Dịch vụ AI đang nhận quá nhiều yêu cầu. Vui lòng chờ một chút rồi thử lại.'
-      else if (cause?.kind === 'invalid_response') detail = cause.message
-      setError(detail)
+      setError(getItineraryErrorMessage(cause))
     } finally {
       setSubmitting(false)
     }

@@ -260,7 +260,7 @@ const createAIItineraryService = ({
         const cleaned = stripCodeFences(rawOutput);
         parsed = JSON.parse(cleaned);
       } catch (_) {
-        logger.error("AI output không parse được JSON", { rawOutput });
+        logger.error("AI output không parse được JSON", { outputLength: rawOutput.length });
         throw new AIParseError();
       }
 

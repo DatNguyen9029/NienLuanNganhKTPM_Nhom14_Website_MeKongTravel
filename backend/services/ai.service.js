@@ -23,6 +23,12 @@ class AIRateLimitError extends AIError {
   }
 }
 
+class AIQuotaError extends AIError {
+  constructor() {
+    super("Hạn mức sử dụng AI đã đạt giới hạn. Vui lòng thử lại sau.", 429, "AI_QUOTA_EXCEEDED");
+  }
+}
+
 class AIParseError extends AIError {
   constructor() {
     super("AI trả về dữ liệu không hợp lệ", 502, "AI_PARSE_ERROR");
@@ -101,7 +107,12 @@ const callGemini = async (prompt, createAIClient, { maxOutputTokens = 100 } = {}
     }
 
     const providerStatus = error?.status || error?.statusCode || error?.response?.status;
-    if (providerStatus === 429 || error?.message?.toLowerCase().includes("rate limit") || error?.message?.includes("RESOURCE_EXHAUSTED")) {
+    const providerMessage = String(error?.message || "").toLowerCase();
+    const providerCode = String(error?.code || error?.error?.status || "").toUpperCase();
+    if (providerCode.includes("QUOTA") || providerMessage.includes("quota")) {
+      throw new AIQuotaError();
+    }
+    if (providerStatus === 429 || providerMessage.includes("rate limit") || providerCode.includes("RESOURCE_EXHAUSTED")) {
       throw new AIRateLimitError();
     }
 
@@ -226,6 +237,7 @@ module.exports = {
   AIError,
   AITimeoutError,
   AIRateLimitError,
+  AIQuotaError,
   AIParseError,
   VALID_OUTPUTS,
   callGemini,
