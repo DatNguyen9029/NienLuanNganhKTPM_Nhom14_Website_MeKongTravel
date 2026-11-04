@@ -5,7 +5,7 @@ import { Link, useLocation, useParams } from 'react-router-dom'
 import { ErrorState, LoadingState } from '../../components/AsyncState'
 import { fetchDestination } from '../../lib/destination-api'
 import DestinationCard from './DestinationCard'
-import DestinationImage from './DestinationImage'
+import DestinationGallery from './DestinationGallery'
 import useAsyncData from './useAsyncData'
 import {
   MISSING_TEXT,
@@ -78,11 +78,7 @@ export default function DestinationDetailPage() {
       <Card className="page-card destination-detail">
         <div className="destination-detail-layout">
           <div>
-            <DestinationImage
-              className="destination-detail-image"
-              src={destination.DD_HINH_ANH_URL}
-              alt={destination.DD_TEN}
-            />
+            <DestinationGallery destination={destination} />
           </div>
           <div>
             <div className="destination-detail-tags">
