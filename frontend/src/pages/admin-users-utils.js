@@ -1,3 +1,5 @@
+import { formatVietnamDate } from '../lib/date-time.js'
+
 export const DEFAULT_ADMIN_USERS_PAGE_SIZE = 20
 export const MAX_ADMIN_USERS_PAGE_SIZE = 100
 export const ADMIN_USER_STATUSES = ['HOAT_DONG', 'DA_KHOA']
@@ -188,13 +190,10 @@ export function getAdminUserMutationErrorFeedback(error) {
 }
 
 export function formatAdminUserDate(value) {
-  if (!value) return 'Chưa có thông tin'
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return 'Chưa có thông tin'
-  return new Intl.DateTimeFormat('vi-VN', {
+  return formatVietnamDate(value, {
     dateStyle: 'short',
     timeStyle: 'short',
-  }).format(date)
+  }) || 'Chưa có thông tin'
 }
 
 export function getAdminUserStatusLabel(status) {

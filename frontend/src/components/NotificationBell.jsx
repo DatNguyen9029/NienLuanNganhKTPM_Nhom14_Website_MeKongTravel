@@ -15,6 +15,7 @@ import {
 import { BellOutlined, CheckOutlined, DeleteOutlined, ReloadOutlined } from '@ant-design/icons'
 import { useNavigate } from 'react-router-dom'
 import api from '../lib/api'
+import { formatVietnamDate } from '../lib/date-time'
 import { useAuth } from '../auth/useAuth'
 import './NotificationBell.css'
 
@@ -28,14 +29,12 @@ const typeLabels = {
 }
 
 const formatCreatedAt = (value) => {
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return String(value || '')
-  return date.toLocaleString('vi-VN', {
+  return formatVietnamDate(value, {
     day: '2-digit',
     month: '2-digit',
     hour: '2-digit',
     minute: '2-digit',
-  })
+  }) || String(value || '')
 }
 
 const getSafeInternalUrl = (url) => (
