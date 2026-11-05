@@ -4,6 +4,7 @@ import {
   buildCreateItineraryPayload,
   buildUpdateItineraryPayload,
   estimateItineraryCost,
+  getItineraryBudgetStatus,
   formatItineraryBudget,
   formatItineraryDate,
   getSuggestionErrorMessage,
@@ -26,6 +27,7 @@ const request = {
 
 const suggestion = {
   soNgay: 1,
+  nhanXet: 'Chuyến đi kết hợp nhịp sống sông nước với nét văn hóa địa phương, phù hợp để khám phá Cần Thơ nhẹ nhàng.',
   lichTrinh: [{
     thuTu: 1,
     diaDiem: [{
@@ -77,6 +79,8 @@ test('T35: ghép mã địa điểm từ AI với thông tin đã được Backe
 
 test('đề xuất chỉ hợp lệ khi đủ ngày, có địa điểm và giờ tham quan hợp lệ', () => {
   assert.equal(isValidItinerarySuggestion(suggestion, 1), true)
+  assert.equal(isValidItinerarySuggestion({ ...suggestion, nhanXet: '' }, 1), false)
+  assert.equal(isValidItinerarySuggestion({ ...suggestion, nhanXet: 'x'.repeat(601) }, 1), false)
   assert.equal(isValidItinerarySuggestion({ ...suggestion, soNgay: 2 }, 1), false)
   assert.equal(isValidItinerarySuggestion({ ...suggestion, lichTrinh: [{ thuTu: 1, diaDiem: [] }] }, 1), false)
   assert.equal(isValidItinerarySuggestion({
@@ -290,6 +294,13 @@ test('ước tính chi phí không xem địa điểm chưa có giá là miễn 
   )
 
   assert.deepEqual(estimate, { total: 50000, unpricedCount: 1 })
+})
+
+test('phân biệt ngân sách đủ, vượt ngân sách và chưa thể xác nhận vì thiếu giá', () => {
+  assert.equal(getItineraryBudgetStatus({ estimatedCost: 50000, budget: 100000, unpricedCount: 0 }), 'within')
+  assert.equal(getItineraryBudgetStatus({ estimatedCost: 150000, budget: 100000, unpricedCount: 0 }), 'over')
+  assert.equal(getItineraryBudgetStatus({ estimatedCost: 50000, budget: 100000, unpricedCount: 1 }), 'uncertain')
+  assert.equal(getItineraryBudgetStatus({ estimatedCost: 50000, budget: undefined, unpricedCount: 1 }), 'unlimited')
 })
 
 test('T35/T37: phân loại thông báo timeout, quota và JSON lỗi Gemini', () => {

@@ -80,6 +80,7 @@ describe("AI Itinerary Validation", () => {
 
   const validOutput = {
     soNgay: 2,
+    nhanXet: "Hai ngày kết hợp không khí chợ sông buổi sớm với nét kiến trúc xưa, phù hợp để khám phá Cần Thơ thong thả.",
     lichTrinh: [
       {
         thuTu: 1,
@@ -123,6 +124,7 @@ describe("AI Itinerary Validation", () => {
     const result = await service.createItinerarySuggestion(validInput);
     assert.strictEqual(result.soNgay, 2);
     assert.strictEqual(result.lichTrinh.length, 2);
+    assert.strictEqual(result.nhanXet, validOutput.nhanXet);
   });
 
   it("should request structured JSON with enough output tokens for a multi-day itinerary", async () => {
@@ -139,6 +141,35 @@ describe("AI Itinerary Validation", () => {
     assert.strictEqual(generationRequest.config.maxOutputTokens, 2048);
   });
 
+  it("should ask Gemini for a concise, personalized and fact-grounded itinerary review", async () => {
+    let generationRequest;
+    const client = makeClient(async (request) => {
+      generationRequest = request;
+      return { text: JSON.stringify(validOutput) };
+    });
+
+    await makeService(client, makeDestinationRepository()).createItinerarySuggestion(validInput);
+
+    const prompt = generationRequest.contents[0].parts[0].text;
+    assert.match(prompt, /nhanXet/);
+    assert.match(prompt, /2-3 câu/);
+    assert.match(prompt, /không bịa/);
+  });
+
+  it("should reject missing, empty or overlong AI itinerary reviews", async () => {
+    for (const nhanXet of [undefined, "", "x".repeat(601)]) {
+      const output = { ...validOutput, nhanXet };
+      const client = makeClient(async () => ({ text: JSON.stringify(output) }));
+      const service = makeService(client, makeDestinationRepository());
+
+      await assert.rejects(
+        service.createItinerarySuggestion(validInput),
+        (error) => error.code === "VALIDATION_ERROR"
+          && error.details.some((detail) => detail.field === "nhanXet"),
+      );
+    }
+  });
+
   it("should tell Gemini unknown reference prices are not free and exclude non-attraction costs", async () => {
     let generationRequest;
     const client = makeClient(async (request) => {
@@ -152,6 +183,42 @@ describe("AI Itinerary Validation", () => {
     assert.ok(prompt.includes('giá "?" là chưa có dữ liệu'));
     assert.match(prompt, /không bao gồm ăn uống, di chuyển/);
     assert.match(prompt, /không xem là miễn phí/);
+  });
+
+  it("should make the total group budget a hard itinerary-wide selection constraint", async () => {
+    let generationRequest;
+    const client = makeClient(async (request) => {
+      generationRequest = request;
+      return { text: JSON.stringify(validOutput) };
+    });
+
+    await makeService(client, makeDestinationRepository()).createItinerarySuggestion(validInput);
+
+    const prompt = generationRequest.contents[0].parts[0].text;
+    assert.match(prompt, /ngân sách là mức trần tổng cho cả nhóm, không phải cho mỗi người/);
+    assert.match(prompt, /toàn bộ các ngày/);
+    assert.match(prompt, /nhân với số người/);
+    assert.match(prompt, /không được vượt ngân sách/);
+    assert.match(prompt, /ưu tiên địa điểm miễn phí hoặc giá thấp/i);
+    assert.match(prompt, /tránh địa điểm chưa có giá/i);
+  });
+
+  it("should treat an omitted or empty budget as unlimited", async () => {
+    let generationRequest;
+    const client = makeClient(async (request) => {
+      generationRequest = request;
+      return { text: JSON.stringify(validOutput) };
+    });
+
+    await makeService(client, makeDestinationRepository()).createItinerarySuggestion({
+      ...validInput,
+      nganSach: "",
+    });
+
+    const prompt = generationRequest.contents[0].parts[0].text;
+    assert.match(prompt, /Ngân sách: Không giới hạn/);
+    assert.match(prompt, /Ngân sách chưa được đặt/);
+    assert.doesNotMatch(prompt, /Ràng buộc ngân sách bắt buộc/);
   });
 
   it("should forward the configured timeout to the provider client", async () => {

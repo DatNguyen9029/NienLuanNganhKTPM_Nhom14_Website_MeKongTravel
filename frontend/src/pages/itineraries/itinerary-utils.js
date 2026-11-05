@@ -59,6 +59,9 @@ export function isValidItinerarySuggestion(suggestion, expectedDays) {
   if (
     !suggestion ||
     suggestion.soNgay !== expectedDays ||
+    typeof suggestion.nhanXet !== 'string' ||
+    suggestion.nhanXet.trim().length < 20 ||
+    suggestion.nhanXet.trim().length > 600 ||
     !Array.isArray(suggestion.lichTrinh) ||
     suggestion.lichTrinh.length !== expectedDays
   ) return false
@@ -228,6 +231,13 @@ export function formatItineraryBudget(value) {
   if (value === null || value === undefined || value === '') return 'Chưa đặt ngân sách'
   if (Number(value) === 0) return 'Chưa giới hạn ngân sách'
   return `${new Intl.NumberFormat('vi-VN').format(Number(value))} đ`
+}
+
+export function getItineraryBudgetStatus({ estimatedCost, budget, unpricedCount }) {
+  if (budget === null || budget === undefined || budget === '') return 'unlimited'
+  if (estimatedCost > Number(budget)) return 'over'
+  if (unpricedCount > 0) return 'uncertain'
+  return 'within'
 }
 
 export function estimateItineraryCost(lichTrinh, destinations, soNguoi = 1) {

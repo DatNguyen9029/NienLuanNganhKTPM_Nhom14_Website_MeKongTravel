@@ -59,6 +59,7 @@ const buildItineraryPrompt = ({
   moTaThem,
   destinations,
 }) => {
+  const hasBudget = nganSach !== undefined && nganSach !== null && nganSach !== "";
   const list = destinations
     .map(
       (d) =>
@@ -66,18 +67,31 @@ const buildItineraryPrompt = ({
     )
     .join("\n");
 
+  const budgetGuidance = hasBudget
+    ? `
+Ràng buộc ngân sách bắt buộc:
+- Phạm vi ngân sách: ngân sách là mức trần tổng cho cả nhóm, không phải cho mỗi người, áp dụng cho toàn bộ các ngày.
+- Mỗi giá địa điểm là giá tham khảo/người. Hãy cộng giá của tất cả lượt tham quan trong tất cả các ngày rồi nhân với số người để ước tính phí tham quan của nhóm.
+- Tổng các khoản có giá đã biết không được vượt ngân sách ${Number(nganSach).toLocaleString("vi-VN")} VNĐ.
+- Ưu tiên địa điểm miễn phí hoặc giá thấp để giữ tổng trong mức này; tránh địa điểm chưa có giá nếu có lựa chọn phù hợp đã biết giá.
+- Nếu không thể xếp đủ điểm mà vẫn trong mức ngân sách, chọn phương án rẻ nhất có thể và không khẳng định là đã đáp ứng ngân sách.
+`
+    : `
+Ngân sách chưa được đặt: không giới hạn chi phí; chọn địa điểm phù hợp với sở thích và tính hợp lý của hành trình.
+`;
+
   return `
 Bạn là trợ lý AI lập lịch trình du lịch tại Đồng bằng sông Cửu Long.
 
 Yêu cầu người dùng:
 - Số ngày: ${soNgay}
 - Số người: ${soNguoi}
-- Ngân sách: ${nganSach !== undefined && nganSach !== null ? nganSach.toLocaleString("vi-VN") + " VNĐ" : "Không giới hạn"}
+- Ngân sách: ${hasBudget ? Number(nganSach).toLocaleString("vi-VN") + " VNĐ" : "Không giới hạn"}
 - Sở thích: ${soThich && soThich.length ? soThich.join(", ") : "Không có"}
 - Mô tả thêm: ${moTaThem || "Không có"}
 
-Ngân sách là tổng cho cả nhóm. Ưu tiên sở thích và ngân sách; không bịa chi phí.
 Chi phí trong danh sách là mức tham khảo cho một người tại địa điểm; không bao gồm ăn uống, di chuyển giữa các điểm hoặc dịch vụ tùy chọn trừ khi được ghi rõ. Giá "0" nghĩa là không thu phí cho hoạt động tham quan cơ bản; giá "?" là chưa có dữ liệu, tuyệt đối không xem là miễn phí hoặc tự bịa mức giá. Khi thiếu giá, hãy ưu tiên phương án hợp lý và không khẳng định tổng chi phí nằm trong ngân sách.
+${budgetGuidance}
 
 Danh sách địa điểm được phép chọn (CHỈ được chọn địa điểm có mã trong danh sách này, mỗi địa điểm có mã DD_MA):
 ${list}
@@ -87,10 +101,12 @@ Quy tắc bắt buộc:
 2. Chỉ dùng mã DD_MA trong danh sách. Giờ dạng HH:mm, giờ kết thúc sau giờ bắt đầu.
 3. Tuân thủ giờ mở cửa/đóng cửa nếu có; thời lượng không vượt quá dữ liệu.
 4. Viết lý do ngắn (tối đa 12 từ).
+5. Viết "nhanXet" gồm 2-3 câu tiếng Việt ngắn, hấp dẫn nhưng chân thực, cá nhân hóa theo sở thích và các điểm đã chọn. Nêu điểm hấp dẫn cụ thể dựa trên dữ liệu; không bịa tiện ích, sự kiện, giá, thời tiết hay cam kết trải nghiệm.
 
 Trả về đúng một đối tượng JSON, không giải thích, không thêm văn bản khác, không bao bọc trong markdown code fence. Cấu trúc JSON:
 {
   "soNgay": ${soNgay},
+  "nhanXet": "Nhận xét ngắn về điểm hấp dẫn và mức độ phù hợp của hành trình",
   "lichTrinh": [
     {
       "thuTu": 1,
@@ -127,6 +143,17 @@ const validateStructure = (output, expectedSoNgay) => {
     errors.push({
       field: "soNgay",
       message: `Số ngày do AI trả về (${output.soNgay}) không khớp yêu cầu (${expectedSoNgay})`,
+    });
+  }
+
+  if (
+    typeof output.nhanXet !== "string" ||
+    output.nhanXet.trim().length < 20 ||
+    output.nhanXet.trim().length > 600
+  ) {
+    errors.push({
+      field: "nhanXet",
+      message: "Nhận xét phải là chuỗi từ 20 đến 600 ký tự",
     });
   }
 
@@ -381,6 +408,7 @@ const createAIItineraryService = ({
 
       return {
         soNgay: parsed.soNgay,
+        nhanXet: parsed.nhanXet.trim(),
         lichTrinh: parsed.lichTrinh,
       };
     },
