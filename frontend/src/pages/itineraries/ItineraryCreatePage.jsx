@@ -10,6 +10,8 @@ import {
 } from '../../lib/itinerary-api'
 import {
   buildCreateItineraryPayload,
+  estimateItineraryCost,
+  getItineraryBudgetStatus,
   getSuggestionErrorMessage,
   isValidItinerarySuggestion,
   MAX_INTERESTS,
@@ -87,18 +89,19 @@ export default function ItineraryCreatePage() {
     label: province.TT_TEN,
   })), [provinces])
   const days = useMemo(() => mapSuggestionDays(suggestion, destinations), [destinations, suggestion])
-  const estimatedCost = useMemo(() => {
-    const destinationsById = new Map(destinations.map((destination) => [destination.DD_MA, destination]))
-    return (suggestion?.lichTrinh ?? []).reduce((total, day) => total + (day.diaDiem ?? []).reduce((dayTotal, spot) => {
-      const cost = Number(destinationsById.get(spot.maDiaDiem)?.DD_CHI_PHI_THAM_KHAO)
-      return dayTotal + (Number.isFinite(cost) ? cost * (request?.soNguoi ?? 1) : 0)
-    }, 0), 0)
-  }, [destinations, request, suggestion])
-  const provinceNames = useMemo(() => {
-    const names = new Map(provinces.map((province) => [province.TT_MA, province.TT_TEN]))
-    return (request?.tinhThanhIds ?? []).map((id) => names.get(id)).filter(Boolean)
-  }, [provinces, request])
-
+  const routeProvinceNames = useMemo(
+    () => [...new Set(days.flatMap((day) => day.spots.map((spot) => spot.province).filter(Boolean)))],
+    [days],
+  )
+  const { total: estimatedCost, unpricedCount } = useMemo(
+    () => estimateItineraryCost(suggestion?.lichTrinh, destinations, request?.soNguoi),
+    [destinations, request?.soNguoi, suggestion],
+  )
+  const budgetStatus = getItineraryBudgetStatus({
+    estimatedCost,
+    budget: request?.nganSach,
+    unpricedCount,
+  })
   const loadProvinces = async () => {
     setLoadingProvinces(true)
     setProvinceError(null)
@@ -256,8 +259,9 @@ export default function ItineraryCreatePage() {
               </Form.Item>
               <Form.Item
                 className="itinerary-budget-field"
-                label="Ngân sách (VNĐ)"
+                label="Ngân sách tổng cho cả nhóm (VNĐ)"
                 name="nganSach"
+                extra="AI dùng làm mức trần cho tổng vé/phí tham quan có dữ liệu trong toàn bộ chuyến đi. Chưa gồm ăn uống, lưu trú và di chuyển; bỏ trống nếu không muốn giới hạn."
                 rules={[{
                   validator: (_, value) => value == null || value === '' || Number(value) >= 100000
                     ? Promise.resolve()
@@ -296,9 +300,11 @@ export default function ItineraryCreatePage() {
           <div className="itinerary-section-heading">
             <div>
               <Typography.Title level={2} id="suggestion-title">{itineraryName || 'Đề xuất lịch trình'}</Typography.Title>
-              <Typography.Paragraph>{request ? `${request.soNgay} ngày · ${provinceNames.join(' · ')}` : 'Điền yêu cầu chuyến đi để xem gợi ý tại đây.'}</Typography.Paragraph>
+              <Typography.Paragraph>{request
+                ? `${request.soNgay} ngày${routeProvinceNames.length ? ` · ${routeProvinceNames.join(' · ')}` : ''}`
+                : 'Điền yêu cầu chuyến đi để xem gợi ý tại đây.'}</Typography.Paragraph>
             </div>
-            {request && <Space wrap><Tag color="blue">{suggestion?.soNgay} ngày</Tag><Tag>{provinceNames.join(' · ')}</Tag></Space>}
+            {request && <Space wrap><Tag color="blue">{suggestion?.soNgay} ngày</Tag>{routeProvinceNames.map((name) => <Tag key={name}>{name}</Tag>)}</Space>}
           </div>
           {generating && <Alert className="itinerary-result-alert" type="info" showIcon message={<Space><Spin size="small" />AI đang xây dựng lịch trình… (tối đa 30 giây)</Space>} />}
           {error && !suggestion && <Alert
@@ -308,13 +314,28 @@ export default function ItineraryCreatePage() {
             message={error}
             action={<Button type="link" onClick={() => form.submit()} disabled={generating}>Thử lại</Button>}
           />}
-          {suggestion && estimatedCost > 0 && <Alert
+          {suggestion && (estimatedCost > 0 || unpricedCount > 0 || request?.nganSach != null) && <Alert
             className="itinerary-result-alert"
-            type={request?.nganSach != null && estimatedCost > request.nganSach ? 'warning' : 'info'}
+            type={budgetStatus === 'over' || budgetStatus === 'uncertain' ? 'warning' : 'info'}
             showIcon
-            message={`Tổng chi phí tham khảo ${new Intl.NumberFormat('vi-VN').format(estimatedCost)} đ${request?.nganSach != null ? ` / ngân sách ${new Intl.NumberFormat('vi-VN').format(request.nganSach)} đ` : ''}`}
-            description="Ước tính theo giá tham khảo của địa điểm và số người; chi phí thực tế có thể thay đổi."
+            message={`Phí tham quan đã biết: ${new Intl.NumberFormat('vi-VN').format(estimatedCost)} đ${request?.nganSach != null ? ` / ngân sách tổng ${new Intl.NumberFormat('vi-VN').format(request.nganSach)} đ` : ''}${budgetStatus === 'over' ? ' · Vượt ngân sách' : ''}`}
+            description={[
+              request?.nganSach != null
+                ? 'AI dùng ngân sách tổng cho cả nhóm để ưu tiên lựa chọn. Ước tính chỉ tính phí tham quan có dữ liệu trong toàn bộ các ngày; chưa gồm ăn uống, lưu trú, di chuyển và dịch vụ tùy chọn.'
+                : 'Ước tính phí tham quan có dữ liệu cho toàn bộ các ngày và số người; chưa gồm ăn uống, lưu trú, di chuyển và dịch vụ tùy chọn.',
+              budgetStatus === 'over' ? 'Các mức giá tham khảo đã biết vượt ngân sách; hãy cân nhắc tạo lại với mức phù hợp hơn.' : '',
+              unpricedCount > 0 ? `Có ${unpricedCount} lượt tham quan chưa có giá, nên chưa thể đảm bảo tổng phí nằm trong ngân sách.` : '',
+              'Chi phí thực tế có thể thay đổi theo thời điểm và nhà cung cấp.',
+            ].filter(Boolean).join(' ')}
           />}
+          {suggestion?.nhanXet && <Card
+            className="itinerary-ai-review"
+            size="small"
+            title="Nhận xét về trải nghiệm"
+          >
+            <Typography.Paragraph>{suggestion.nhanXet}</Typography.Paragraph>
+            <Typography.Text type="secondary">Nhận xét do AI tạo dựa trên sở thích và các địa điểm trong lịch trình.</Typography.Text>
+          </Card>}
           {suggestion && <Typography.Paragraph type="secondary">Đây là gợi ý tham khảo; lịch trình chỉ được lưu khi bạn chủ động chọn lưu.</Typography.Paragraph>}
           {!suggestion && !generating && <EmptyState description="Lịch trình gợi ý sẽ xuất hiện tại đây sau khi bạn tạo." />}
           {destinationError && (

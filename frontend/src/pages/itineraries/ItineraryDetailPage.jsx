@@ -262,7 +262,11 @@ function ItineraryEditor({ itinerary, onCancel, onSaved }) {
           <Form.Item label="Số ngày" name="soNgay">
             <InputNumber min={1} max={7} precision={0} disabled style={{ width: '100%' }} />
           </Form.Item>
-          <Form.Item label="Ngân sách (VNĐ)" name="nganSach">
+          <Form.Item
+            label="Ngân sách tổng cho cả nhóm (VNĐ)"
+            name="nganSach"
+            extra="Chỉnh sửa ngân sách chỉ cập nhật thông tin đã lưu, không tự thay đổi các địa điểm trong lịch trình."
+          >
             <InputNumber min={0} max={9999999999} precision={0} style={{ width: '100%' }} />
           </Form.Item>
           <Form.Item label="Tỉnh/thành">
@@ -369,7 +373,7 @@ export default function ItineraryDetailPage() {
             <Tag color="blue">{itinerary.LT_SO_NGAY} ngày</Tag>
             {(itinerary.tinhThanh ?? []).map((province) => <Tag key={province.TT_MA}>{province.TT_TEN}</Tag>)}
           </Space>
-          <Typography.Paragraph>{formatItineraryBudget(itinerary.LT_NGAN_SACH)} · Tạo ngày {formatItineraryDate(itinerary.LT_NGAY_TAO)}</Typography.Paragraph>
+          <Typography.Paragraph>Ngân sách toàn chuyến: {formatItineraryBudget(itinerary.LT_NGAN_SACH)} · Tạo ngày {formatItineraryDate(itinerary.LT_NGAY_TAO)}</Typography.Paragraph>
         </div>
         <Space wrap>
           <Button onClick={() => navigate('/itineraries')}>Danh sách</Button>

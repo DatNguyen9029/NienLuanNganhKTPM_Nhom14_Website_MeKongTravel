@@ -10,6 +10,22 @@ const { AI_TIMEOUT_MS } = require("../config/ai.config");
 const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
 const MAX_DAYS = 7;
 const MAX_DESTINATIONS_PER_PROVINCE = 12;
+// Điểm tham chiếu du lịch cấp tỉnh, không thay thế tọa độ từng địa điểm hay dữ liệu chỉ đường.
+const PROVINCE_TRAVEL_POINTS = {
+  "An Giang": [10.7, 105.12],
+  "Bạc Liêu": [9.29, 105.72],
+  "Bến Tre": [10.24, 106.38],
+  "Cà Mau": [9.18, 105.15],
+  "Cần Thơ": [10.03, 105.78],
+  "Đồng Tháp": [10.46, 105.63],
+  "Hậu Giang": [9.78, 105.47],
+  "Kiên Giang": [10.01, 105.08],
+  "Long An": [10.53, 106.41],
+  "Sóc Trăng": [9.6, 105.97],
+  "Tiền Giang": [10.36, 106.36],
+  "Trà Vinh": [9.93, 106.34],
+  "Vĩnh Long": [10.25, 105.97],
+};
 
 // Giữ danh sách gửi cho AI gọn và có nhiều loại địa điểm khi một tỉnh có nhiều điểm.
 const selectItineraryCandidates = (destinations) => {
@@ -44,6 +60,59 @@ const formatTimeToMinutes = (hhmm) => {
   return h * 60 + m;
 };
 
+const estimateProvinceTravel = (fromProvince, toProvince) => {
+  const from = PROVINCE_TRAVEL_POINTS[fromProvince];
+  const to = PROVINCE_TRAVEL_POINTS[toProvince];
+  if (!from || !to || fromProvince === toProvince) return null;
+
+  const toRadians = (degrees) => (degrees * Math.PI) / 180;
+  const latitudeDelta = toRadians(to[0] - from[0]);
+  const longitudeDelta = toRadians(to[1] - from[1]);
+  const haversine = Math.sin(latitudeDelta / 2) ** 2
+    + Math.cos(toRadians(from[0]))
+    * Math.cos(toRadians(to[0]))
+    * Math.sin(longitudeDelta / 2) ** 2;
+  const directDistanceKm = 6371 * 2 * Math.atan2(
+    Math.sqrt(haversine),
+    Math.sqrt(1 - haversine),
+  );
+  const roundToTen = (value) => Math.round(value / 10) * 10;
+  const distanceMinKm = roundToTen(directDistanceKm * 1.6);
+  const distanceMaxKm = roundToTen(directDistanceKm * 1.8);
+
+  return {
+    distanceMinKm,
+    distanceMaxKm,
+    hoursMin: Math.max(0.5, Math.round((distanceMinKm / 45) * 2) / 2),
+    hoursMax: Math.max(0.5, Math.round((distanceMaxKm / 35) * 2) / 2),
+  };
+};
+
+const estimateProvinceTravelContext = (provinceNames) => {
+  const knownProvinces = [...new Set(provinceNames)]
+    .filter((name) => PROVINCE_TRAVEL_POINTS[name]);
+  const estimates = [];
+
+  for (let fromIndex = 0; fromIndex < knownProvinces.length; fromIndex += 1) {
+    for (let toIndex = fromIndex + 1; toIndex < knownProvinces.length; toIndex += 1) {
+      const estimate = estimateProvinceTravel(
+        knownProvinces[fromIndex],
+        knownProvinces[toIndex],
+      );
+
+      estimates.push(
+        `- ${knownProvinces[fromIndex]} ↔ ${knownProvinces[toIndex]}: khoảng ${estimate.distanceMinKm}-${estimate.distanceMaxKm} km, ${estimate.hoursMin}-${estimate.hoursMax} giờ đi đường.`,
+      );
+    }
+  }
+
+  if (estimates.length === 0) {
+    return "Không có cặp tỉnh/thành khác nhau để ước tính.";
+  }
+
+  return `Khoảng tham khảo rất thô giữa các điểm du lịch đại diện cấp tỉnh, không phải dữ liệu chỉ đường thời gian thực. Khoảng cách đường bộ được ước lượng rộng từ khoảng cách địa lý (hệ số 1,6-1,8); thời gian dùng tốc độ trung bình 35-45 km/giờ và có thể khác đáng kể do tuyến đường, phà, giao thông hoặc điểm đến thực tế:\n${estimates.join("\n")}`;
+};
+
 const stripCodeFences = (text) => {
   let cleaned = text.trim();
   cleaned = cleaned.replace(/^```json\s*/i, "").replace(/^```\s*/, "");
@@ -58,13 +127,29 @@ const buildItineraryPrompt = ({
   soThich,
   moTaThem,
   destinations,
+  selectedProvinceNames,
 }) => {
+  const hasBudget = nganSach !== undefined && nganSach !== null && nganSach !== "";
   const list = destinations
     .map(
       (d) =>
         `${d.DD_MA}|${d.DD_TEN}|${d.LDD_TEN}|${d.TT_TEN}|${d.DD_GIO_MO || "?"}-${d.DD_GIO_DONG || "?"}|${d.DD_CHI_PHI_THAM_KHAO ?? "?"}|${d.DD_THOI_GIAN_THAM_QUAN ?? "?"}h`,
     )
     .join("\n");
+  const travelContext = estimateProvinceTravelContext(selectedProvinceNames);
+
+  const budgetGuidance = hasBudget
+    ? `
+Ràng buộc ngân sách bắt buộc:
+- Phạm vi ngân sách: ngân sách là mức trần tổng cho cả nhóm, không phải cho mỗi người, áp dụng cho toàn bộ các ngày.
+- Mỗi giá địa điểm là giá tham khảo/người. Hãy cộng giá của tất cả lượt tham quan trong tất cả các ngày rồi nhân với số người để ước tính phí tham quan của nhóm.
+- Tổng các khoản có giá đã biết không được vượt ngân sách ${Number(nganSach).toLocaleString("vi-VN")} VNĐ.
+- Ưu tiên địa điểm miễn phí hoặc giá thấp để giữ tổng trong mức này; tránh địa điểm chưa có giá nếu có lựa chọn phù hợp đã biết giá.
+- Nếu không thể xếp đủ điểm mà vẫn trong mức ngân sách, chọn phương án rẻ nhất có thể và không khẳng định là đã đáp ứng ngân sách.
+`
+    : `
+Ngân sách chưa được đặt: không giới hạn chi phí; chọn địa điểm phù hợp với sở thích và tính hợp lý của hành trình.
+`;
 
   return `
 Bạn là trợ lý AI lập lịch trình du lịch tại Đồng bằng sông Cửu Long.
@@ -72,24 +157,32 @@ Bạn là trợ lý AI lập lịch trình du lịch tại Đồng bằng sông 
 Yêu cầu người dùng:
 - Số ngày: ${soNgay}
 - Số người: ${soNguoi}
-- Ngân sách: ${nganSach !== undefined && nganSach !== null ? nganSach.toLocaleString("vi-VN") + " VNĐ" : "Không giới hạn"}
+- Ngân sách: ${hasBudget ? Number(nganSach).toLocaleString("vi-VN") + " VNĐ" : "Không giới hạn"}
 - Sở thích: ${soThich && soThich.length ? soThich.join(", ") : "Không có"}
 - Mô tả thêm: ${moTaThem || "Không có"}
 
-Ngân sách là tổng cho cả nhóm. Ưu tiên sở thích và ngân sách; không bịa chi phí.
+Khoảng cách liên tỉnh tham khảo:
+${travelContext}
+
+Chi phí trong danh sách là mức tham khảo cho một người tại địa điểm; không bao gồm ăn uống, di chuyển giữa các điểm hoặc dịch vụ tùy chọn trừ khi được ghi rõ. Giá "0" nghĩa là không thu phí cho hoạt động tham quan cơ bản; giá "?" là chưa có dữ liệu, tuyệt đối không xem là miễn phí hoặc tự bịa mức giá. Khi thiếu giá, hãy ưu tiên phương án hợp lý và không khẳng định tổng chi phí nằm trong ngân sách.
+${budgetGuidance}
 
 Danh sách địa điểm được phép chọn (CHỈ được chọn địa điểm có mã trong danh sách này, mỗi địa điểm có mã DD_MA):
 ${list}
 
 Quy tắc bắt buộc:
-1. Mỗi ngày xếp 1-3 địa điểm, ưu tiên các điểm gần nhau; không lặp điểm trong cùng ngày.
-2. Chỉ dùng mã DD_MA trong danh sách. Giờ dạng HH:mm, giờ kết thúc sau giờ bắt đầu.
-3. Tuân thủ giờ mở cửa/đóng cửa nếu có; thời lượng không vượt quá dữ liệu.
-4. Viết lý do ngắn (tối đa 12 từ).
+1. Xếp 1-3 địa điểm mỗi ngày và tuyệt đối không lặp cùng mã địa điểm ở bất kỳ ngày nào.
+2. Dùng số ngày để chọn cụm tỉnh/thành gần nhau; không bắt buộc phải ghé hết các tỉnh đã chọn nếu việc đó làm hành trình vòng xa hoặc quá gấp.
+3. Cân nhắc khoảng cách chuyển tỉnh trong danh sách tham khảo; tránh xếp nhiều chặng xa trong chuyến ngắn và không xem việc di chuyển là tức thời.
+4. Chỉ dùng mã DD_MA trong danh sách. Giờ dạng HH:mm, giờ kết thúc sau giờ bắt đầu.
+5. Tuân thủ giờ mở cửa/đóng cửa nếu có; thời lượng tại mỗi điểm không vượt quá số giờ tham quan được khai báo nếu có.
+6. Viết lý do ngắn (tối đa 12 từ).
+7. Viết "nhanXet" gồm 2-3 câu tiếng Việt ngắn, hấp dẫn nhưng chân thực; nêu nét nổi bật của các điểm đã chọn, không bịa tiện ích, sự kiện, giá, thời tiết hay cam kết trải nghiệm và không xếp hạng hành trình.
 
 Trả về đúng một đối tượng JSON, không giải thích, không thêm văn bản khác, không bao bọc trong markdown code fence. Cấu trúc JSON:
 {
   "soNgay": ${soNgay},
+  "nhanXet": "Nhận xét ngắn về các điểm nổi bật trong hành trình",
   "lichTrinh": [
     {
       "thuTu": 1,
@@ -129,6 +222,17 @@ const validateStructure = (output, expectedSoNgay) => {
     });
   }
 
+  if (
+    typeof output.nhanXet !== "string" ||
+    output.nhanXet.trim().length < 20 ||
+    output.nhanXet.trim().length > 600
+  ) {
+    errors.push({
+      field: "nhanXet",
+      message: "Nhận xét phải là chuỗi từ 20 đến 600 ký tự",
+    });
+  }
+
   if (!Array.isArray(output.lichTrinh)) {
     errors.push({ field: "lichTrinh", message: "lichTrinh phải là một mảng" });
     throw new AppError("Dữ liệu không hợp lệ", 400, "VALIDATION_ERROR", errors);
@@ -149,6 +253,7 @@ const validateDayAndSpots = (lichTrinh, allowedDestinationIds, destinations) => 
   const destinationsById = new Map(
     destinations.map((destination) => [destination.DD_MA, destination]),
   );
+  const seenAcrossTrip = new Set();
 
   lichTrinh.forEach((day, dayIndex) => {
     const dayPrefix = `lichTrinh[${dayIndex}]`;
@@ -203,8 +308,16 @@ const validateDayAndSpots = (lichTrinh, allowedDestinationIds, destinations) => 
           field: `${spotPrefix}.maDiaDiem`,
           message: "Địa điểm bị trùng trong cùng một ngày",
         });
+      } else if (ddMa && seenAcrossTrip.has(ddMa)) {
+        errors.push({
+          field: `${spotPrefix}.maDiaDiem`,
+          message: "Không được lặp lại địa điểm ở nhiều ngày",
+        });
       }
-      if (ddMa) seenIds.add(ddMa);
+      if (ddMa) {
+        seenIds.add(ddMa);
+        seenAcrossTrip.add(ddMa);
+      }
 
       if (typeof spot.gioBatDau !== "string" || !TIME_PATTERN.test(spot.gioBatDau)) {
         errors.push({
@@ -245,6 +358,20 @@ const validateDayAndSpots = (lichTrinh, allowedDestinationIds, destinations) => 
           errors.push({
             field: `${spotPrefix}.gioBatDau`,
             message: `Thời gian tham quan phải nằm trong giờ mở cửa ${destination.DD_GIO_MO}-${destination.DD_GIO_DONG}`,
+          });
+        }
+        const referenceDurationHours = Number(destination?.DD_THOI_GIAN_THAM_QUAN);
+        if (
+          destination?.DD_THOI_GIAN_THAM_QUAN !== null &&
+          destination?.DD_THOI_GIAN_THAM_QUAN !== undefined &&
+          Number.isFinite(referenceDurationHours) &&
+          referenceDurationHours > 0 &&
+          formatTimeToMinutes(spot.gioKetThuc) - formatTimeToMinutes(spot.gioBatDau)
+            > referenceDurationHours * 60
+        ) {
+          errors.push({
+            field: `${spotPrefix}.gioKetThuc`,
+            message: `Thời lượng tham quan không được vượt quá ${referenceDurationHours} giờ theo dữ liệu địa điểm`,
           });
         }
         if (
@@ -315,6 +442,9 @@ const createAIItineraryService = ({
       const allDestinations = await destinationRepository.findDestinationsByProvinces(tinhThanhIds);
       const destinations = selectItineraryCandidates(allDestinations);
       const allowedDestinationIds = destinations.map((destination) => destination.DD_MA);
+      const selectedProvinceNames = [
+        ...new Set(allDestinations.map((destination) => destination.TT_TEN).filter(Boolean)),
+      ];
 
       const prompt = buildItineraryPrompt({
         soNgay,
@@ -323,6 +453,7 @@ const createAIItineraryService = ({
         soThich,
         moTaThem,
         destinations,
+        selectedProvinceNames,
       });
 
       let rawOutput;
@@ -380,6 +511,7 @@ const createAIItineraryService = ({
 
       return {
         soNgay: parsed.soNgay,
+        nhanXet: parsed.nhanXet.trim(),
         lichTrinh: parsed.lichTrinh,
       };
     },

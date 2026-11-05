@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import {
   buildCreateItineraryPayload,
   buildUpdateItineraryPayload,
+  estimateItineraryCost,
+  getItineraryBudgetStatus,
   formatItineraryBudget,
   formatItineraryDate,
   getSuggestionErrorMessage,
@@ -25,6 +27,7 @@ const request = {
 
 const suggestion = {
   soNgay: 1,
+  nhanXet: 'Chuyến đi kết hợp nhịp sống sông nước với nét văn hóa địa phương, phù hợp để khám phá Cần Thơ nhẹ nhàng.',
   lichTrinh: [{
     thuTu: 1,
     diaDiem: [{
@@ -76,6 +79,8 @@ test('T35: ghép mã địa điểm từ AI với thông tin đã được Backe
 
 test('đề xuất chỉ hợp lệ khi đủ ngày, có địa điểm và giờ tham quan hợp lệ', () => {
   assert.equal(isValidItinerarySuggestion(suggestion, 1), true)
+  assert.equal(isValidItinerarySuggestion({ ...suggestion, nhanXet: '' }, 1), false)
+  assert.equal(isValidItinerarySuggestion({ ...suggestion, nhanXet: 'x'.repeat(601) }, 1), false)
   assert.equal(isValidItinerarySuggestion({ ...suggestion, soNgay: 2 }, 1), false)
   assert.equal(isValidItinerarySuggestion({ ...suggestion, lichTrinh: [{ thuTu: 1, diaDiem: [] }] }, 1), false)
   assert.equal(isValidItinerarySuggestion({
@@ -99,6 +104,25 @@ test('đề xuất chỉ hợp lệ khi đủ ngày, có địa điểm và gi�
       ],
     }],
   }, 1), false)
+})
+
+test('đề xuất không được lặp cùng một địa điểm ở các ngày khác nhau', () => {
+  const repeatedSuggestion = {
+    ...suggestion,
+    soNgay: 2,
+    lichTrinh: [
+      suggestion.lichTrinh[0],
+      {
+        thuTu: 2,
+        diaDiem: [{
+          ...suggestion.lichTrinh[0].diaDiem[0],
+          gioBatDau: '10:00',
+          gioKetThuc: '11:00',
+        }],
+      },
+    ],
+  }
+  assert.equal(isValidItinerarySuggestion(repeatedSuggestion, 2), false)
 })
 
 test('T38: chỉ tạo payload lưu khi có đề xuất đầy đủ và không tự gửi deXuatMa', () => {
@@ -137,6 +161,25 @@ test('T38: chỉ tạo payload lưu khi có đề xuất đầy đủ và không
       }],
     },
   }), /không được lặp lại/)
+  assert.throws(() => buildCreateItineraryPayload({
+    title: 'Trùng địa điểm giữa ngày',
+    request: { ...request, soNgay: 2 },
+    suggestion: {
+      ...suggestion,
+      soNgay: 2,
+      lichTrinh: [
+        suggestion.lichTrinh[0],
+        {
+          thuTu: 2,
+          diaDiem: [{
+            ...suggestion.lichTrinh[0].diaDiem[0],
+            gioBatDau: '10:00',
+            gioKetThuc: '11:00',
+          }],
+        },
+      ],
+    },
+  }), /nhiều ngày/)
 })
 
 test('T40: chuyển lịch trình chi tiết về payload đầy đủ và đánh lại thứ tự ngày', () => {
@@ -273,9 +316,38 @@ test('T39: ngày tạo và ngân sách có trạng thái fallback dễ hiểu', 
   assert.match(formatItineraryBudget(1500000), /1\.500\.000/)
 })
 
+test('ước tính chi phí không xem địa điểm chưa có giá là miễn phí', () => {
+  const estimate = estimateItineraryCost(
+    [{ diaDiem: [
+      { maDiaDiem: 'paid' },
+      { maDiaDiem: 'unknown' },
+      { maDiaDiem: 'free' },
+    ] }],
+    [
+      { DD_MA: 'paid', DD_CHI_PHI_THAM_KHAO: 25000 },
+      { DD_MA: 'unknown', DD_CHI_PHI_THAM_KHAO: null },
+      { DD_MA: 'free', DD_CHI_PHI_THAM_KHAO: 0 },
+    ],
+    2,
+  )
+
+  assert.deepEqual(estimate, { total: 50000, unpricedCount: 1 })
+})
+
+test('phân biệt ngân sách đủ, vượt ngân sách và chưa thể xác nhận vì thiếu giá', () => {
+  assert.equal(getItineraryBudgetStatus({ estimatedCost: 50000, budget: 100000, unpricedCount: 0 }), 'within')
+  assert.equal(getItineraryBudgetStatus({ estimatedCost: 150000, budget: 100000, unpricedCount: 0 }), 'over')
+  assert.equal(getItineraryBudgetStatus({ estimatedCost: 50000, budget: 100000, unpricedCount: 1 }), 'uncertain')
+  assert.equal(getItineraryBudgetStatus({ estimatedCost: 50000, budget: undefined, unpricedCount: 1 }), 'unlimited')
+})
+
 test('T35/T37: phân loại thông báo timeout, quota và JSON lỗi Gemini', () => {
   assert.match(getSuggestionErrorMessage({ code: 'AI_TIMEOUT' }), /mất nhiều thời gian/)
   assert.match(getSuggestionErrorMessage({ status: 429 }), /hạn mức/)
+  assert.match(getSuggestionErrorMessage({
+    code: 'VALIDATION_ERROR',
+    details: [{ message: 'Không được lặp lại địa điểm ở nhiều ngày' }],
+  }), /lặp lại một địa điểm/)
   assert.match(getSuggestionErrorMessage({ code: 'AI_CONFIGURATION_ERROR' }), /cấu hình đúng/)
   assert.match(getSuggestionErrorMessage({ code: 'AI_PARSE_ERROR' }), /đề xuất hợp lệ/)
 })

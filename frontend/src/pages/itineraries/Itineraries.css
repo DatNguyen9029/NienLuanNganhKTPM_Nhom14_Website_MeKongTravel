@@ -32,6 +32,19 @@
   margin-bottom: 12px;
 }
 
+.itinerary-ai-review {
+  border-color: #b7d7f5;
+  background: linear-gradient(135deg, #f3f9ff 0%, #fff 100%);
+}
+
+.itinerary-ai-review .ant-card-head-title {
+  color: #145da0;
+}
+
+.itinerary-ai-review .ant-typography:last-child {
+  margin-bottom: 0;
+}
+
 .itinerary-result-actions {
   display: flex;
   justify-content: flex-end;

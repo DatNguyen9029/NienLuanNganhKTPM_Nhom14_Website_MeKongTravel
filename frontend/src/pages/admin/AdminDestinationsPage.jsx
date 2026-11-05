@@ -227,7 +227,7 @@ function DestinationFormModal({ open, editing, lookups, onClose, onSaved }) {
             <Input.TextArea rows={4} maxLength={5000} showCount />
           </Form.Item>
           <Form.Item
-            label="Chi phí tham khảo (đ)"
+            label="Chi phí tham khảo/người (đ)"
             name="chiPhiThamKhao"
             rules={[{ type: 'number', min: 0, message: 'Chi phí phải lớn hơn hoặc bằng 0' }]}
           >
