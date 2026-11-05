@@ -10,7 +10,16 @@ npm install
 npm run dev
 ```
 
-API base URL mặc định: `http://localhost:3000/api`; đổi bằng `VITE_API_BASE_URL`. Không đặt Gemini/API key, JWT secret hay thông tin database trong biến `VITE_*`. Xem [README_BE.md](../backend/README_BE.md) để biết endpoint và contract API đầy đủ.
+API base URL mặc định: `/api`; Vite dev/preview proxy tới `http://localhost:3001`. Đổi backend qua `API_PROXY_TARGET` trong `.env.local` rồi khởi động lại Vite, hoặc dùng `VITE_API_BASE_URL` đầy đủ. Production cần reverse proxy `/api` hoặc URL API cấu hình lúc build. Không đặt Gemini/API key, JWT secret hay thông tin database trong biến `VITE_*`. Xem [README_BE.md](../backend/README_BE.md) để biết endpoint và contract API đầy đủ.
+
+### Xem trước ảnh điểm đến (chỉ development)
+
+Chạy `npm.cmd run dev`, mở `/__dev/destination-images/` trên cổng Vite hiện tại
+(phiên kiểm tra: `http://127.0.0.1:5187/__dev/destination-images/`). Trang riêng này
+dùng nguyên thông tin của 37 điểm đến trong `backend/database/seed-data.js` và
+116 ảnh hiện có, hỗ trợ card, chi tiết, gallery và thumbnail. ID có tiền tố
+`preview-`, không phải ID MySQL. Trang không gọi API hoặc ghi DB, không đổi
+`/destinations`, không có trong production build hay Vite preview.
 
 ## Layout và route (T26)
 

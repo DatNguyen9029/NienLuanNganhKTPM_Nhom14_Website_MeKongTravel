@@ -3,6 +3,7 @@ import { EnvironmentOutlined } from '@ant-design/icons'
 import { Link, useLocation } from 'react-router-dom'
 import DestinationImage from './DestinationImage'
 import { formatCost } from './destination-utils'
+import { getDestinationCover } from './destination-images.js'
 
 export default function DestinationCard({ destination, backTo }) {
   const location = useLocation()
@@ -18,7 +19,7 @@ export default function DestinationCard({ destination, backTo }) {
       <Card
         className="destination-card"
         hoverable
-        cover={<DestinationImage src={destination.DD_HINH_ANH_URL} alt={destination.DD_TEN} />}
+        cover={<DestinationImage src={getDestinationCover(destination)} alt={destination.DD_TEN} />}
       >
         <Tag color="blue" className="destination-card-type">{destination.LDD_TEN}</Tag>
         <h3 className="destination-card-title">{destination.DD_TEN}</h3>

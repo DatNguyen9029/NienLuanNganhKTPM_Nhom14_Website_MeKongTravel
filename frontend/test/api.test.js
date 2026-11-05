@@ -37,6 +37,16 @@ const errorAdapter = (status, data, code) => async (config) => {
   throw error
 }
 
+test('API client mặc định dùng /api cùng origin để đi qua Vite proxy', async () => {
+  const client = createApiClient({
+    storage: createStorage(),
+    adapter: responseAdapter(200, { success: true, data: { destinations: [] } }),
+  })
+  const response = await client.get('/destinations')
+  assert.equal(response.config.baseURL, '/api')
+  assert.deepEqual(response.data, { destinations: [] })
+})
+
 test('API client gắn Bearer token và unwrap success/data', async () => {
   const storage = createStorage({ accessToken: 'test-token' })
   const api = createApiClient({

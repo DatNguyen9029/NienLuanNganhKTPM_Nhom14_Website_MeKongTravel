@@ -19,7 +19,7 @@ export function unwrapApiResponse(response) {
 }
 
 export function createApiClient({
-  baseURL = import.meta.env?.VITE_API_BASE_URL || 'http://localhost:3000/api',
+  baseURL = import.meta.env?.VITE_API_BASE_URL || '/api',
   timeout = 15000,
   storage = globalThis.localStorage,
   onUnauthorized = notifyAuthExpired,
