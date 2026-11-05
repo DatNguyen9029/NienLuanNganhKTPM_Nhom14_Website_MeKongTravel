@@ -7,7 +7,7 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), 'API_PROXY_TARGET')
   const proxy = {
     '/api': {
-      target: process.env.API_PROXY_TARGET || env.API_PROXY_TARGET || 'http://localhost:3001',
+      target: process.env.API_PROXY_TARGET || env.API_PROXY_TARGET || 'http://localhost:3000',
       changeOrigin: true,
     },
   }

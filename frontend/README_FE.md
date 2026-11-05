@@ -10,7 +10,7 @@ npm install
 npm run dev
 ```
 
-API base URL mặc định: `/api`; Vite dev/preview proxy tới `http://localhost:3001`. Đổi backend qua `API_PROXY_TARGET` trong `.env.local` rồi khởi động lại Vite, hoặc dùng `VITE_API_BASE_URL` đầy đủ. Production cần reverse proxy `/api` hoặc URL API cấu hình lúc build. Không đặt Gemini/API key, JWT secret hay thông tin database trong biến `VITE_*`. Xem [README_BE.md](../backend/README_BE.md) để biết endpoint và contract API đầy đủ.
+API base URL mặc định: `/api`; Vite dev/preview proxy tới `http://localhost:3000`, khớp cổng mặc định của backend. Đổi backend qua `API_PROXY_TARGET` trong `.env.local` rồi khởi động lại Vite, hoặc dùng `VITE_API_BASE_URL` đầy đủ. Các luồng kiểm thử T50 có thể dùng cổng riêng `3001`. Production cần reverse proxy `/api` hoặc URL API cấu hình lúc build. Không đặt Gemini/API key, JWT secret hay thông tin database trong biến `VITE_*`. Xem [README_BE.md](../backend/README_BE.md) để biết endpoint và contract API đầy đủ.
 
 ### Xem trước ảnh điểm đến (chỉ development)
 
