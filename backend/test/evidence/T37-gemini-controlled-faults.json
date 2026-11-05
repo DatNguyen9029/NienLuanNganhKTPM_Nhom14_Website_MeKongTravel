@@ -1,0 +1,68 @@
+{
+  "task": "T37 Gemini controlled fault testing",
+  "timestampLocal": "2026-11-04",
+  "method": "Limited live Gemini requests for success, malformed text, and invalid-model provider error; mocked fault injection for timeout, 429, and quota",
+  "cases": [
+    {
+      "id": "success",
+      "injection": "Live Gemini smoke: prompt 'Reply with exactly: T37_LIVE_OK'; maxOutputTokens=16",
+      "backend": "PASS: Gemini returned T37_LIVE_OK through callGemini; itinerary success path also covered by service unit test",
+      "ui": "PASS: success rendering path retained; live request exercised provider adapter, not browser UI",
+      "secretCheck": "PASS: API key not logged or stored in evidence"
+    },
+    {
+      "id": "timeout",
+      "injection": "Fault injection: Gemini generateContent promise never resolves (not induced live; client abort does not cancel server generation and can still incur usage)",
+      "backend": "PASS: AI_TIMEOUT, HTTP 504",
+      "ui": "PASS: actionable timeout message and retry action available",
+      "secretCheck": "PASS: no key or provider payload in error"
+    },
+    {
+      "id": "rate_limit_429",
+      "injection": "Fault injection: provider responds HTTP 429 rate limit; not induced live to avoid consuming production quota",
+      "backend": "PASS: AI_RATE_LIMIT, HTTP 429",
+      "ui": "PASS: wait and retry guidance; retry action available",
+      "secretCheck": "PASS: provider details omitted"
+    },
+    {
+      "id": "quota",
+      "injection": "Fault injection: provider error reports quota exceeded; not induced live to avoid exhausting production quota",
+      "backend": "PASS: AI_QUOTA_EXCEEDED, HTTP 429; provider message is not propagated",
+      "ui": "PASS: quota/rate limit guidance and retry action available",
+      "secretCheck": "PASS: injected message contained sentinel key and response did not"
+    },
+    {
+      "id": "provider_error",
+      "injection": "Live Gemini request with nonexistent model returned HTTP 404; provider-error 5xx path also fault-injected",
+      "backend": "PASS: live invalid-model response confirms provider rejection; service mapping to AI_PROVIDER_ERROR/502 confirmed by contract test",
+      "ui": "PASS: generic provider failure message and retry action available",
+      "secretCheck": "PASS: arbitrary provider message is not displayed"
+    },
+    {
+      "id": "invalid_json",
+      "injection": "Live Gemini prompted to return exact plain text T37_NOT_JSON; response length 12 and JSON.parse failed; malformed output also covered by service fault injection",
+      "backend": "PASS: service maps malformed JSON to AI_PARSE_ERROR/502; only output length is logged",
+      "ui": "PASS: invalid itinerary data message and retry action available",
+      "secretCheck": "PASS: raw model output is not written to logs or client response"
+    }
+  ],
+  "verification": {
+    "liveGemini": {
+      "timestampUtc": "2026-11-04T12:30Z",
+      "model": "gemini-3.5-flash-lite",
+      "result": "PASS: T37_LIVE_OK",
+      "callAttempts": 4,
+      "providerResponsesReceived": 3,
+      "cases": ["success smoke", "non-JSON text response", "nonexistent model HTTP 404"],
+      "quotaFaultsInduced": false
+    },
+    "backendCommand": "npm test",
+    "backendResult": "PASS: full suite 95 tests, 0 failed; then focused AI contract suite 19 tests, 0 failed",
+    "frontendCommand": "npm test",
+    "frontendResult": "PASS: 26 tests, 0 failed",
+    "uiScope": "UI error mapping helper unit tested; retry button is present in ItineraryRequestPage and resubmits the last request. No browser session was used.",
+    "contractTest": "PASS: middleware responses asserted for timeout, 429, quota, invalid JSON, and provider error codes/statuses",
+    "limitation": "No separate Gemini test key was configured. Timeout, 429, and quota remain fault-injected: live timeout can still incur generation charges, and deliberately inducing 429/quota risks production quota. Live provider error was HTTP 404 from an intentionally nonexistent model, not a 5xx outage."
+  },
+  "redactions": ["API key", "provider details", "user identity", "authorization token"]
+}

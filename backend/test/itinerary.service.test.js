@@ -3,6 +3,41 @@ const assert = require("node:assert/strict");
 
 const { createItineraryService } = require("../services/itinerary.service");
 
+test("DELETE chỉ xóa lịch trình của chủ sở hữu", async () => {
+  const deleted = [];
+  const service = createItineraryService({
+    itineraryRepository: {
+      deleteByIdAndUser: async (ltMa, ndMa) => {
+        deleted.push({ ltMa, ndMa });
+        return true;
+      },
+    },
+  });
+
+  assert.deepEqual(await service.deleteItinerary("user-1", "itinerary-1"), { deleted: true });
+  assert.deepEqual(deleted, [{ ltMa: "itinerary-1", ndMa: "user-1" }]);
+});
+
+test("DELETE phân biệt lịch trình không tồn tại và lịch trình của người khác", async () => {
+  const missingService = createItineraryService({
+    itineraryRepository: {
+      deleteByIdAndUser: async () => false,
+      findById: async () => null,
+    },
+  });
+  await assert.rejects(missingService.deleteItinerary("user-1", "missing"), (error) => error.statusCode === 404);
+
+  const forbiddenService = createItineraryService({
+    itineraryRepository: {
+      deleteByIdAndUser: async () => false,
+      findById: async () => ({ LT_MA: "itinerary-1" }),
+    },
+  });
+  await assert.rejects(forbiddenService.deleteItinerary("user-2", "itinerary-1"), (error) => (
+    error.statusCode === 403 && error.code === "ITINERARY_FORBIDDEN"
+  ));
+});
+
 test("PATCH chỉ cập nhật tên lịch trình không yêu cầu tinhThanhIds", async () => {
   const updatedFields = [];
   const notifications = [];

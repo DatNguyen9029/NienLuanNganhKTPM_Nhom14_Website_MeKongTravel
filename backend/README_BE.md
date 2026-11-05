@@ -59,7 +59,7 @@ Thời điểm trong các cột `DATETIME` được lưu theo UTC; kết nối M
 
 `POST /api/ai/itineraries/suggestions` yêu cầu JWT User. Backend lấy các địa điểm đang hoạt động trong tỉnh/thành đã chọn, gửi dữ liệu địa điểm cùng số ngày, số người, ngân sách, sở thích và mô tả thêm đến Gemini. AI chỉ được chọn mã địa điểm trong dữ liệu đó; Backend kiểm tra cấu trúc JSON, đủ số ngày, địa điểm hợp lệ và giờ tham quan không chồng lấn. Nếu địa điểm có giờ mở/đóng hợp lệ dạng `HH:mm`, Backend cũng từ chối lịch nằm ngoài khung giờ đó; giờ chưa được khai báo không bị suy đoán. Đề xuất chưa được lưu cho đến khi User xác nhận lưu lịch trình.
 
-Cấu hình `GEMINI_API_KEY`, `GEMINI_MODEL` (mặc định `gemini-3.8-flash`) và `AI_TIMEOUT_MS` (mặc định 90000 ms) trong `backend/.env`. Timeout áp dụng cho cả yêu cầu AI và kết nối SDK. SDK thử lại tối đa một lần cho lỗi mạng/HTTP 5xx tạm thời; lỗi 429 không tự thử lại để tránh tăng tiêu thụ hạn mức. Lỗi được phân loại bằng `AI_PROVIDER_ERROR`, `AI_CONFIGURATION_ERROR`, `AI_RATE_LIMIT` hoặc `AI_TIMEOUT`; không dùng lịch trình giả làm phương án thay thế.
+Cấu hình `GEMINI_API_KEY`, `GEMINI_MODEL` (mặc định `gemini-3.8-flash`) và `AI_TIMEOUT_MS` (mặc định 30000 ms) trong `backend/.env`. Timeout áp dụng cho cả yêu cầu AI và kết nối SDK. SDK thử lại tối đa một lần cho lỗi mạng/HTTP 5xx tạm thời; lỗi 429 không tự thử lại để tránh tăng tiêu thụ hạn mức. Lỗi được phân loại bằng `AI_PROVIDER_ERROR`, `AI_CONFIGURATION_ERROR`, `AI_RATE_LIMIT` hoặc `AI_TIMEOUT`; không dùng lịch trình giả làm phương án thay thế.
 
 ### JWT và phân quyền (T23)
 

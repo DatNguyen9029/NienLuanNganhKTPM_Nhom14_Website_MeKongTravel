@@ -16,17 +16,17 @@ import {
   closestCenter,
   DndContext,
   PointerSensor,
+  useDroppable,
   useSensor,
   useSensors,
 } from '@dnd-kit/core'
 import {
-  arrayMove,
   SortableContext,
   useSortable,
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ErrorState } from '../../components/AsyncState'
 import { fetchDestinationsForProvinces } from '../../lib/itinerary-api'
 import { fetchItinerary, updateItinerary } from '../../lib/itinerary-api'
@@ -34,6 +34,7 @@ import {
   buildUpdateItineraryPayload,
   formatItineraryBudget,
   formatItineraryDate,
+  moveItinerarySpot,
   toItineraryFormValues,
 } from './itinerary-utils'
 import './Itineraries.css'
@@ -81,7 +82,8 @@ function SortableSpot({ spot, index, destinations, dayNumber, totalDays, daySpot
           optionFilterProp="label"
           options={destinations.map((destination) => ({
             value: destination.DD_MA,
-            label: `${destination.DD_TEN} · ${destination.TT_TEN}`,
+            label: `${destination.DD_TEN}${destination.DD_TRANG_THAI === 'NGUNG_SU_DUNG' ? ' · Ngừng sử dụng' : ` · ${destination.TT_TEN}`}`,
+            disabled: destination.DD_TRANG_THAI === 'NGUNG_SU_DUNG',
           }))}
           onChange={(value) => onChange({ ...spot, diaDiemMa: value })}
         />
@@ -122,6 +124,15 @@ function SortableSpot({ spot, index, destinations, dayNumber, totalDays, daySpot
   )
 }
 
+function DroppableItineraryDay({ dayKey, children }) {
+  const { isOver, setNodeRef } = useDroppable({ id: dayKey })
+  return (
+    <div ref={setNodeRef} className={`itinerary-day-drop-zone${isOver ? ' itinerary-day-drop-zone-over' : ''}`}>
+      {children}
+    </div>
+  )
+}
+
 function ItineraryEditor({ itinerary, onCancel, onSaved }) {
   const [form] = Form.useForm()
   const initialValues = useMemo(() => toItineraryFormValues(itinerary), [itinerary])
@@ -142,6 +153,17 @@ function ItineraryEditor({ itinerary, onCancel, onSaved }) {
     () => new Map(destinations.map((destination) => [destination.DD_MA, destination])),
     [destinations],
   )
+  const editorDestinations = useMemo(() => {
+    const availableIds = new Set(destinations.map((destination) => destination.DD_MA))
+    const retainedUnavailable = (itinerary.ngayLichTrinh ?? [])
+      .flatMap((day) => day.diemThamQuan ?? [])
+      .map((spot) => spot.diaDiem)
+      .filter((destination) => (
+        destination?.DD_TRANG_THAI === 'NGUNG_SU_DUNG' && !availableIds.has(destination.DD_MA)
+      ))
+      .map((destination) => ({ ...destination, TT_TEN: 'Hiện không khả dụng' }))
+    return [...destinations, ...retainedUnavailable]
+  }, [destinations, itinerary])
 
   useEffect(() => {
     form.setFieldsValue(initialValues)
@@ -180,17 +202,10 @@ function ItineraryEditor({ itinerary, onCancel, onSaved }) {
     })
   }
 
-  const reorderDaySpots = (dayIndex, event) => {
+  const reorderDaySpots = (event) => {
     const { active, over } = event
     if (!over || active.id === over.id) return
-    setDays((current) => current.map((day, index) => {
-      if (index !== dayIndex) return day
-      const oldIndex = day.spots.findIndex((spot) => spot.key === active.id)
-      const newIndex = day.spots.findIndex((spot) => spot.key === over.id)
-      return oldIndex < 0 || newIndex < 0
-        ? day
-        : { ...day, spots: arrayMove(day.spots, oldIndex, newIndex) }
-    }))
+    setDays((current) => moveItinerarySpot(current, active.id, over.id))
   }
 
   const addDay = () => {
@@ -257,38 +272,39 @@ function ItineraryEditor({ itinerary, onCancel, onSaved }) {
         <Space className="itinerary-editor-actions" wrap>
           <Button onClick={addDay} disabled={days.length >= 7}>Thêm ngày</Button>
         </Space>
-        {days.map((day, dayIndex) => (
-          <Card
-            key={day.key}
-            className="itinerary-editor-day"
-            title={`Ngày ${dayIndex + 1}`}
-            extra={<Button danger disabled={days.length <= 1} onClick={() => removeDay(dayIndex)}>Xóa ngày</Button>}
-          >
-            <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={(event) => reorderDaySpots(dayIndex, event)}>
-              <SortableContext items={day.spots.map((spot) => spot.key)} strategy={verticalListSortingStrategy}>
-                {day.spots.map((spot, spotIndex) => (
-                  <SortableSpot
-                    key={spot.key}
-                    spot={spot}
-                    index={spotIndex}
-                    dayNumber={dayIndex + 1}
-                    totalDays={days.length}
-                    daySpotCount={day.spots.length}
-                    destinations={destinations}
-                    onChange={(updatedSpot) => updateDay(dayIndex, spotIndex, updatedSpot)}
-                    onRemove={() => removeSpot(dayIndex, spotIndex)}
-                    onMove={(targetDay) => moveSpot(dayIndex, spotIndex, targetDay)}
-                  />
-                ))}
-              </SortableContext>
-            </DndContext>
-            <Button className="itinerary-add-spot" onClick={() => setDays((current) => current.map((entry, index) => (
-              index === dayIndex ? { ...entry, spots: [...entry.spots, newSpot()] } : entry
-            )))}>Thêm địa điểm</Button>
-          </Card>
-        ))}
+        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={reorderDaySpots}>
+          {days.map((day, dayIndex) => (
+            <DroppableItineraryDay key={day.key} dayKey={day.key}>
+              <Card
+                className="itinerary-editor-day"
+                title={`Ngày ${dayIndex + 1}`}
+                extra={<Button danger disabled={days.length <= 1} onClick={() => removeDay(dayIndex)}>Xóa ngày</Button>}
+              >
+                <SortableContext items={day.spots.map((spot) => spot.key)} strategy={verticalListSortingStrategy}>
+                  {day.spots.map((spot, spotIndex) => (
+                    <SortableSpot
+                      key={spot.key}
+                      spot={spot}
+                      index={spotIndex}
+                      dayNumber={dayIndex + 1}
+                      totalDays={days.length}
+                      daySpotCount={day.spots.length}
+                      destinations={editorDestinations}
+                      onChange={(updatedSpot) => updateDay(dayIndex, spotIndex, updatedSpot)}
+                      onRemove={() => removeSpot(dayIndex, spotIndex)}
+                      onMove={(targetDay) => moveSpot(dayIndex, spotIndex, targetDay)}
+                    />
+                  ))}
+                </SortableContext>
+                <Button className="itinerary-add-spot" onClick={() => setDays((current) => current.map((entry, index) => (
+                  index === dayIndex ? { ...entry, spots: [...entry.spots, newSpot()] } : entry
+                )))}>Thêm địa điểm</Button>
+              </Card>
+            </DroppableItineraryDay>
+          ))}
+        </DndContext>
         {error && <Alert className="itinerary-form-alert" type="error" showIcon title="Không thể lưu thay đổi" description={error} />}
-        <Space wrap>
+        <Space wrap className="itinerary-editor-footer">
           <Button onClick={onCancel}>Hủy</Button>
           <Button type="primary" htmlType="submit" loading={saving} disabled={loadingDestinations}>Lưu thay đổi</Button>
         </Space>
@@ -375,16 +391,30 @@ export default function ItineraryDetailPage() {
           {(itinerary.ngayLichTrinh ?? []).map((day, index) => (
             <Card className="page-card itinerary-day-card" key={day.NLT_MA} title={`Ngày ${day.NLT_SO_THU_TU ?? index + 1}`}>
               {day.diemThamQuan.map((spot) => (
-                <div className="itinerary-spot" key={spot.DTQ_MA}>
+                <div
+                  className={`itinerary-spot${spot.diaDiem.DD_TRANG_THAI === 'NGUNG_SU_DUNG' ? ' itinerary-spot-suspended' : ''}`}
+                  key={spot.DTQ_MA}
+                >
                   <div className="itinerary-spot-time">
                     {String(spot.DTQ_GIO_BAT_DAU).slice(0, 5)} – {String(spot.DTQ_GIO_KET_THUC).slice(0, 5)}
                   </div>
                   <div>
-                    <Typography.Title level={4}>{spot.diaDiem.DD_TEN}</Typography.Title>
+                    <Typography.Title level={4}>
+                      {spot.diaDiem.DD_TRANG_THAI === 'NGUNG_SU_DUNG' ? (
+                        spot.diaDiem.DD_TEN
+                      ) : (
+                        <Link
+                          to={`/destinations/${encodeURIComponent(spot.diaDiem.DD_MA)}`}
+                          state={{ from: `/itineraries/${encodeURIComponent(id)}` }}
+                        >
+                          {spot.diaDiem.DD_TEN}
+                        </Link>
+                      )}
+                    </Typography.Title>
                     <Typography.Text type="secondary">{spot.diaDiem.DD_DIA_CHI}</Typography.Text>
                     {spot.DTQ_LY_DO && <Typography.Paragraph>{spot.DTQ_LY_DO}</Typography.Paragraph>}
                     {spot.diaDiem.DD_TRANG_THAI === 'NGUNG_SU_DUNG' && (
-                      <Tag color="orange">Địa điểm hiện đã ngừng sử dụng</Tag>
+                      <Tag color="red">Địa điểm hiện đã ngừng sử dụng</Tag>
                     )}
                   </div>
                 </div>

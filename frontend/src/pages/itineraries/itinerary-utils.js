@@ -3,7 +3,7 @@ import { formatVietnamDate } from '../../lib/date-time.js'
 export const MAX_PROVINCES = 3
 export const MAX_DAYS = 7
 export const MAX_TRAVELERS = 50
-export const MAX_INTERESTS = 10
+export const MAX_INTERESTS = 5
 
 export function getSuggestionErrorMessage(error) {
   if (error?.kind === 'timeout' || error?.code === 'AI_TIMEOUT') {
@@ -53,6 +53,36 @@ export function mapSuggestionDays(suggestion, destinations) {
       }
     }),
   }))
+}
+
+export function isValidItinerarySuggestion(suggestion, expectedDays) {
+  if (
+    !suggestion ||
+    suggestion.soNgay !== expectedDays ||
+    !Array.isArray(suggestion.lichTrinh) ||
+    suggestion.lichTrinh.length !== expectedDays
+  ) return false
+
+  const timeToMinutes = (value) => {
+    if (typeof value !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(value)) return null
+    return Number(value.slice(0, 2)) * 60 + Number(value.slice(3))
+  }
+
+  return suggestion.lichTrinh.every((day, dayIndex) => {
+    if (day?.thuTu !== dayIndex + 1 || !Array.isArray(day.diaDiem) || day.diaDiem.length === 0) return false
+    const seenIds = new Set()
+    let previousEnd = -1
+
+    return day.diaDiem.every((spot) => {
+      if (typeof spot?.maDiaDiem !== 'string' || !spot.maDiaDiem || seenIds.has(spot.maDiaDiem)) return false
+      const start = timeToMinutes(spot.gioBatDau)
+      const end = timeToMinutes(spot.gioKetThuc)
+      if (start === null || end === null || start >= end || start < previousEnd) return false
+      seenIds.add(spot.maDiaDiem)
+      previousEnd = end
+      return true
+    })
+  })
 }
 
 export function buildCreateItineraryPayload({ title, request, suggestion }) {
@@ -108,6 +138,31 @@ export function reorderItems(items, activeId, overId) {
   const next = [...items]
   const [moved] = next.splice(from, 1)
   next.splice(to, 0, moved)
+  return next
+}
+
+export function moveItinerarySpot(days, activeId, overId) {
+  const sourceDayIndex = days.findIndex((day) => day.spots.some((spot) => spot.key === activeId))
+  const targetDayIndex = days.findIndex((day) => (
+    day.key === overId || day.spots.some((spot) => spot.key === overId)
+  ))
+  if (sourceDayIndex < 0 || targetDayIndex < 0) return days
+
+  const sourceSpotIndex = days[sourceDayIndex].spots.findIndex((spot) => spot.key === activeId)
+  if (sourceDayIndex !== targetDayIndex && days[sourceDayIndex].spots.length <= 1) return days
+
+  const next = days.map((day) => ({ ...day, spots: [...day.spots] }))
+  if (sourceDayIndex === targetDayIndex) {
+    const targetSpotIndex = next[targetDayIndex].spots.findIndex((spot) => spot.key === overId)
+    if (targetSpotIndex < 0 || sourceSpotIndex === targetSpotIndex) return days
+    const [spot] = next[sourceDayIndex].spots.splice(sourceSpotIndex, 1)
+    next[sourceDayIndex].spots.splice(targetSpotIndex, 0, spot)
+    return next
+  }
+
+  const [spot] = next[sourceDayIndex].spots.splice(sourceSpotIndex, 1)
+  const targetSpotIndex = next[targetDayIndex].spots.findIndex((item) => item.key === overId)
+  next[targetDayIndex].spots.splice(targetSpotIndex < 0 ? next[targetDayIndex].spots.length : targetSpotIndex, 0, spot)
   return next
 }
 

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Alert, Button, Card, Form, Input, InputNumber, Select, Space, Spin, Tag, Typography } from 'antd'
-import { useNavigate } from 'react-router-dom'
+import { Alert, Button, Card, Col, Form, Input, InputNumber, Row, Select, Space, Spin, Tag, Typography } from 'antd'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { EmptyState, ErrorState } from '../../components/AsyncState'
 import { fetchProvinces } from '../../lib/destination-api'
 import {
@@ -11,33 +11,75 @@ import {
 import {
   buildCreateItineraryPayload,
   getSuggestionErrorMessage,
+  isValidItinerarySuggestion,
+  MAX_INTERESTS,
   mapSuggestionDays,
   toSuggestionRequest,
 } from './itinerary-utils'
 import './Itineraries.css'
 const interestOptions = [
-  'Ẩm thực địa phương',
-  'Chợ nổi',
-  'Văn hóa - lịch sử',
+  'Ẩm thực',
+  'Bãi biển',
+  'Cắm trại',
+  'Cà phê',
+  'Chăm sóc sức khỏe',
+  'Chụp ảnh',
+  'Công viên',
+  'Du lịch cộng đồng',
+  'Đi bộ khám phá',
+  'Giải trí về đêm',
+  'Làng nghề',
+  'Mua sắm',
+  'Nghỉ dưỡng',
+  'Quan sát động vật',
   'Tâm linh',
   'Thiên nhiên',
-  'Du lịch sinh thái',
-  'Trải nghiệm sông nước',
-  'Nghỉ dưỡng',
-  'Chụp ảnh',
-]
+  'Thể thao ngoài trời',
+  'Văn hóa',
+  'Vườn trái cây',
+  'Vui chơi giải trí',
+].sort((a, b) => a.localeCompare(b, 'vi'))
+const ITINERARY_RETURN_DRAFT_KEY = 'itinerary-create-return-draft'
+const ITINERARY_RETURN_DRAFT_TTL = 30 * 60 * 1000
+
+const readReturnDraft = (location) => {
+  try {
+    const serializedDraft = window.sessionStorage.getItem(ITINERARY_RETURN_DRAFT_KEY)
+    if (!serializedDraft) return null
+    const draft = JSON.parse(serializedDraft)
+    const shouldRestore = location.state?.restoreItinerary === true || location.key === draft.originKey
+    if (
+      !shouldRestore ||
+      Date.now() - draft.savedAt > ITINERARY_RETURN_DRAFT_TTL ||
+      !Array.isArray(draft.request?.tinhThanhIds) ||
+      !isValidItinerarySuggestion(draft.suggestion, draft.request.soNgay)
+    ) return null
+    return {
+      ...draft,
+      formValues: draft.formValues && typeof draft.formValues === 'object' && !Array.isArray(draft.formValues)
+        ? draft.formValues
+        : {},
+      destinations: Array.isArray(draft.destinations) ? draft.destinations : [],
+    }
+  } catch {
+    return null
+  }
+}
 
 export default function ItineraryCreatePage() {
   const [form] = Form.useForm()
+  const itineraryName = Form.useWatch('ten', form)
+  const location = useLocation()
   const navigate = useNavigate()
+  const [returnDraft] = useState(() => readReturnDraft(location))
   const [provinces, setProvinces] = useState([])
   const [provinceError, setProvinceError] = useState(null)
   const [loadingProvinces, setLoadingProvinces] = useState(true)
   const [generating, setGenerating] = useState(false)
   const [saving, setSaving] = useState(false)
-  const [suggestion, setSuggestion] = useState(null)
-  const [request, setRequest] = useState(null)
-  const [destinations, setDestinations] = useState([])
+  const [suggestion, setSuggestion] = useState(returnDraft?.suggestion ?? null)
+  const [request, setRequest] = useState(returnDraft?.request ?? null)
+  const [destinations, setDestinations] = useState(returnDraft?.destinations ?? [])
   const [destinationError, setDestinationError] = useState(null)
   const [error, setError] = useState(null)
   const provinceOptions = useMemo(() => provinces.map((province) => ({
@@ -45,6 +87,13 @@ export default function ItineraryCreatePage() {
     label: province.TT_TEN,
   })), [provinces])
   const days = useMemo(() => mapSuggestionDays(suggestion, destinations), [destinations, suggestion])
+  const estimatedCost = useMemo(() => {
+    const destinationsById = new Map(destinations.map((destination) => [destination.DD_MA, destination]))
+    return (suggestion?.lichTrinh ?? []).reduce((total, day) => total + (day.diaDiem ?? []).reduce((dayTotal, spot) => {
+      const cost = Number(destinationsById.get(spot.maDiaDiem)?.DD_CHI_PHI_THAM_KHAO)
+      return dayTotal + (Number.isFinite(cost) ? cost * (request?.soNguoi ?? 1) : 0)
+    }, 0), 0)
+  }, [destinations, request, suggestion])
   const provinceNames = useMemo(() => {
     const names = new Map(provinces.map((province) => [province.TT_MA, province.TT_TEN]))
     return (request?.tinhThanhIds ?? []).map((id) => names.get(id)).filter(Boolean)
@@ -71,6 +120,15 @@ export default function ItineraryCreatePage() {
     return () => { active = false }
   }, [])
 
+  useEffect(() => {
+    try {
+      window.sessionStorage.removeItem(ITINERARY_RETURN_DRAFT_KEY)
+    } catch {
+      // Storage may be unavailable in private browsing; rendering the form still works.
+    }
+    if (returnDraft) form.setFieldsValue(returnDraft.formValues ?? {})
+  }, [form, returnDraft])
+
   const generate = async (values) => {
     const normalized = toSuggestionRequest(values)
     setGenerating(true)
@@ -81,12 +139,13 @@ export default function ItineraryCreatePage() {
     setDestinationError(null)
     try {
       const result = await fetchItinerarySuggestion(normalized)
+      if (!isValidItinerarySuggestion(result, normalized.soNgay)) {
+        const invalidResponse = new Error('AI trả về lịch trình chưa đầy đủ hoặc không hợp lệ.')
+        invalidResponse.code = 'AI_PARSE_ERROR'
+        throw invalidResponse
+      }
       setSuggestion(result)
       setRequest(normalized)
-      if (!form.getFieldValue('ten')) {
-        const names = normalized.tinhThanhIds.map((id) => provinceOptions.find((option) => option.value === id)?.label).filter(Boolean)
-        form.setFieldValue('ten', `Hành trình ${names.join(' - ')}`.slice(0, 150))
-      }
       try {
         setDestinations(await fetchDestinationsForProvinces(normalized.tinhThanhIds))
       } catch (lookupError) {
@@ -104,7 +163,7 @@ export default function ItineraryCreatePage() {
     setSaving(true)
     setError(null)
     try {
-      const title = form.getFieldValue('ten') || `Hành trình ${provinceNames.join(' - ')}`
+      const title = form.getFieldValue('ten')
       const saved = await createItinerary(buildCreateItineraryPayload({ title, request, suggestion }))
       const id = saved?.LT_MA ?? saved?.itinerary?.LT_MA
       if (!id) throw new Error('Backend chưa trả mã lịch trình đã lưu. Vui lòng tải lại danh sách trước khi thử lại.')
@@ -113,6 +172,24 @@ export default function ItineraryCreatePage() {
       setError(saveError?.message || 'Không thể lưu lịch trình. Vui lòng thử lại.')
     } finally {
       setSaving(false)
+    }
+  }
+
+  const preserveSuggestionForReturn = () => {
+    try {
+      const destinationIds = new Set((suggestion?.lichTrinh ?? []).flatMap((day) => (
+        (day.diaDiem ?? []).map((spot) => spot.maDiaDiem)
+      )))
+      window.sessionStorage.setItem(ITINERARY_RETURN_DRAFT_KEY, JSON.stringify({
+        savedAt: Date.now(),
+        originKey: location.key,
+        formValues: form.getFieldsValue(true),
+        suggestion,
+        request,
+        destinations: destinations.filter((destination) => destinationIds.has(destination.DD_MA)),
+      }))
+    } catch {
+      // If storage is unavailable, UC-07 still opens; only state restoration is skipped.
     }
   }
 
@@ -128,6 +205,8 @@ export default function ItineraryCreatePage() {
         <Button onClick={() => navigate('/itineraries')}>Lịch trình đã lưu</Button>
       </div>
 
+      <Row gutter={[16, 16]} className="itinerary-create-layout">
+        <Col xs={24} lg={7}>
       <Card className="page-card itinerary-request-card">
         {provinceError ? (
           <ErrorState title="Không tải được tỉnh/thành" description={provinceError.message} onRetry={loadProvinces} />
@@ -135,7 +214,7 @@ export default function ItineraryCreatePage() {
           <Form
             form={form}
             layout="vertical"
-            initialValues={{ soNgay: 2, soNguoi: 2, soThich: [] }}
+            initialValues={{ ten: '', soNgay: 2, soNguoi: 2, soThich: [] }}
             onFinish={generate}
             onValuesChange={(changedValues) => {
               if (Object.keys(changedValues).some((key) => key !== 'ten')) {
@@ -145,6 +224,9 @@ export default function ItineraryCreatePage() {
               }
             }}
           >
+            <Form.Item label="Tên lịch trình" name="ten" rules={[{ required: true, whitespace: true, message: 'Nhập tên lịch trình.' }, { max: 150, message: 'Tên lịch trình tối đa 150 ký tự.' }]}>
+              <Input aria-label="Tên lịch trình" maxLength={150} placeholder="Ví dụ: Khám phá miền Tây" />
+            </Form.Item>
             <Form.Item
               label="Tỉnh/thành muốn khám phá"
               name="tinhThanhIds"
@@ -165,25 +247,33 @@ export default function ItineraryCreatePage() {
                 optionFilterProp="label"
               />
             </Form.Item>
-            <div className="itinerary-form-grid">
+            <div className="itinerary-create-fields">
               <Form.Item label="Số ngày" name="soNgay" rules={[{ required: true, message: 'Nhập số ngày.' }]}>
                 <InputNumber min={1} max={7} precision={0} aria-label="Số ngày" style={{ width: '100%' }} />
               </Form.Item>
               <Form.Item label="Số người" name="soNguoi" rules={[{ required: true, message: 'Nhập số người.' }]}>
                 <InputNumber min={1} max={50} precision={0} aria-label="Số người" style={{ width: '100%' }} />
               </Form.Item>
-              <Form.Item label="Ngân sách (VNĐ)" name="nganSach">
-                <InputNumber min={0} max={9999999999} precision={0} aria-label="Ngân sách" style={{ width: '100%' }} placeholder="Không bắt buộc" />
+              <Form.Item
+                className="itinerary-budget-field"
+                label="Ngân sách (VNĐ)"
+                name="nganSach"
+                rules={[{
+                  validator: (_, value) => value == null || value === '' || Number(value) >= 100000
+                    ? Promise.resolve()
+                    : Promise.reject(new Error('Ngân sách tối thiểu là 100.000đ.')),
+                }]}
+              >
+                <InputNumber min={100000} max={9999999999} precision={0} step={100000} aria-label="Ngân sách" style={{ width: '100%' }} placeholder="Không bắt buộc" />
               </Form.Item>
             </div>
             <Form.Item label="Sở thích" name="soThich">
               <Select
-                mode="tags"
+                mode="multiple"
                 aria-label="Sở thích"
-                placeholder="Chọn hoặc nhập sở thích"
+                placeholder="Chọn các sở thích phù hợp"
                 options={interestOptions.map((value) => ({ value, label: value }))}
-                maxCount={10}
-                tokenSeparators={[',']}
+                maxCount={MAX_INTERESTS}
               />
             </Form.Item>
             <Form.Item
@@ -193,36 +283,40 @@ export default function ItineraryCreatePage() {
             >
               <Input.TextArea aria-label="Mô tả thêm" rows={3} maxLength={1000} showCount placeholder="Ví dụ: ưu tiên lịch trình nhẹ nhàng, tránh di chuyển xa..." />
             </Form.Item>
-            <Form.Item label="Tên lịch trình (có thể đổi trước khi lưu)" name="ten" rules={[{ max: 150, message: 'Tên lịch trình tối đa 150 ký tự.' }]}>
-              <Input aria-label="Tên lịch trình" maxLength={150} placeholder="Tự tạo theo tỉnh/thành đã chọn" />
-            </Form.Item>
-            {error && <Alert className="itinerary-form-alert" type="error" showIcon title="Chưa hoàn tất" description={error} />}
-            <Button type="primary" htmlType="submit" loading={generating} disabled={loadingProvinces || Boolean(provinceError)}>
-              Tạo đề xuất lịch trình
+            <Button type="primary" htmlType="submit" block loading={generating} disabled={loadingProvinces || Boolean(provinceError)}>
+              Tạo lịch trình
             </Button>
           </Form>
         )}
       </Card>
-
-      {generating && (
-        <Card className="page-card itinerary-progress" aria-live="polite">
-          <Spin />
-          <span>AI đang đối chiếu địa điểm và xây dựng lịch trình. Có thể mất đến khoảng 90 giây.</span>
-        </Card>
-      )}
-
-      {suggestion && (
+        </Col>
+        <Col xs={24} lg={17}>
         <section className="itinerary-suggestion" aria-labelledby="suggestion-title">
+          <Card className="page-card itinerary-result-card">
           <div className="itinerary-section-heading">
             <div>
-              <Typography.Title level={2} id="suggestion-title">Đề xuất của bạn</Typography.Title>
-              <Typography.Paragraph>Đây là gợi ý tham khảo; lịch trình chỉ được lưu khi bạn chủ động chọn lưu.</Typography.Paragraph>
+              <Typography.Title level={2} id="suggestion-title">{itineraryName || 'Đề xuất lịch trình'}</Typography.Title>
+              <Typography.Paragraph>{request ? `${request.soNgay} ngày · ${provinceNames.join(' · ')}` : 'Điền yêu cầu chuyến đi để xem gợi ý tại đây.'}</Typography.Paragraph>
             </div>
-            <Space>
-              <Tag color="blue">{suggestion.soNgay} ngày</Tag>
-              <Tag>{provinceNames.join(' · ')}</Tag>
-            </Space>
+            {request && <Space wrap><Tag color="blue">{suggestion?.soNgay} ngày</Tag><Tag>{provinceNames.join(' · ')}</Tag></Space>}
           </div>
+          {generating && <Alert className="itinerary-result-alert" type="info" showIcon message={<Space><Spin size="small" />AI đang xây dựng lịch trình… (tối đa 30 giây)</Space>} />}
+          {error && !suggestion && <Alert
+            className="itinerary-result-alert"
+            type="error"
+            showIcon
+            message={error}
+            action={<Button type="link" onClick={() => form.submit()} disabled={generating}>Thử lại</Button>}
+          />}
+          {suggestion && estimatedCost > 0 && <Alert
+            className="itinerary-result-alert"
+            type={request?.nganSach != null && estimatedCost > request.nganSach ? 'warning' : 'info'}
+            showIcon
+            message={`Tổng chi phí tham khảo ${new Intl.NumberFormat('vi-VN').format(estimatedCost)} đ${request?.nganSach != null ? ` / ngân sách ${new Intl.NumberFormat('vi-VN').format(request.nganSach)} đ` : ''}`}
+            description="Ước tính theo giá tham khảo của địa điểm và số người; chi phí thực tế có thể thay đổi."
+          />}
+          {suggestion && <Typography.Paragraph type="secondary">Đây là gợi ý tham khảo; lịch trình chỉ được lưu khi bạn chủ động chọn lưu.</Typography.Paragraph>}
+          {!suggestion && !generating && <EmptyState description="Lịch trình gợi ý sẽ xuất hiện tại đây sau khi bạn tạo." />}
           {destinationError && (
             <Alert
               type="warning"
@@ -239,15 +333,21 @@ export default function ItineraryCreatePage() {
               }}>Tải lại địa điểm</Button>}
             />
           )}
-          {days.length === 0 ? (
-            <Card className="page-card"><EmptyState description="AI chưa trả về ngày tham quan nào." /></Card>
-          ) : days.map((day) => (
+          {suggestion && days.map((day) => (
             <Card className="page-card itinerary-day-card" key={day.dayNumber} title={`Ngày ${day.dayNumber}`}>
               {day.spots.map((spot) => (
                 <div className="itinerary-spot" key={`${day.dayNumber}-${spot.id}`}>
                   <div className="itinerary-spot-time">{spot.startTime} – {spot.endTime}</div>
                   <div>
-                    <Typography.Title level={4}>{spot.name}</Typography.Title>
+                    <Typography.Title level={4}>
+                      <Link
+                        to={`/destinations/${encodeURIComponent(spot.id)}`}
+                        state={{ from: '/itineraries/new' }}
+                        onClick={preserveSuggestionForReturn}
+                      >
+                        {spot.name}
+                      </Link>
+                    </Typography.Title>
                     <Typography.Text type="secondary">{[spot.address, spot.province, spot.type].filter(Boolean).join(' · ')}</Typography.Text>
                     {spot.reason && <Typography.Paragraph>{spot.reason}</Typography.Paragraph>}
                   </div>
@@ -255,10 +355,15 @@ export default function ItineraryCreatePage() {
               ))}
             </Card>
           ))}
-          {error && <Alert className="itinerary-form-alert" type="error" showIcon title="Không thể lưu lịch trình" description={error} />}
-          <Button type="primary" size="large" loading={saving} onClick={save}>Lưu lịch trình của tôi</Button>
+          {error && suggestion && <Alert className="itinerary-form-alert" type="error" showIcon title="Không thể lưu lịch trình" description={error} action={<Button type="link" onClick={save} disabled={saving}>Thử lưu lại</Button>} />}
+          {suggestion && <Space wrap className="itinerary-result-actions">
+            <Button size="large" onClick={() => form.submit()} loading={generating}>Tạo lại</Button>
+            <Button type="primary" size="large" loading={saving} onClick={save}>Lưu lịch trình</Button>
+          </Space>}
+          </Card>
         </section>
-      )}
+        </Col>
+      </Row>
     </>
   )
 }

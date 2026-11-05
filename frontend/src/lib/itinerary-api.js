@@ -2,7 +2,8 @@ import api from './api.js'
 import { fetchDestinations } from './destination-api.js'
 
 export async function fetchItinerarySuggestion(payload) {
-  const { data } = await api.post('/ai/itineraries/suggestions', payload)
+  // Backend kết thúc xử lý AI trong 30 giây; chừa 2 giây để lỗi/response truyền về UI.
+  const { data } = await api.post('/ai/itineraries/suggestions', payload, { timeout: 32000 })
   return data
 }
 
@@ -24,6 +25,10 @@ export async function fetchItinerary(id) {
 export async function updateItinerary(id, payload) {
   const { data } = await api.patch(`/itineraries/${encodeURIComponent(id)}`, payload)
   return data
+}
+
+export async function deleteItinerary(id) {
+  await api.delete(`/itineraries/${encodeURIComponent(id)}`)
 }
 
 export async function fetchDestinationsForProvinces(provinceIds) {
