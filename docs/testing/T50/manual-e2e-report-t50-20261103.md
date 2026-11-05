@@ -1,5 +1,7 @@
 # Báo cáo T50 – `t50-20261103t065352z-e392ef26`
 
+> Bảng dưới đây lưu kết quả lịch sử đến C1. Kết quả hiện tại sau FINAL PUSH ngày 2026-11-05 nằm trong [báo cáo Browser execution](./execution-report-20261105.md): 35 Pass, 0 Fail, 13 Blocked, 6 Not Run. MySQL strict/SELECT/tracker/cleanup dry-run xác minh đúng 3/14/8/5 và 8 file. Credential chưa giải mã được; không chạy integration có write.
+
 ## 1. Thông tin chung
 
 | Thuộc tính | Giá trị |

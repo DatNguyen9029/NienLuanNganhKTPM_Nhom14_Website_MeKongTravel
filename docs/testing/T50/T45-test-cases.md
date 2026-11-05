@@ -1,5 +1,7 @@
 # T50 – Test case T45: Admin quản lý và xử lý hỗ trợ
 
+> Cập nhật sau FINAL PUSH 2026-11-05: 15 Pass/0 Not Run. 05 và 15 bổ sung đủ Browser assertion bằng fault fixture, kết hợp B6 và bằng chứng API thật đã có. Ghi chú B6 về runtime chưa cài là lịch sử; xem [báo cáo execution](./execution-report-20261105.md).
+
 ## Phạm vi và dữ liệu chung
 
 - Task/UC: T45 / UC16.
@@ -103,8 +105,8 @@
 - **Kết quả mong đợi:** Tổng/số trang đúng; không client-side slicing; pageSize ≤100; không hiển thị trang rỗng sai sau khi tổng giảm.
 - **Loại kiểm thử:** Manual Browser E2E; Browser E2E tự động dự kiến.
 - **Bằng chứng:** Ảnh hai trang; query; ID test.
-- **Trạng thái:** Not Run.
-- **Ghi chú/Defect:** B6 đã tạo tối thiểu năm yêu cầu có RUN_ID và exact-ID trong manifest để tổng đạt 11. Backend/API test xác minh pageSize 10 trả trang 1/2 lần lượt 10/1 bản ghi, tổng 11, không trùng/thiếu ID; pageSize 20/50/100 hợp lệ, 101 trả 400 `VALIDATION_ERROR`; search, filter và search+filter trả đúng tổng. Unit test xác minh đổi search/filter/pageSize về trang 1 và tự điều chỉnh trang khi tổng giảm. Chưa có Browser E2E/ảnh/trace xác minh điều khiển phân trang và trường hợp tổng giảm trên UI, nên vẫn `Not Run`.
+- **Trạng thái:** Pass.
+- **Ghi chú/Defect:** B6 thật đã xác minh hai trang, pageSize10/20/50/100, bounds, search/filter và tập ID. FINAL PUSH Browser xác minh UI 10/20/50/100 reset trang, search+status, hai trang không trùng ID; fault fixture sau PATCH mock giảm tổng 30 xuống 5, UI tự về trang 1. Có screenshot/network trong `frontend/test-results/t50-final/`; không tạo yêu cầu DB mới, không dùng mock để chứng minh SQL.
 
 ## T50-45-06 – Drawer chi tiết và thông tin người gửi
 
@@ -164,8 +166,8 @@
 - **Kết quả mong đợi:** ADMIN và owner tải đúng file; outsider 403 `ATTACHMENT_FORBIDDEN`; missing 404; UI đọc được lỗi JSON dạng Blob; không expose thư mục upload.
 - **Loại kiểm thử:** Manual Browser E2E; Backend integration; Browser E2E tự động dự kiến.
 - **Bằng chứng:** Tên/kích thước/SHA-256; response lỗi; ảnh loading/feedback.
-- **Trạng thái:** Not Run.
-- **Ghi chú/Defect:** ADMIN đã tải PDF qua giao diện/API và mở file thành công. Backend GET-only B4 xác minh cùng PDF `30a224a7-740f-4e09-abc8-a6986bac23b3` thuộc USER fixture/manifest: owner USER và ADMIN đều nhận 200 `application/pdf`, `Content-Disposition` dạng attachment có filename, không lộ đường dẫn, đúng 42.167 byte và SHA-256 `c6481531c9ab6cf243b37b7677acbc7a609e271cb3629f1d98565fb7260d591b` so với file vật lý đã qua upload-root guard; UUID không tồn tại trả 404 `RESOURCE_NOT_FOUND`. Backend B5.2B dùng outsider được manifest quản lý và xác minh download cùng attachment bị từ chối bằng 403 `ATTACHMENT_FORBIDDEN`. B6 unit/mock test xác minh đọc lỗi JSON trong Blob, lỗi mạng giữ `NETWORK_ERROR` và không tạo object URL/anchor hay tải nhầm file. Chưa có Browser E2E/interception và ảnh thông báo lỗi thực tế vì Playwright chưa được cài và Computer Use không khởi tạo được, nên vẫn `Not Run`.
+- **Trạng thái:** Pass.
+- **Ghi chú/Defect:** B4 thật đã xác minh PDF `30a224a7-740f-4e09-abc8-a6986bac23b3`: owner/Admin 200 `application/pdf`, filename an toàn, 42.167 byte, SHA-256 `c6481531c9ab6cf243b37b7677acbc7a609e271cb3629f1d98565fb7260d591b` khớp file vật lý; missing 404 `RESOURCE_NOT_FOUND`. B5.2B thật xác minh outsider 403 `ATTACHMENT_FORBIDDEN`. Ngày 2026-11-05 Playwright bổ sung phần Browser: 500 JSON qua Blob hiển thị message đúng, network abort hiển thị lỗi kết nối, cả hai không phát download event. Có screenshot riêng hai lỗi và nhật ký request lọc header/token. Kết hợp bằng chứng các đợt, không tái xác minh DB/file hôm nay; xem [báo cáo mới](./execution-report-20261105.md).
 
 ## T50-45-09 – Chỉ phản hồi, không đổi trạng thái
 
@@ -308,5 +310,5 @@
 - **Kết quả mong đợi:** Error state rõ ràng; retry hoạt động; 404/401/403 đúng contract; response cũ không ghi đè; PATCH không trùng; không thông báo email/notification không có thật.
 - **Loại kiểm thử:** Browser E2E tự động dự kiến; Manual Browser E2E có fault injection; Backend integration cho mã lỗi thật an toàn.
 - **Bằng chứng:** Trace/network; ảnh error/retry; số PATCH; response đã redaction.
-- **Trạng thái:** Not Run.
-- **Ghi chú/Defect:** B6 unit/mock test xác minh response detail cũ về muộn không ghi đè response mới, GET list 500 có thể retry thành công, các lỗi 400/401/403/404/500 được giữ đúng contract và mutation lock từ chối lần acquire thứ hai. Chưa có Browser E2E/interception/trace cho error state, 404 + refetch, 401/403 session, double-click PATCH và refetch lỗi sau mutation; không gửi PATCH thật chỉ để mô phỏng race. Playwright chưa được cài và Computer Use không khởi tạo được, nên vẫn `Not Run`.
+- **Trạng thái:** Pass.
+- **Ghi chú/Defect:** Browser đợt trước đã có list500/retry và mutation lock. FINAL PUSH bổ sung detail404 làm mới list, detail A chậm/B nhanh giữ B, 401 xóa session/redirect, 403 không dữ liệu, double-click chỉ một PATCH và form disabled; PATCH200 rồi refetch500 hiển thị cảnh báo đã lưu nhưng chưa làm mới. Kết hợp bằng chứng API thật B2/B3 và case04 đã có; lỗi mô phỏng chỉ chứng minh UI. Có safe-network.json/screenshot; không tạo history DB mới.

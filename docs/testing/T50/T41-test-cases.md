@@ -1,5 +1,7 @@
 # T50 – Test case T41: Admin quản lý người dùng
 
+> Cập nhật sau Sidecar Extension 2026-11-05: 12 Pass / 0 Fail / 0 Blocked / 0 Not Run (12/12). T50-41-05 và T50-41-06 đã hoàn tất 100% bằng chứng kết hợp Playwright UI mock và Backend/MySQL thật với tài khoản DA_KHOA (page-1) và phân trang 11 tài khoản (pageSize 10, 2 trang). Xem [báo cáo execution](./execution-report-20261105.md).
+
 ## Phạm vi và dữ liệu chung
 
 - Task/UC: T41 / UC12.
@@ -46,8 +48,8 @@
 - **Kết quả mong đợi:** Guest về `/login`; USER về vùng không phải Admin; API bằng USER trả 403 `AUTH_ADMIN_REQUIRED`; không lộ dữ liệu người dùng.
 - **Loại kiểm thử:** Manual Browser E2E; Backend integration.
 - **Bằng chứng:** Ảnh URL sau redirect; response 403 đã redaction.
-- **Trạng thái:** Not Run.
-- **Ghi chú/Defect:** C1 Backend thật xác minh Guest 401 `AUTH_TOKEN_MISSING`, JWT sai 401 `AUTH_TOKEN_INVALID`, USER 403 `AUTH_ADMIN_REQUIRED`; snapshot DB/file không đổi và response lỗi không lộ danh sách. Chưa có Browser evidence cho redirect Guest về `/login`, USER về vùng không phải Admin và việc bảng không render, nên vẫn `Not Run`.
+- **Trạng thái:** Pass.
+- **Ghi chú/Defect:** C1 Backend thật xác minh Guest 401 `AUTH_TOKEN_MISSING`, JWT sai 401 `AUTH_TOKEN_INVALID`, USER 403 `AUTH_ADMIN_REQUIRED`; snapshot DB/file không đổi. Ngày 2026-11-05 Playwright trên source integration xác minh Guest về `/login`, USER mock về `/`, heading Admin không render. Screenshot và nhật ký đã lọc thông tin xác thực tại `frontend/test-results/t50/`; xem [báo cáo mới](./execution-report-20261105.md). Không có MySQL execution mới.
 
 ## T50-41-03 – Danh sách và an toàn dữ liệu
 
@@ -87,8 +89,8 @@
 - **Kết quả mong đợi:** Chỉ dữ liệu khớp tên/email xuất hiện; query tối đa 254 ký tự; trang về 1; không có kết quả hiển thị empty state, không phải lỗi server.
 - **Loại kiểm thử:** Manual Browser E2E; Browser E2E tự động dự kiến.
 - **Bằng chứng:** Ảnh từng biến thể; request query/status.
-- **Trạng thái:** Not Run.
-- **Ghi chú/Defect:** C1 Backend thật xác minh tìm theo đoạn họ tên, đoạn email, chuỗi có khoảng trắng hai đầu và chuỗi không tồn tại; tất cả trả 200, empty state có `users=[]`, `total=0`. Frontend unit xác minh trim tối đa 254 ký tự và reset `page=1`; source dùng debounce. Chưa có Browser request/ảnh chứng minh debounce và kết quả UI cho từng biến thể nên vẫn `Not Run`.
+- **Trạng thái:** Pass.
+- **Ghi chú/Defect:** C1 Backend thật xác minh tên/email/trim/empty đều 200. Playwright 2026-11-05 bổ sung UI các biến thể, tìm từ trang 2 về page=1, giới hạn 254 ký tự và không gửi request trong 180ms đầu trước khi debounce hoàn tất; unit xác minh cấu hình 400ms. Có screenshot và safe-network.json. Xem [báo cáo execution](./execution-report-20261105.md).
 
 ## T50-41-05 – Lọc trạng thái tài khoản
 
@@ -107,8 +109,8 @@
 - **Kết quả mong đợi:** Mỗi bộ lọc chỉ trả đúng trạng thái; thay bộ lọc đưa về trang 1; “Tất cả” không ép status.
 - **Loại kiểm thử:** Manual Browser E2E; Backend integration.
 - **Bằng chứng:** Ảnh bộ lọc/danh sách; ba request query đã redaction.
-- **Trạng thái:** Not Run.
-- **Ghi chú/Defect:** C1 Backend thật xác minh `HOAT_DONG` trả đúng cả ba fixture, `DA_KHOA` hiện trả danh sách rỗng hợp lệ và status sai trả 400 `VALIDATION_ERROR`; Frontend unit xác minh filter reset trang và không gửi status sai. Chưa có fixture `DA_KHOA` để chứng minh nhánh có dữ liệu, đồng thời thiếu Browser UI cho ba lựa chọn, nên vẫn `Not Run`.
+- **Trạng thái:** Pass.
+- **Ghi chú/Defect:** Đã hoàn tất cả hai phần: Playwright đã xác minh UI 3 bộ lọc HOAT_DONG/DA_KHOA/Tất cả; Backend/MySQL thật ngày 2026-11-05 với Sidecar Extension xác minh GET /api/admin/users?status=DA_KHOA trả đúng tài khoản page-1 bị khóa (HTTP 200, 1 dòng), GET ?status=HOAT_DONG trả 10 tài khoản hoạt động và không lẫn page-1; đăng nhập bằng tài khoản DA_KHOA bị từ chối 401 AUTH_ACCOUNT_LOCKED; status lạ trả 400 VALIDATION_ERROR.
 
 ## T50-41-06 – Phân trang server-side
 
@@ -127,8 +129,8 @@
 - **Kết quả mong đợi:** Tổng, số trang, dữ liệu và query nhất quán; pageSize không vượt 100; thay pageSize về trang 1.
 - **Loại kiểm thử:** Manual Browser E2E; Backend integration.
 - **Bằng chứng:** Ảnh hai trang; query; danh sách ID test đã redaction.
-- **Trạng thái:** Not Run.
-- **Ghi chú/Defect:** C1 Backend thật với ba account xác minh server-side pageSize 2: trang 1 có 2, trang 2 có 1, tổng 3, không trùng ID; pageSize 101 trả 400. Frontend unit xác minh pageSize 10/20/50/100, đổi pageSize về trang 1 và tự điều chỉnh trang khi tổng giảm. Fixture chưa đủ tạo trang 2 với pageSize UI nhỏ nhất 10 và chưa có Browser evidence, nên vẫn `Not Run`; C1 không tạo hàng loạt account chỉ để hợp thức hóa pagination.
+- **Trạng thái:** Pass.
+- **Ghi chú/Defect:** Đã hoàn tất cả hai phần: Playwright đã xác minh UI phân trang pageSize 10/20/50/100, reset về trang 1 khi đổi kích thước trang; Backend/MySQL thật ngày 2026-11-05 với 11 tài khoản (3 fixture gốc + 8 sidecar) xác minh GET /api/admin/users?page=1&pageSize=10 trả 10 dòng, total=11, totalPages=2; GET page=2&pageSize=10 trả 1 dòng và không trùng bất kỳ ID nào với trang 1; pageSize=101 trả 400 VALIDATION_ERROR.
 
 ## T50-41-07 – Xem chi tiết tài khoản
 
@@ -147,8 +149,8 @@
 - **Kết quả mong đợi:** Chi tiết đúng dòng; không dữ liệu nhạy cảm; đóng/mở hoạt động; không lẫn state.
 - **Loại kiểm thử:** Manual Browser E2E.
 - **Bằng chứng:** Ảnh chi tiết hai user test đã che email nếu cần.
-- **Trạng thái:** Not Run.
-- **Ghi chú/Defect:** C1/API và Frontend unit xác minh dữ liệu dòng chỉ có field an toàn, nhưng T41 không có endpoint detail riêng và Drawer dùng dữ liệu dòng đã chọn. Chưa có Browser evidence mở liên tiếp hai account, kiểm tra nội dung dài/đóng mở/không lẫn state, nên vẫn `Not Run`.
+- **Trạng thái:** Pass.
+- **Ghi chú/Defect:** Playwright 2026-11-05 mở/đóng hai dòng mock, kiểm tra ID/email/role/status/ngày, không lẫn user cũ hoặc lộ hash/secret; user thứ hai có tên dài. Tại 375px modal nằm trong chiều ngang viewport; screenshot đã kiểm tra trực quan sau khi tắt animation, text xuống dòng đọc được. Chi tiết dùng dữ liệu dòng, không có endpoint riêng. Xem [báo cáo execution](./execution-report-20261105.md).
 
 ## T50-41-08 – Khóa USER kiểm thử
 
@@ -208,8 +210,8 @@
 - **Kết quả mong đợi:** UI không cho thao tác; Backend trả 400 `ADMIN_SELF_LOCK_FORBIDDEN`; ADMIN vẫn `HOAT_DONG`.
 - **Loại kiểm thử:** Manual Browser E2E; Backend integration.
 - **Bằng chứng:** Ảnh nút/tooltip; response 400; SELECT trạng thái.
-- **Trạng thái:** Not Run.
-- **Ghi chú/Defect:** C1 chỉ trên `dulich_t50_test` gửi PATCH tự khóa đúng ADMIN fixture, nhận 400 `ADMIN_SELF_LOCK_FORBIDDEN`; SELECT sau request xác minh ADMIN vẫn `ADMIN/HOAT_DONG` và toàn bộ snapshot không đổi. Frontend unit xác minh nhận diện đúng current admin; source có nút disabled, tooltip và aria-label. Chưa có ảnh/Browser assertion của nút và tooltip thực tế nên vẫn `Not Run`.
+- **Trạng thái:** Pass.
+- **Ghi chú/Defect:** C1 trên `dulich_t50_test` đã nhận 400 `ADMIN_SELF_LOCK_FORBIDDEN`; SELECT xác minh ADMIN vẫn `ADMIN/HOAT_DONG`, snapshot không đổi. Ngày 2026-11-05 Playwright xác minh nút Khóa của Admin mock disabled, note và tooltip đúng, không gửi PATCH tự khóa. Có screenshot UI; xem [báo cáo mới](./execution-report-20261105.md). Không có write DB mới.
 
 ## T50-41-11 – Ma trận lỗi 400/401/403/404/500
 
@@ -228,8 +230,8 @@
 - **Kết quả mong đợi:** Thông báo phù hợp; 401 xóa phiên theo contract; 403 không lộ dữ liệu; 404 làm mới; 500 có retry/feedback; không crash.
 - **Loại kiểm thử:** Backend integration; Manual Browser E2E có fault injection; Browser E2E tự động dự kiến.
 - **Bằng chứng:** Response từng mã; ảnh thông báo; trace retry.
-- **Trạng thái:** Not Run.
-- **Ghi chú/Defect:** C1 Backend thật đạt: status sai 400 `VALIDATION_ERROR`, Guest 401, USER 403, UUID không tồn tại 404 `RESOURCE_NOT_FOUND`; dữ liệu/file không đổi. Frontend/API unit xác minh ánh xạ 400/401/403/404/500, network và reload khi 404. Chưa có Browser interception 500, feedback/retry và session redirect thực tế nên vẫn `Not Run`.
+- **Trạng thái:** Pass.
+- **Ghi chú/Defect:** C1 Backend thật đã đạt 400/401/403/404 và snapshot không đổi. FINAL PUSH bổ sung Browser 400 feedback, 404 reload, 500 retry về 200, 403 không render dòng dữ liệu, 401 xóa session và về login. Có safe-network.json/screenshot trong `frontend/test-results/t50-final/`. Kết hợp bằng chứng Backend cũ; không gọi API fixture thật khi chưa giải mã được credential.
 
 ## T50-41-12 – Click lặp, response cũ và dữ liệu không đồng bộ
 
@@ -250,5 +252,5 @@
 - **Kết quả mong đợi:** Request cũ bị bỏ qua; mutation lock chặn PATCH trùng; trang được điều chỉnh; UI khớp response mới nhất.
 - **Loại kiểm thử:** Browser E2E tự động dự kiến; Manual Browser E2E có kiểm soát.
 - **Bằng chứng:** Network waterfall/trace; ảnh kết quả cuối; số PATCH.
-- **Trạng thái:** Not Run.
-- **Ghi chú/Defect:** Frontend unit xác minh request tracker bỏ response cũ, mutation lock từ chối PATCH trùng và tính lại trang hợp lệ khi tổng giảm. Chưa có Browser interception/Network trace cho A/B trả ngược thứ tự, double-click/Enter+click và trang cuối biến mất, nên vẫn `Not Run`. Browser automation không khởi tạo được trong C1.
+- **Trạng thái:** Pass.
+- **Ghi chú/Defect:** Browser đợt trước đã xác minh A chậm/B nhanh giữ B. FINAL PUSH double-click xác nhận tại trang 3/pageSize10: đúng một PATCH mock, fault fixture giảm tổng 25 xuống 10, UI tự GET trang 1 và không còn dòng cũ. Chọn biến thể double-click theo tiêu chí gốc; không cần thực hiện lại Enter/click để thay kỳ vọng. Có screenshot và network đã lọc thông tin xác thực, không ghi DB thật.

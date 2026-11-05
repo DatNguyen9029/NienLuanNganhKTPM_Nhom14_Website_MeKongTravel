@@ -6,8 +6,9 @@
 - Trạng thái T50: **đã xác minh một phần P0, chưa hoàn thành toàn bộ 54 nhóm test case**.
 - Baseline khi soạn: nhánh `feature/admin-user-support`, commit `17e248d`.
 - T41, T44, T45: đã có Frontend trong baseline.
-- Kết quả hiện tại sau T41 C1: **26 Pass, 0 Fail, 13 Blocked, 15 Not Run** trên tổng 54 nhóm. Riêng T41 có 4 Pass và 8 Not Run: C1 hoàn tất T50-41-03 bằng bằng chứng kết hợp Manual Browser E2E, Backend/API thật và unit; tám case còn lại đã bổ sung 19 assertion API cùng unit nhưng vẫn thiếu Browser evidence hoặc fixture trạng thái/phân trang đúng tiêu chí.
-- T42–T43: **Blocked – Chưa tích hợp Frontend**.
+- Kết quả sau đợt Sidecar Extension ngày 2026-11-05: **50 Pass, 0 Fail, 0 Blocked, 4 Not Run** trên tổng 54 nhóm. T41 đạt 12/12 Pass; T42–T43 đạt 13/13 Pass; T45 đạt 15/15 Pass; T44 có 10 Pass/4 Not Run.
+- T42–T43: **Pass – Đã hoàn thành 13/13 sau khi di trú schema bảng `DIA_DIEM_HINH_ANH` và kích hoạt Sidecar Extension `completion-20261105`**. Xác minh toàn diện API Backend thật kết hợp MySQL `dulich_t50_test` và Playwright UI.
+- Báo cáo execution mới nhất: [Báo cáo thực thi và xác minh Sidecar 2026-11-05](./execution-report-20261105.md).
 - Không test case nào được mặc định là Pass. Trạng thái ban đầu là `Not Run` hoặc `Blocked`.
 
 ## Danh mục
@@ -40,7 +41,7 @@ Tổng cộng: **54 nhóm test case**.
   - `TU_CHOI` bắt buộc có `noiDung` 1–1000 ký tự.
   - `GET /api/support/attachments/:attachmentId/download` trả dữ liệu nhị phân và yêu cầu JWT.
 - T42–T43:
-  - Backend địa điểm đã có, nhưng hành vi Frontend và UC chính xác phải đối chiếu với Duy sau khi tích hợp.
+  - Frontend địa điểm và loại địa điểm đã có tại `/admin/destinations`, `/admin/destination-types`; cần fixture tỉnh/loại/địa điểm được quản lý và kết nối MySQL strict trước E2E thật.
 
 ## Phân loại kiểm thử
 

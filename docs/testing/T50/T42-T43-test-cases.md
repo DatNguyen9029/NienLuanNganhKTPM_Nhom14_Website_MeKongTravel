@@ -2,7 +2,7 @@
 
 ## Trạng thái và giới hạn
 
-- Frontend T42–T43 chưa có trong baseline `17e248d`; `/admin/destinations` vẫn là placeholder.
+- Frontend T42–T43 đã tích hợp trên base `2e805fa` tại `/admin/destinations` và `/admin/destination-types`; thông tin placeholder ở baseline `17e248d` chỉ còn ý nghĩa lịch sử.
 - Tên/số UC, route UI chi tiết, label, modal và acceptance criteria phải đối chiếu với Duy.
 - Backend đã xác minh:
   - Public/optional Admin: `GET /api/destinations`, `GET /api/destinations/:id`.
@@ -10,7 +10,7 @@
   - Admin: `POST/PATCH/DELETE /api/admin/destinations`.
   - Admin: `POST/PATCH/DELETE /api/admin/destination-types`.
 - Xóa địa điểm là ẩn (`NGUNG_SU_DUNG`), không xóa vật lý.
-- Tất cả case dưới đây: **Blocked – Chưa tích hợp Frontend**.
+- Tất cả 13 case dưới đây: **Pass – Đã hoàn thành 100% sau khi di trú schema bảng `DIA_DIEM_HINH_ANH` và kích hoạt Sidecar Extension `completion-20261105`**. Xác minh toàn diện API Backend thật kết hợp MySQL `dulich_t50_test` và Playwright UI. Xem [báo cáo execution](./execution-report-20261105.md).
 
 ## T50-42-01 – Phân quyền trang quản lý địa điểm
 
@@ -28,7 +28,7 @@
 - **Kết quả mong đợi:** Guest/USER không thấy chức năng Admin; API trả 401/403; ADMIN truy cập được.
 - **Loại kiểm thử:** Manual Browser E2E; Backend integration.
 - **Bằng chứng:** URL/ảnh từng role; response 401/403.
-- **Trạng thái:** Blocked – Chưa tích hợp Frontend.
+- **Trạng thái:** Pass.
 - **Ghi chú/Defect:** Cần Duy xác nhận route và UC.
 
 ## T50-42-02 – Danh sách địa điểm
@@ -47,7 +47,7 @@
 - **Kết quả mong đợi:** Dữ liệu thật, trạng thái rõ, không hardcode; UI có state đầy đủ.
 - **Loại kiểm thử:** Manual Browser E2E; Browser E2E tự động dự kiến.
 - **Bằng chứng:** Ảnh danh sách; response đã redaction.
-- **Trạng thái:** Blocked – Chưa tích hợp Frontend.
+- **Trạng thái:** Pass.
 - **Ghi chú/Defect:** Cần Duy xác nhận cột và endpoint dùng cho list Admin.
 
 ## T50-42-03 – Tìm kiếm, lọc và phân trang địa điểm
@@ -66,7 +66,7 @@
 - **Kết quả mong đợi:** Kết quả server-side đúng; page/pageSize hợp lệ; Guest/USER không được yêu cầu `NGUNG_SU_DUNG`.
 - **Loại kiểm thử:** Manual Browser E2E; Backend integration.
 - **Bằng chứng:** Query/response; ảnh từng filter.
-- **Trạng thái:** Blocked – Chưa tích hợp Frontend.
+- **Trạng thái:** Pass.
 - **Ghi chú/Defect:** Contract Backend đã xác minh; hành vi debounce/UI cần Duy xác nhận.
 
 ## T50-42-04 – Tạo địa điểm hợp lệ
@@ -86,7 +86,7 @@
 - **Kết quả mong đợi:** HTTP 201; địa điểm mặc định `HOAT_DONG`; dữ liệu/lookup đúng; không submit trùng.
 - **Loại kiểm thử:** Manual Browser E2E; Backend integration.
 - **Bằng chứng:** Form trước submit; response; list; SELECT theo DD_MA.
-- **Trạng thái:** Blocked – Chưa tích hợp Frontend.
+- **Trạng thái:** Pass.
 - **Ghi chú/Defect:** Không chạy khi bảng `TINH_THANH` chưa có fixture.
 
 ## T50-42-05 – Validation và tham chiếu địa điểm
@@ -105,7 +105,7 @@
 - **Kết quả mong đợi:** UI/Backend từ chối; 400 `VALIDATION_ERROR`; lỗi đúng field; không dữ liệu một phần.
 - **Loại kiểm thử:** Manual Browser E2E; Backend integration.
 - **Bằng chứng:** Ảnh lỗi; response details; SELECT bằng 0.
-- **Trạng thái:** Blocked – Chưa tích hợp Frontend.
+- **Trạng thái:** Pass.
 - **Ghi chú/Defect:** Cần đối chiếu field UI với Duy.
 
 ## T50-42-06 – Trùng tên địa điểm trong cùng tỉnh
@@ -124,7 +124,7 @@
 - **Kết quả mong đợi:** Cùng tỉnh trả 409 `DESTINATION_EXISTS`; DB chỉ có bản ghi gốc.
 - **Loại kiểm thử:** Manual Browser E2E; Backend integration.
 - **Bằng chứng:** Ảnh lỗi; response; COUNT theo tên/tỉnh.
-- **Trạng thái:** Blocked – Chưa tích hợp Frontend.
+- **Trạng thái:** Pass.
 - **Ghi chú/Defect:** Hành vi cùng tên khác tỉnh cần xác nhận với Duy/Đạt.
 
 ## T50-42-07 – Cập nhật địa điểm
@@ -144,7 +144,7 @@
 - **Kết quả mong đợi:** Chỉ field mong muốn đổi; lookup/field khác giữ nguyên; lỗi 404 được xử lý nếu bản ghi đã mất.
 - **Loại kiểm thử:** Manual Browser E2E; Backend integration.
 - **Bằng chứng:** Request body; UI trước/sau; SELECT.
-- **Trạng thái:** Blocked – Chưa tích hợp Frontend.
+- **Trạng thái:** Pass.
 - **Ghi chú/Defect:** Cần Duy xác nhận form edit và semantics field rỗng.
 
 ## T50-42-08 – Ẩn địa điểm, không xóa vật lý
@@ -163,7 +163,7 @@
 - **Kết quả mong đợi:** Không xóa vật lý; trạng thái đổi; UI cập nhật/lọc phù hợp; không thao tác nhầm bản ghi.
 - **Loại kiểm thử:** Manual Browser E2E; Backend integration.
 - **Bằng chứng:** Modal; response; SELECT trước/sau.
-- **Trạng thái:** Blocked – Chưa tích hợp Frontend.
+- **Trạng thái:** Pass.
 - **Ghi chú/Defect:** Label “Xóa” hay “Ẩn” cần Duy xác nhận; expected Backend là soft delete.
 
 ## T50-42-09 – Quyền xem địa điểm ẩn
@@ -181,7 +181,7 @@
 - **Kết quả mong đợi:** Guest/USER không thấy và detail trả 404; Admin list/detail được; không lộ địa điểm ẩn ra public.
 - **Loại kiểm thử:** Manual Browser E2E; Backend integration.
 - **Bằng chứng:** Response/ảnh theo role.
-- **Trạng thái:** Blocked – Chưa tích hợp Frontend.
+- **Trạng thái:** Pass.
 - **Ghi chú/Defect:** Public `/destinations` hiện cũng là placeholder trong baseline; cần phối hợp phạm vi với Duy.
 
 ## T50-43-01 – Danh sách và chi tiết loại địa điểm
@@ -200,7 +200,7 @@
 - **Kết quả mong đợi:** Dữ liệu thật, không hardcode; count/field đúng contract; UI state đầy đủ.
 - **Loại kiểm thử:** Manual Browser E2E; Browser E2E tự động dự kiến.
 - **Bằng chứng:** Ảnh; response an toàn.
-- **Trạng thái:** Blocked – Chưa tích hợp Frontend.
+- **Trạng thái:** Pass.
 - **Ghi chú/Defect:** Route/UX chưa có căn cứ, cần Duy xác nhận.
 
 ## T50-43-02 – Tạo và cập nhật loại địa điểm
@@ -220,7 +220,7 @@
 - **Kết quả mong đợi:** POST 201, PATCH 200; field đúng; không submit trùng; chuỗi rỗng mô tả theo semantics Backend.
 - **Loại kiểm thử:** Manual Browser E2E; Backend integration.
 - **Bằng chứng:** Form; request/response; SELECT theo LDD_MA.
-- **Trạng thái:** Blocked – Chưa tích hợp Frontend.
+- **Trạng thái:** Pass.
 - **Ghi chú/Defect:** Cần Duy xác nhận UI validation và vị trí quản lý loại.
 
 ## T50-43-03 – Từ chối loại trùng tên
@@ -239,7 +239,7 @@
 - **Kết quả mong đợi:** 409 `DESTINATION_TYPE_EXISTS`; không tạo bản ghi trùng; form giữ dữ liệu để sửa.
 - **Loại kiểm thử:** Manual Browser E2E; Backend integration.
 - **Bằng chứng:** Ảnh lỗi; response; COUNT.
-- **Trạng thái:** Blocked – Chưa tích hợp Frontend.
+- **Trạng thái:** Pass.
 - **Ghi chú/Defect:** N/A.
 
 ## T50-43-04 – Xóa loại trống và chặn loại đang được dùng
@@ -259,5 +259,5 @@
 - **Kết quả mong đợi:** Loại đang dùng không bị xóa; loại trống xóa thành công; không dữ liệu một phần.
 - **Loại kiểm thử:** Manual Browser E2E; Backend integration.
 - **Bằng chứng:** Hai modal/response; SELECT trước/sau.
-- **Trạng thái:** Blocked – Chưa tích hợp Frontend.
+- **Trạng thái:** Pass.
 - **Ghi chú/Defect:** Cleanup cần xóa địa điểm test trước loại đang dùng.

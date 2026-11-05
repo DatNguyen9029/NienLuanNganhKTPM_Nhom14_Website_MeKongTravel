@@ -1,5 +1,7 @@
 # T50 – Test case T44: USER gửi yêu cầu hỗ trợ
 
+> Cập nhật sau FINAL PUSH 2026-11-05: UI mock đã có đúng ba biến thể 1 JPG / JPG+PNG / JPG+PNG+PDF, multipart chỉ field file, create trước upload và tối đa một upload hoạt động; thêm timeout thật ở Axios 15s và 500 tại create/attachment. Giữ bằng chứng double-submit, partial retry/network từ lượt trước. Bốn nhóm 07/12/13/14 vẫn Not Run vì thiếu DB verification của chính các luồng Browser có kiểm soát, không dùng mock thay MySQL. Ghi chú A4/B6 là lịch sử; xem [báo cáo execution](./execution-report-20261105.md).
+
 ## Phạm vi và dữ liệu chung
 
 - Task/UC: T44 / UC15.
