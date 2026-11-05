@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Alert, Button, Card, Col, Empty, Popconfirm, Row, Space, Spin, Tag, Typography } from 'antd'
-import { Link } from 'react-router-dom'
 import { ErrorState } from '../../components/AsyncState'
+import LinkButton from '../../components/LinkButton'
 import { deleteItinerary, fetchItineraries } from '../../lib/itinerary-api'
 import { formatItineraryBudget, formatItineraryDate } from './itinerary-utils'
 import './Itineraries.css'
@@ -54,7 +54,7 @@ export default function ItinerariesPage() {
           <Typography.Title level={1}>Lịch trình của tôi</Typography.Title>
           <Typography.Paragraph>Những lịch trình đã lưu trong tài khoản của bạn.</Typography.Paragraph>
         </div>
-        <Button type="primary"><Link to="/itineraries/new">Tạo lịch trình AI</Link></Button>
+        <LinkButton to="/itineraries/new" type="primary">Tạo lịch trình AI</LinkButton>
       </div>
       {deleteError && <Alert className="itinerary-form-alert" type="error" showIcon message={deleteError} />}
       {error ? (
@@ -62,7 +62,7 @@ export default function ItinerariesPage() {
       ) : loading ? (
         <div className="itinerary-progress"><Spin description="Đang tải lịch trình..." /></div>
       ) : items.length === 0 ? (
-        <Card className="page-card"><Empty description="Bạn chưa lưu lịch trình nào."><Button type="primary"><Link to="/itineraries/new">Tạo lịch trình đầu tiên</Link></Button></Empty></Card>
+        <Card className="page-card"><Empty description="Bạn chưa lưu lịch trình nào."><LinkButton to="/itineraries/new" type="primary">Tạo lịch trình đầu tiên</LinkButton></Empty></Card>
       ) : (
         <Row gutter={[16, 16]}>
           {items.map((itinerary) => (
@@ -76,7 +76,7 @@ export default function ItinerariesPage() {
                   {formatItineraryBudget(itinerary.LT_NGAN_SACH)} · Tạo ngày {formatItineraryDate(itinerary.LT_NGAY_TAO)}
                 </Typography.Paragraph>
                 <Space wrap>
-                  <Button type="primary"><Link to={`/itineraries/${encodeURIComponent(itinerary.LT_MA)}`}>Xem chi tiết</Link></Button>
+                  <LinkButton to={`/itineraries/${encodeURIComponent(itinerary.LT_MA)}`} type="primary">Xem chi tiết</LinkButton>
                   <Popconfirm
                     title="Xóa lịch trình này?"
                     description="Bạn không thể khôi phục lịch trình sau khi xóa."

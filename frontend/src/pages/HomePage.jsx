@@ -1,6 +1,7 @@
-import { Button, Card, Col, Row, Typography } from 'antd'
+import { Card, Col, Row, Typography } from 'antd'
 import { EnvironmentOutlined, MessageOutlined, OrderedListOutlined } from '@ant-design/icons'
 import { Link } from 'react-router-dom'
+import LinkButton from '../components/LinkButton'
 
 const shortcuts = [
   {
@@ -30,9 +31,7 @@ export default function HomePage() {
         <Typography.Text className="eyebrow">Mekong Travel</Typography.Text>
         <h2>Chạm miền Tây, mở hành trình mới</h2>
         <p>Khám phá điểm đến đặc sắc và chuẩn bị chuyến đi của bạn qua một trải nghiệm đơn giản, thuận tiện.</p>
-        <Button type="primary" size="large">
-          <Link to="/destinations">Khám phá ngay</Link>
-        </Button>
+        <LinkButton to="/destinations" type="primary" size="large">Khám phá ngay</LinkButton>
       </Card>
       <Row gutter={[16, 16]} style={{ marginTop: 24 }}>
         {shortcuts.map(({ title, description, href, icon }) => (

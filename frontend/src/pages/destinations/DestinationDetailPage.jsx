@@ -1,8 +1,9 @@
 import { useCallback, useEffect } from 'react'
-import { Button, Card, Descriptions, Result, Tag } from 'antd'
+import { Card, Descriptions, Result, Tag } from 'antd'
 import { ArrowLeftOutlined, EnvironmentOutlined } from '@ant-design/icons'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { ErrorState, LoadingState } from '../../components/AsyncState'
+import LinkButton from '../../components/LinkButton'
 import { fetchDestination } from '../../lib/destination-api'
 import DestinationCard from './DestinationCard'
 import DestinationGallery from './DestinationGallery'
@@ -58,7 +59,15 @@ export default function DestinationDetailPage() {
           status="404"
           title="Không tìm thấy địa điểm"
           subTitle="Địa điểm không tồn tại hoặc hiện không còn khả dụng."
-          extra={<Button type="primary"><Link to={backTo} state={{ restoreItinerary: backTo === '/itineraries/new' }}>{isItineraryBackTarget(backTo) ? 'Quay lại lịch trình' : 'Quay lại danh sách'}</Link></Button>}
+          extra={(
+            <LinkButton
+              to={backTo}
+              state={{ restoreItinerary: backTo === '/itineraries/new' }}
+              type="primary"
+            >
+              {isItineraryBackTarget(backTo) ? 'Quay lại lịch trình' : 'Quay lại danh sách'}
+            </LinkButton>
+          )}
         />
       </Card>
     )

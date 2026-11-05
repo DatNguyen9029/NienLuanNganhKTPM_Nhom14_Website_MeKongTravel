@@ -1,5 +1,5 @@
-import { Button, Result } from 'antd'
-import { Link } from 'react-router-dom'
+import { Result } from 'antd'
+import LinkButton from '../components/LinkButton'
 
 export default function NotFoundPage() {
   return (
@@ -8,7 +8,7 @@ export default function NotFoundPage() {
         status="404"
         title="Không tìm thấy trang"
         subTitle="Đường dẫn có thể đã thay đổi hoặc không tồn tại."
-        extra={<Button type="primary"><Link to="/">Về trang chủ</Link></Button>}
+        extra={<LinkButton to="/" type="primary">Về trang chủ</LinkButton>}
       />
     </div>
   )
