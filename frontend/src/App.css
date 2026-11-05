@@ -27,15 +27,12 @@
   text-decoration: none;
 }
 
-.brand-mark {
-  display: grid;
-  width: 36px;
-  height: 36px;
-  place-items: center;
-  border-radius: 11px;
-  background: #e8f3ff;
-  color: #1677d2;
-  font-size: 20px;
+.brand-logo {
+  width: 42px;
+  height: 42px;
+  flex: 0 0 auto;
+  border-radius: 8px;
+  object-fit: contain;
 }
 
 .user-nav {
@@ -191,10 +188,8 @@
   text-decoration: none;
 }
 
-.admin-brand .brand-mark {
-  flex: 0 0 auto;
-  background: rgb(255 255 255 / 15%);
-  color: #fff;
+.admin-brand .brand-logo {
+  background: #fff;
 }
 
 .admin-menu {

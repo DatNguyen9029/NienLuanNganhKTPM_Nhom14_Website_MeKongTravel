@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Avatar, Button, Drawer, Dropdown, Layout, Menu } from 'antd'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { DownOutlined, EnvironmentOutlined, MenuOutlined, UserOutlined } from '@ant-design/icons'
+import { DownOutlined, MenuOutlined, UserOutlined } from '@ant-design/icons'
 import { useAuth } from '../auth/useAuth'
 import useLogout from '../auth/useLogout'
 import NotificationBell from '../components/NotificationBell'
@@ -53,7 +53,7 @@ export default function UserLayout() {
     <Layout className="app-shell">
       <header className="public-header">
         <Link className="brand" to="/" aria-label="Mekong Travel - Trang chủ">
-          <span className="brand-mark"><EnvironmentOutlined /></span>
+          <img className="brand-logo" src="/images/logo/mekong-travel-mark.png" alt="" />
           <span>Mekong Travel</span>
         </Link>
         <Menu
@@ -84,7 +84,12 @@ export default function UserLayout() {
         />
       </header>
       <Drawer
-        title={<Link className="brand" to="/" onClick={() => setDrawerOpen(false)}>Mekong Travel</Link>}
+        title={
+          <Link className="brand" to="/" onClick={() => setDrawerOpen(false)}>
+            <img className="brand-logo" src="/images/logo/mekong-travel-mark.png" alt="" />
+            <span>Mekong Travel</span>
+          </Link>
+        }
         placement="right"
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}

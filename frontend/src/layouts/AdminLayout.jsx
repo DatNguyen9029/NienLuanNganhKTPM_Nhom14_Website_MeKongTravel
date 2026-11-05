@@ -34,7 +34,7 @@ export default function AdminLayout() {
   const sidebar = (
     <div className="admin-sider-content">
       <Link className="admin-brand" to="/admin">
-        <span className="brand-mark"><EnvironmentOutlined /></span>
+        <img className="brand-logo" src="/images/logo/mekong-travel-mark.png" alt="" />
         <span>Mekong Admin</span>
       </Link>
       <Menu
@@ -71,7 +71,12 @@ export default function AdminLayout() {
         {sidebar}
       </Layout.Sider>
       <Drawer
-        title={<Link className="brand" to="/admin">Mekong Admin</Link>}
+        title={
+          <Link className="brand" to="/admin">
+            <img className="brand-logo" src="/images/logo/mekong-travel-mark.png" alt="" />
+            <span>Mekong Admin</span>
+          </Link>
+        }
         placement="left"
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
