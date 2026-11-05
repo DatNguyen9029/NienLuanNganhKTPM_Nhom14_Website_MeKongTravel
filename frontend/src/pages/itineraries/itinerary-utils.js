@@ -6,6 +6,11 @@ export const MAX_TRAVELERS = 50
 export const MAX_INTERESTS = 5
 
 export function getSuggestionErrorMessage(error) {
+  if (error?.code === 'VALIDATION_ERROR' && error.details?.some((detail) => (
+    detail?.message?.includes('lặp lại địa điểm')
+  ))) {
+    return 'AI đã lặp lại một địa điểm trong lịch trình. Hãy tạo lại để nhận lịch không trùng.'
+  }
   if (error?.kind === 'timeout' || error?.code === 'AI_TIMEOUT') {
     return 'AI đang mất nhiều thời gian xử lý. Hãy thử lại với ít ngày hoặc tỉnh/thành hơn.'
   }
@@ -71,9 +76,9 @@ export function isValidItinerarySuggestion(suggestion, expectedDays) {
     return Number(value.slice(0, 2)) * 60 + Number(value.slice(3))
   }
 
+  const seenIds = new Set()
   return suggestion.lichTrinh.every((day, dayIndex) => {
     if (day?.thuTu !== dayIndex + 1 || !Array.isArray(day.diaDiem) || day.diaDiem.length === 0) return false
-    const seenIds = new Set()
     let previousEnd = -1
 
     return day.diaDiem.every((spot) => {
@@ -93,6 +98,7 @@ export function buildCreateItineraryPayload({ title, request, suggestion }) {
     throw new Error('Đề xuất lịch trình không đầy đủ; vui lòng tạo lại trước khi lưu.')
   }
 
+  const visitedIds = new Set()
   return {
     ten: title.trim(),
     soNgay: request.soNgay,
@@ -103,6 +109,10 @@ export function buildCreateItineraryPayload({ title, request, suggestion }) {
       if (new Set(spots.map((spot) => spot.maDiaDiem)).size !== spots.length) {
         throw new Error(`Ngày ${index + 1} không được lặp lại địa điểm.`)
       }
+      if (spots.some((spot) => visitedIds.has(spot.maDiaDiem))) {
+        throw new Error('Không được lặp lại địa điểm ở nhiều ngày.')
+      }
+      spots.forEach((spot) => visitedIds.add(spot.maDiaDiem))
       return {
         soThuTu: index + 1,
         diemThamQuan: spots.map((spot) => ({

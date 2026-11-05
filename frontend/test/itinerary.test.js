@@ -106,6 +106,25 @@ test('đề xuất chỉ hợp lệ khi đủ ngày, có địa điểm và gi�
   }, 1), false)
 })
 
+test('đề xuất không được lặp cùng một địa điểm ở các ngày khác nhau', () => {
+  const repeatedSuggestion = {
+    ...suggestion,
+    soNgay: 2,
+    lichTrinh: [
+      suggestion.lichTrinh[0],
+      {
+        thuTu: 2,
+        diaDiem: [{
+          ...suggestion.lichTrinh[0].diaDiem[0],
+          gioBatDau: '10:00',
+          gioKetThuc: '11:00',
+        }],
+      },
+    ],
+  }
+  assert.equal(isValidItinerarySuggestion(repeatedSuggestion, 2), false)
+})
+
 test('T38: chỉ tạo payload lưu khi có đề xuất đầy đủ và không tự gửi deXuatMa', () => {
   assert.deepEqual(buildCreateItineraryPayload({
     title: '  Một ngày Cần Thơ ',
@@ -142,6 +161,25 @@ test('T38: chỉ tạo payload lưu khi có đề xuất đầy đủ và không
       }],
     },
   }), /không được lặp lại/)
+  assert.throws(() => buildCreateItineraryPayload({
+    title: 'Trùng địa điểm giữa ngày',
+    request: { ...request, soNgay: 2 },
+    suggestion: {
+      ...suggestion,
+      soNgay: 2,
+      lichTrinh: [
+        suggestion.lichTrinh[0],
+        {
+          thuTu: 2,
+          diaDiem: [{
+            ...suggestion.lichTrinh[0].diaDiem[0],
+            gioBatDau: '10:00',
+            gioKetThuc: '11:00',
+          }],
+        },
+      ],
+    },
+  }), /nhiều ngày/)
 })
 
 test('T40: chuyển lịch trình chi tiết về payload đầy đủ và đánh lại thứ tự ngày', () => {
@@ -306,6 +344,10 @@ test('phân biệt ngân sách đủ, vượt ngân sách và chưa thể xác n
 test('T35/T37: phân loại thông báo timeout, quota và JSON lỗi Gemini', () => {
   assert.match(getSuggestionErrorMessage({ code: 'AI_TIMEOUT' }), /mất nhiều thời gian/)
   assert.match(getSuggestionErrorMessage({ status: 429 }), /hạn mức/)
+  assert.match(getSuggestionErrorMessage({
+    code: 'VALIDATION_ERROR',
+    details: [{ message: 'Không được lặp lại địa điểm ở nhiều ngày' }],
+  }), /lặp lại một địa điểm/)
   assert.match(getSuggestionErrorMessage({ code: 'AI_CONFIGURATION_ERROR' }), /cấu hình đúng/)
   assert.match(getSuggestionErrorMessage({ code: 'AI_PARSE_ERROR' }), /đề xuất hợp lệ/)
 })

@@ -89,6 +89,10 @@ export default function ItineraryCreatePage() {
     label: province.TT_TEN,
   })), [provinces])
   const days = useMemo(() => mapSuggestionDays(suggestion, destinations), [destinations, suggestion])
+  const routeProvinceNames = useMemo(
+    () => [...new Set(days.flatMap((day) => day.spots.map((spot) => spot.province).filter(Boolean)))],
+    [days],
+  )
   const { total: estimatedCost, unpricedCount } = useMemo(
     () => estimateItineraryCost(suggestion?.lichTrinh, destinations, request?.soNguoi),
     [destinations, request?.soNguoi, suggestion],
@@ -98,11 +102,6 @@ export default function ItineraryCreatePage() {
     budget: request?.nganSach,
     unpricedCount,
   })
-  const provinceNames = useMemo(() => {
-    const names = new Map(provinces.map((province) => [province.TT_MA, province.TT_TEN]))
-    return (request?.tinhThanhIds ?? []).map((id) => names.get(id)).filter(Boolean)
-  }, [provinces, request])
-
   const loadProvinces = async () => {
     setLoadingProvinces(true)
     setProvinceError(null)
@@ -301,9 +300,11 @@ export default function ItineraryCreatePage() {
           <div className="itinerary-section-heading">
             <div>
               <Typography.Title level={2} id="suggestion-title">{itineraryName || 'Đề xuất lịch trình'}</Typography.Title>
-              <Typography.Paragraph>{request ? `${request.soNgay} ngày · ${provinceNames.join(' · ')}` : 'Điền yêu cầu chuyến đi để xem gợi ý tại đây.'}</Typography.Paragraph>
+              <Typography.Paragraph>{request
+                ? `${request.soNgay} ngày${routeProvinceNames.length ? ` · ${routeProvinceNames.join(' · ')}` : ''}`
+                : 'Điền yêu cầu chuyến đi để xem gợi ý tại đây.'}</Typography.Paragraph>
             </div>
-            {request && <Space wrap><Tag color="blue">{suggestion?.soNgay} ngày</Tag><Tag>{provinceNames.join(' · ')}</Tag></Space>}
+            {request && <Space wrap><Tag color="blue">{suggestion?.soNgay} ngày</Tag>{routeProvinceNames.map((name) => <Tag key={name}>{name}</Tag>)}</Space>}
           </div>
           {generating && <Alert className="itinerary-result-alert" type="info" showIcon message={<Space><Spin size="small" />AI đang xây dựng lịch trình… (tối đa 30 giây)</Space>} />}
           {error && !suggestion && <Alert
@@ -330,7 +331,7 @@ export default function ItineraryCreatePage() {
           {suggestion?.nhanXet && <Card
             className="itinerary-ai-review"
             size="small"
-            title="Vì sao hành trình này đáng thử?"
+            title="Nhận xét về trải nghiệm"
           >
             <Typography.Paragraph>{suggestion.nhanXet}</Typography.Paragraph>
             <Typography.Text type="secondary">Nhận xét do AI tạo dựa trên sở thích và các địa điểm trong lịch trình.</Typography.Text>
