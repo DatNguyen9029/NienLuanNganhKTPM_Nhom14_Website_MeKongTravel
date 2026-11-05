@@ -3,12 +3,22 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 
 const { supportUploadDirectory } = require("../config/upload");
+const {
+  assertT50UploadPathSafety,
+  isT50StrictMode,
+} = require("../config/test-safety");
 
 const storedNamePattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.(jpg|png|pdf)$/i;
 
 const createAttachmentStorage = (uploadDirectory = supportUploadDirectory) => {
   const save = async (buffer, extension) => {
+    if (isT50StrictMode()) {
+      await assertT50UploadPathSafety({ uploadDirectory });
+    }
     await fs.mkdir(uploadDirectory, { recursive: true });
+    if (isT50StrictMode()) {
+      await assertT50UploadPathSafety({ uploadDirectory, requireLeaf: true });
+    }
 
     for (let attempt = 0; attempt < 3; attempt += 1) {
       const storedName = `${crypto.randomUUID()}${extension}`;
@@ -29,6 +39,9 @@ const createAttachmentStorage = (uploadDirectory = supportUploadDirectory) => {
 
   const remove = async (storedName) => {
     if (!storedNamePattern.test(storedName) || path.basename(storedName) !== storedName) return;
+    if (isT50StrictMode()) {
+      await assertT50UploadPathSafety({ uploadDirectory });
+    }
     await fs.unlink(path.join(uploadDirectory, storedName)).catch((error) => {
       if (error.code !== "ENOENT") throw error;
     });
@@ -39,6 +52,10 @@ const createAttachmentStorage = (uploadDirectory = supportUploadDirectory) => {
       const error = new Error("Tên tệp lưu trữ không hợp lệ");
       error.code = "INVALID_STORED_FILE_NAME";
       throw error;
+    }
+
+    if (isT50StrictMode()) {
+      await assertT50UploadPathSafety({ uploadDirectory });
     }
 
     const uploadRoot = path.resolve(uploadDirectory);

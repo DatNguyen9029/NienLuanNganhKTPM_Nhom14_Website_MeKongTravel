@@ -332,3 +332,91 @@ test('T45 đọc lỗi JSON được trả dưới dạng Blob khi download th�
     message: 'Không có quyền tải tệp',
   })
 })
+
+test('T45 lỗi mạng khi download không tạo URL hoặc click nhầm file', async () => {
+  const networkError = Object.assign(new Error('Không thể kết nối máy chủ.'), {
+    status: null,
+    code: 'NETWORK_ERROR',
+  })
+  let createdObjectUrl = false
+  let appended = false
+  const client = {
+    async get() {
+      throw networkError
+    },
+  }
+  await assert.rejects(
+    downloadAdminSupportAttachment(client, {
+      TEP_MA: 'attachment-network-error',
+      TEP_TEN: 'khong-duoc-tai.pdf',
+      TEP_LOAI_MIME: 'application/pdf',
+    }, {
+      documentRef: {
+        createElement() {
+          throw new Error('Không được tạo anchor khi request thất bại')
+        },
+        body: { appendChild() { appended = true } },
+      },
+      urlApi: {
+        createObjectURL() {
+          createdObjectUrl = true
+          return 'blob:unexpected'
+        },
+      },
+    }),
+    (error) => error === networkError,
+  )
+  const feedback = await getAdminSupportDownloadError(networkError)
+  assert.deepEqual(feedback, {
+    status: null,
+    code: 'NETWORK_ERROR',
+    message: 'Không thể kết nối máy chủ.',
+  })
+  assert.equal(createdObjectUrl, false)
+  assert.equal(appended, false)
+})
+
+test('T45 response chi tiết cũ về muộn không ghi đè response mới', async () => {
+  const tracker = createAdminSupportRequestTracker()
+  let resolveOld
+  let resolveNew
+  const oldResponse = new Promise((resolve) => { resolveOld = resolve })
+  const newResponse = new Promise((resolve) => { resolveNew = resolve })
+  let rendered = null
+
+  const apply = async (promise) => {
+    const requestId = tracker.next()
+    const value = await promise
+    if (tracker.isLatest(requestId)) rendered = value
+  }
+  const oldTask = apply(oldResponse)
+  const newTask = apply(newResponse)
+  resolveNew('support-B')
+  await newTask
+  resolveOld('support-A')
+  await oldTask
+  assert.equal(rendered, 'support-B')
+})
+
+test('T45 lỗi danh sách 500 có thể retry bằng request mới thành công', async () => {
+  let attempts = 0
+  const client = {
+    async get() {
+      attempts += 1
+      if (attempts === 1) throw Object.assign(new Error('Lỗi máy chủ'), { status: 500 })
+      return {
+        data: {
+          supportRequests: [listRequest],
+          pagination: { page: 1, pageSize: 20, total: 1, totalPages: 1 },
+        },
+      }
+    },
+  }
+  await assert.rejects(
+    fetchAdminSupportList(client, initialAdminSupportQuery),
+    (error) => error.status === 500,
+  )
+  const result = await fetchAdminSupportList(client, initialAdminSupportQuery)
+  assert.equal(attempts, 2)
+  assert.equal(result.supportRequests[0].YCHT_MA, 'support-1')
+})

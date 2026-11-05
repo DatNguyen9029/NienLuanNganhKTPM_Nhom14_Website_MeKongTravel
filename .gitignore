@@ -14,7 +14,18 @@ jspm_packages/
 .env.local
 .env.development.local
 .env.test.local
+.env.t50.local
 .env.production.local
+
+# T50 / browser E2E private artifacts
+test-results/
+playwright-report/
+blob-report/
+playwright/.auth/
+**/.auth/
+*.trace.zip
+docs/testing/T50/evidence/private/
+backend/.t50/
 
 
 uploads/
