@@ -229,3 +229,32 @@ export function formatItineraryBudget(value) {
   if (Number(value) === 0) return 'Chưa giới hạn ngân sách'
   return `${new Intl.NumberFormat('vi-VN').format(Number(value))} đ`
 }
+
+export function estimateItineraryCost(lichTrinh, destinations, soNguoi = 1) {
+  const destinationsById = new Map(destinations.map((destination) => [destination.DD_MA, destination]))
+  const travelerCount = Number.isInteger(Number(soNguoi)) && Number(soNguoi) > 0
+    ? Number(soNguoi)
+    : 1
+  let total = 0
+  let unpricedCount = 0
+
+  for (const day of lichTrinh ?? []) {
+    for (const spot of day.diaDiem ?? []) {
+      const value = destinationsById.get(spot.maDiaDiem)?.DD_CHI_PHI_THAM_KHAO
+      if (value === null || value === undefined || value === '') {
+        unpricedCount += 1
+        continue
+      }
+
+      const cost = Number(value)
+      if (!Number.isFinite(cost) || cost < 0) {
+        unpricedCount += 1
+        continue
+      }
+
+      total += cost * travelerCount
+    }
+  }
+
+  return { total, unpricedCount }
+}

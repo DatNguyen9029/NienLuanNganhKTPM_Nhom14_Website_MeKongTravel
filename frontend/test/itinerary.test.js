@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {
   buildCreateItineraryPayload,
   buildUpdateItineraryPayload,
+  estimateItineraryCost,
   formatItineraryBudget,
   formatItineraryDate,
   getSuggestionErrorMessage,
@@ -271,6 +272,24 @@ test('T39: ngày tạo và ngân sách có trạng thái fallback dễ hiểu', 
   assert.equal(formatItineraryBudget(null), 'Chưa đặt ngân sách')
   assert.equal(formatItineraryBudget(0), 'Chưa giới hạn ngân sách')
   assert.match(formatItineraryBudget(1500000), /1\.500\.000/)
+})
+
+test('ước tính chi phí không xem địa điểm chưa có giá là miễn phí', () => {
+  const estimate = estimateItineraryCost(
+    [{ diaDiem: [
+      { maDiaDiem: 'paid' },
+      { maDiaDiem: 'unknown' },
+      { maDiaDiem: 'free' },
+    ] }],
+    [
+      { DD_MA: 'paid', DD_CHI_PHI_THAM_KHAO: 25000 },
+      { DD_MA: 'unknown', DD_CHI_PHI_THAM_KHAO: null },
+      { DD_MA: 'free', DD_CHI_PHI_THAM_KHAO: 0 },
+    ],
+    2,
+  )
+
+  assert.deepEqual(estimate, { total: 50000, unpricedCount: 1 })
 })
 
 test('T35/T37: phân loại thông báo timeout, quota và JSON lỗi Gemini', () => {

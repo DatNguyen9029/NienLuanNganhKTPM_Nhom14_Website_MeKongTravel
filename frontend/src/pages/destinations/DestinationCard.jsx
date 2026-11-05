@@ -26,7 +26,7 @@ export default function DestinationCard({ destination, backTo }) {
           <EnvironmentOutlined /> {destination.TT_TEN}
         </p>
         <p className="destination-card-cost">
-          <span>Chi phí tham khảo</span>
+          <span>Chi phí tham khảo/người</span>
           <strong>{formatCost(destination.DD_CHI_PHI_THAM_KHAO)}</strong>
         </p>
       </Card>

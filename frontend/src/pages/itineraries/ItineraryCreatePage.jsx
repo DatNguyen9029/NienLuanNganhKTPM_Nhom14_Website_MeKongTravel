@@ -10,6 +10,7 @@ import {
 } from '../../lib/itinerary-api'
 import {
   buildCreateItineraryPayload,
+  estimateItineraryCost,
   getSuggestionErrorMessage,
   isValidItinerarySuggestion,
   MAX_INTERESTS,
@@ -87,13 +88,10 @@ export default function ItineraryCreatePage() {
     label: province.TT_TEN,
   })), [provinces])
   const days = useMemo(() => mapSuggestionDays(suggestion, destinations), [destinations, suggestion])
-  const estimatedCost = useMemo(() => {
-    const destinationsById = new Map(destinations.map((destination) => [destination.DD_MA, destination]))
-    return (suggestion?.lichTrinh ?? []).reduce((total, day) => total + (day.diaDiem ?? []).reduce((dayTotal, spot) => {
-      const cost = Number(destinationsById.get(spot.maDiaDiem)?.DD_CHI_PHI_THAM_KHAO)
-      return dayTotal + (Number.isFinite(cost) ? cost * (request?.soNguoi ?? 1) : 0)
-    }, 0), 0)
-  }, [destinations, request, suggestion])
+  const { total: estimatedCost, unpricedCount } = useMemo(
+    () => estimateItineraryCost(suggestion?.lichTrinh, destinations, request?.soNguoi),
+    [destinations, request?.soNguoi, suggestion],
+  )
   const provinceNames = useMemo(() => {
     const names = new Map(provinces.map((province) => [province.TT_MA, province.TT_TEN]))
     return (request?.tinhThanhIds ?? []).map((id) => names.get(id)).filter(Boolean)
@@ -308,12 +306,16 @@ export default function ItineraryCreatePage() {
             message={error}
             action={<Button type="link" onClick={() => form.submit()} disabled={generating}>Thử lại</Button>}
           />}
-          {suggestion && estimatedCost > 0 && <Alert
+          {suggestion && (estimatedCost > 0 || unpricedCount > 0) && <Alert
             className="itinerary-result-alert"
             type={request?.nganSach != null && estimatedCost > request.nganSach ? 'warning' : 'info'}
             showIcon
-            message={`Tổng chi phí tham khảo ${new Intl.NumberFormat('vi-VN').format(estimatedCost)} đ${request?.nganSach != null ? ` / ngân sách ${new Intl.NumberFormat('vi-VN').format(request.nganSach)} đ` : ''}`}
-            description="Ước tính theo giá tham khảo của địa điểm và số người; chi phí thực tế có thể thay đổi."
+            message={`${unpricedCount > 0 ? 'Tạm tính các khoản đã có giá' : 'Tổng chi phí tham khảo'} ${new Intl.NumberFormat('vi-VN').format(estimatedCost)} đ${request?.nganSach != null ? ` / ngân sách ${new Intl.NumberFormat('vi-VN').format(request.nganSach)} đ` : ''}`}
+            description={[
+              'Tạm tính theo giá đã có của địa điểm và số người; chưa bao gồm ăn uống, di chuyển giữa các điểm và dịch vụ tùy chọn.',
+              unpricedCount > 0 ? `Chưa tính giá của ${unpricedCount} lượt tham quan chưa có dữ liệu phí.` : '',
+              'Chi phí thực tế có thể thay đổi theo thời điểm và nhà cung cấp.',
+            ].filter(Boolean).join(' ')}
           />}
           {suggestion && <Typography.Paragraph type="secondary">Đây là gợi ý tham khảo; lịch trình chỉ được lưu khi bạn chủ động chọn lưu.</Typography.Paragraph>}
           {!suggestion && !generating && <EmptyState description="Lịch trình gợi ý sẽ xuất hiện tại đây sau khi bạn tạo." />}

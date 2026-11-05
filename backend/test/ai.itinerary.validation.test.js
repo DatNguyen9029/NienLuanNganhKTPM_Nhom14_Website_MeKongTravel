@@ -139,6 +139,21 @@ describe("AI Itinerary Validation", () => {
     assert.strictEqual(generationRequest.config.maxOutputTokens, 2048);
   });
 
+  it("should tell Gemini unknown reference prices are not free and exclude non-attraction costs", async () => {
+    let generationRequest;
+    const client = makeClient(async (request) => {
+      generationRequest = request;
+      return { text: JSON.stringify(validOutput) };
+    });
+
+    await makeService(client, makeDestinationRepository()).createItinerarySuggestion(validInput);
+
+    const prompt = generationRequest.contents[0].parts[0].text;
+    assert.ok(prompt.includes('giá "?" là chưa có dữ liệu'));
+    assert.match(prompt, /không bao gồm ăn uống, di chuyển/);
+    assert.match(prompt, /không xem là miễn phí/);
+  });
+
   it("should forward the configured timeout to the provider client", async () => {
     let clientTimeout;
     const client = makeClient(async () => ({ text: JSON.stringify(validOutput) }));

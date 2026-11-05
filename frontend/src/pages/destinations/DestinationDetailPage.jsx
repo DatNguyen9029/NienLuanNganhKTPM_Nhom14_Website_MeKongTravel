@@ -107,7 +107,7 @@ export default function DestinationDetailPage() {
                   label: 'Giờ mở cửa',
                   children: formatOpeningHours(destination.DD_GIO_MO, destination.DD_GIO_DONG),
                 },
-                { key: 'cost', label: 'Chi phí tham khảo', children: formatCost(destination.DD_CHI_PHI_THAM_KHAO) },
+                { key: 'cost', label: 'Chi phí tham khảo/người', children: formatCost(destination.DD_CHI_PHI_THAM_KHAO) },
                 {
                   key: 'duration',
                   label: 'Thời gian tham quan',
