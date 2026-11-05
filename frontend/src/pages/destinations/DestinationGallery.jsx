@@ -1,13 +1,13 @@
 import { useRef, useState } from 'react'
 import { Carousel } from 'antd'
 import DestinationImage from './DestinationImage'
+import { getDestinationImages } from './destination-images.js'
 
 export default function DestinationGallery({ destination }) {
   const carouselRef = useRef(null)
   const [activeIndex, setActiveIndex] = useState(0)
-  const images = Array.isArray(destination.DD_HINH_ANH_LIST) && destination.DD_HINH_ANH_LIST.length > 0
-    ? destination.DD_HINH_ANH_LIST
-    : [{ DDHA_MA: 'cover', DDHA_URL: destination.DD_HINH_ANH_URL }]
+  const gallery = getDestinationImages(destination)
+  const images = gallery.length ? gallery : [{ DDHA_MA: 'cover', DDHA_URL: null }]
 
   return (
     <div className="destination-gallery" aria-label={`Thư viện ảnh ${destination.DD_TEN}`}>
