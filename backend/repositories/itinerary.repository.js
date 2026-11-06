@@ -65,12 +65,15 @@ const existsDeXuatMa = async (deXuatMa, executor = db) => {
 };
 
 const existsNameByUser = async (ten, ndMa, excludeLtMa = null, executor = db) => {
-  const [rows] = await executor.execute(
-    `SELECT LT_MA FROM LICH_TRINH
-     WHERE ND_MA = ? AND LT_TEN = ? AND (? IS NULL OR LT_MA <> ?)
-     LIMIT 1`,
-    [ndMa, ten, excludeLtMa, excludeLtMa],
-  );
+  const [rows] = excludeLtMa === null
+    ? await executor.execute(
+      `SELECT LT_MA FROM LICH_TRINH WHERE ND_MA = ? AND LT_TEN = ? LIMIT 1`,
+      [ndMa, ten],
+    )
+    : await executor.execute(
+      `SELECT LT_MA FROM LICH_TRINH WHERE ND_MA = ? AND LT_TEN = ? AND LT_MA <> ? LIMIT 1`,
+      [ndMa, ten, excludeLtMa],
+    );
   return rows.length > 0;
 };
 

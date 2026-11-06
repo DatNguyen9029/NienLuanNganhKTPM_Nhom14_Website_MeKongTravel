@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Alert, Button, Card, Col, Empty, Popconfirm, Row, Space, Spin, Tag, Typography } from 'antd'
+import { Alert, Button, Card, Col, Empty, Input, Popconfirm, Row, Space, Spin, Tag, Typography } from 'antd'
 import { ErrorState } from '../../components/AsyncState'
 import LinkButton from '../../components/LinkButton'
 import { deleteItinerary, fetchItineraries } from '../../lib/itinerary-api'
@@ -12,6 +12,7 @@ export default function ItinerariesPage() {
   const [error, setError] = useState(null)
   const [deleteError, setDeleteError] = useState(null)
   const [deletingId, setDeletingId] = useState(null)
+  const [searchText, setSearchText] = useState('')
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -47,6 +48,9 @@ export default function ItinerariesPage() {
     return () => { active = false }
   }, [])
 
+  const normalizeName = (value) => String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd').toLocaleLowerCase('vi')
+  const filteredItems = items.filter((item) => normalizeName(item.LT_TEN).includes(normalizeName(searchText.trim())))
+
   return (
     <>
       <div className="page-heading itinerary-heading">
@@ -64,8 +68,20 @@ export default function ItinerariesPage() {
       ) : items.length === 0 ? (
         <Card className="page-card"><Empty description="Bạn chưa lưu lịch trình nào."><LinkButton to="/itineraries/new" type="primary">Tạo lịch trình đầu tiên</LinkButton></Empty></Card>
       ) : (
+        <>
+        <Input.Search
+          aria-label="Tìm lịch trình theo tên"
+          placeholder="Tìm theo tên lịch trình"
+          allowClear
+          value={searchText}
+          onChange={(event) => setSearchText(event.target.value)}
+          style={{ maxWidth: 420, marginBottom: 16 }}
+        />
+        {filteredItems.length === 0 ? (
+          <Card className="page-card"><Empty description="Không tìm thấy lịch trình phù hợp." /></Card>
+        ) : (
         <Row gutter={[16, 16]}>
-          {items.map((itinerary) => (
+          {filteredItems.map((itinerary) => (
             <Col key={itinerary.LT_MA} xs={24} md={12} xl={8}>
               <Card className="page-card itinerary-list-card" title={itinerary.LT_TEN}>
                 <Space wrap>
@@ -92,6 +108,8 @@ export default function ItinerariesPage() {
             </Col>
           ))}
         </Row>
+        )}
+        </>
       )}
     </>
   )
