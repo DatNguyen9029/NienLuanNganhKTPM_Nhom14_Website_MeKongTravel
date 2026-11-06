@@ -64,6 +64,19 @@ const existsDeXuatMa = async (deXuatMa, executor = db) => {
   return rows.length > 0;
 };
 
+const existsNameByUser = async (ten, ndMa, excludeLtMa = null, executor = db) => {
+  const [rows] = excludeLtMa === null
+    ? await executor.execute(
+      `SELECT LT_MA FROM LICH_TRINH WHERE ND_MA = ? AND LT_TEN = ? LIMIT 1`,
+      [ndMa, ten],
+    )
+    : await executor.execute(
+      `SELECT LT_MA FROM LICH_TRINH WHERE ND_MA = ? AND LT_TEN = ? AND LT_MA <> ? LIMIT 1`,
+      [ndMa, ten, excludeLtMa],
+    );
+  return rows.length > 0;
+};
+
 const findTinhThanhByLtMa = async (ltMa, executor = db) => {
   const [rows] = await executor.execute(
     `SELECT tt.TT_MA, tt.TT_TEN
@@ -222,6 +235,7 @@ module.exports = {
   deleteByIdAndUser,
   listByUser,
   existsDeXuatMa,
+  existsNameByUser,
   findTinhThanhByLtMa,
   findNgayLichTrinhByLtMa,
   findDiemThamQuanByNltMa,
