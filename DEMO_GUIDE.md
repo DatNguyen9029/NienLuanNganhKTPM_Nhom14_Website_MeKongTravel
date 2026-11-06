@@ -1,4 +1,4 @@
-# Hướng dẫn chuẩn bị và trình diễn Mekong Travel
+# Hướng dẫn chuẩn bị và demo trang web Mekong Travel
 
 Tài liệu này dành cho bản demo chạy local. Không dùng tài khoản, mật khẩu hoặc API key thật trên máy trình chiếu công khai; không đưa các giá trị bí mật vào Git.
 
