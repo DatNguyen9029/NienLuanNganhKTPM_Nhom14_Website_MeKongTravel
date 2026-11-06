@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { App, Button, Card, Form, Input, InputNumber, Modal, Popconfirm, Select, Space, Table, Tag, Upload } from 'antd'
-import { DeleteOutlined, EditOutlined, PlusOutlined, StopOutlined, UndoOutlined, UploadOutlined } from '@ant-design/icons'
+import { App, Button, Card, Form, Input, InputNumber, Modal, Popconfirm, Select, Space, Spin, Table, Tag, Upload } from 'antd'
+import { ArrowDownOutlined, ArrowUpOutlined, DeleteOutlined, EditOutlined, PictureOutlined, PlusOutlined, StarOutlined, StopOutlined, UndoOutlined, UploadOutlined } from '@ant-design/icons'
 import { Link, useSearchParams } from 'react-router-dom'
 import { ErrorState } from '../../components/AsyncState'
 import {
@@ -9,12 +9,20 @@ import {
   fetchDestination,
   fetchDestinations,
   hideDestination,
+  reorderDestinationImages,
+  replaceDestinationImage,
+  setPrimaryDestinationImage,
   updateDestination,
   uploadDestinationImage,
   uploadDestinationImages,
 } from '../../lib/destination-api'
 import { applyApiFieldErrors } from '../auth-form-utils'
 import DestinationImage from '../destinations/DestinationImage'
+import {
+  getDestinationImageSummary,
+  getDestinationImages,
+  isManageableDestinationImage,
+} from '../destinations/destination-images.js'
 import useAsyncData from '../destinations/useAsyncData'
 import useDestinationLookups from '../destinations/useDestinationLookups'
 import {
@@ -42,6 +50,12 @@ const statusOptions = [
   { value: DESTINATION_STATUS.ACTIVE, label: STATUS_LABELS[DESTINATION_STATUS.ACTIVE] },
   { value: DESTINATION_STATUS.HIDDEN, label: STATUS_LABELS[DESTINATION_STATUS.HIDDEN] },
 ]
+
+const getGalleryImageName = (image, index) => {
+  if (image?.DDHA_TEN) return image.DDHA_TEN
+  const segment = String(image?.DDHA_URL ?? '').split('/').pop() || `Ảnh ${index + 1}`
+  try { return decodeURIComponent(segment) } catch { return segment }
+}
 
 function DestinationFormModal({ open, editing, lookups, onClose, onSaved }) {
   const [form] = Form.useForm()
@@ -385,6 +399,226 @@ function DestinationFormModal({ open, editing, lookups, onClose, onSaved }) {
   )
 }
 
+function DestinationGalleryModal({ open, destination, onClose, onChanged }) {
+  const [detail, setDetail] = useState(null)
+  const [uploading, setUploading] = useState(false)
+  const [uploadError, setUploadError] = useState(null)
+  const [removingImageId, setRemovingImageId] = useState(null)
+  const [updatingImageId, setUpdatingImageId] = useState(null)
+  const { message } = App.useApp()
+  const destinationId = destination?.DD_MA
+
+  const loadDetail = useCallback(async (signal) => {
+    if (!destinationId) return null
+    try {
+      const result = await fetchDestination(destinationId, { signal })
+      const next = result?.destination ?? null
+      if (next) {
+        setDetail(next)
+        onChanged?.(next)
+      }
+      return next
+    } catch (error) {
+      if (error?.name !== 'CanceledError' && error?.code !== 'ERR_CANCELED') {
+        message.error(`Không tải được thư viện ảnh: ${getDestinationErrorMessage(error)}`)
+      }
+      return null
+    }
+  }, [destinationId, message, onChanged])
+
+  useEffect(() => {
+    if (!open || !destinationId) return undefined
+    const controller = new AbortController()
+    fetchDestination(destinationId, { signal: controller.signal }).then((result) => {
+      const next = result?.destination ?? null
+      if (next) {
+        setDetail(next)
+      }
+    }).catch((error) => {
+      if (error?.name !== 'CanceledError' && error?.code !== 'ERR_CANCELED') {
+        message.error(`Không tải được thư viện ảnh: ${getDestinationErrorMessage(error)}`)
+      }
+    })
+    return () => controller.abort()
+  }, [destinationId, message, open])
+
+  const images = getDestinationImages(detail ?? destination)
+  const imageMutationBusy = uploading || Boolean(removingImageId) || Boolean(updatingImageId)
+
+  const uploadImages = async (file) => {
+    const error = validateImageFile(file)
+    if (error) {
+      setUploadError(error)
+      return Upload.LIST_IGNORE
+    }
+    setUploading(true)
+    setUploadError(null)
+    try {
+      const saved = await uploadDestinationImages(destinationId, [file])
+      setDetail(saved)
+      onChanged?.(saved)
+      message.success('Đã tải ảnh lên thư viện Admin.')
+    } catch (uploadError) {
+      message.error(`Không thể tải ảnh lên: ${getDestinationErrorMessage(uploadError)}`)
+    } finally {
+      setUploading(false)
+    }
+    return Upload.LIST_IGNORE
+  }
+
+  const removeImage = async (image) => {
+    if (!isManageableDestinationImage(image)) return
+    setRemovingImageId(image.DDHA_MA)
+    try {
+      await deleteDestinationImage(destinationId, image.DDHA_MA)
+      await loadDetail()
+      message.success('Đã xóa ảnh Admin khỏi thư viện.')
+    } catch (error) {
+      message.error(`Không thể xóa ảnh: ${getDestinationErrorMessage(error)}`)
+    } finally {
+      setRemovingImageId(null)
+    }
+  }
+
+  const replaceImage = async (image, file) => {
+    const error = validateImageFile(file)
+    if (error) {
+      message.error(error)
+      return Upload.LIST_IGNORE
+    }
+    setUpdatingImageId(image.DDHA_MA)
+    try {
+      const saved = image.DDHA_MA === 'cover'
+        ? await uploadDestinationImage(destinationId, file)
+        : await replaceDestinationImage(destinationId, image.DDHA_MA, file)
+      setDetail(saved)
+      onChanged?.(saved)
+      message.success('Đã thay ảnh và giữ nguyên vị trí trong thư viện.')
+    } catch (uploadError) {
+      message.error(`Không thể thay ảnh: ${getDestinationErrorMessage(uploadError)}`)
+    } finally {
+      setUpdatingImageId(null)
+    }
+    return Upload.LIST_IGNORE
+  }
+
+  const setPrimary = async (image) => {
+    setUpdatingImageId(image.DDHA_MA)
+    try {
+      const saved = await setPrimaryDestinationImage(destinationId, image.DDHA_MA)
+      setDetail(saved)
+      onChanged?.(saved)
+      message.success('Đã cập nhật ảnh chính.')
+    } catch (error) {
+      message.error(`Không thể đặt ảnh chính: ${getDestinationErrorMessage(error)}`)
+    } finally {
+      setUpdatingImageId(null)
+    }
+  }
+
+  const moveImage = async (image, direction) => {
+    const managed = images.filter((item) => isManageableDestinationImage(item) && item.DDHA_MA !== 'cover')
+    const currentIndex = managed.findIndex(({ DDHA_MA }) => DDHA_MA === image.DDHA_MA)
+    const nextIndex = currentIndex + direction
+    if (currentIndex < 0 || nextIndex < 0 || nextIndex >= managed.length) return
+    const next = [...managed]
+    ;[next[currentIndex], next[nextIndex]] = [next[nextIndex], next[currentIndex]]
+    setUpdatingImageId(image.DDHA_MA)
+    try {
+      const saved = await reorderDestinationImages(destinationId, next.map(({ DDHA_MA }) => DDHA_MA))
+      setDetail(saved)
+      onChanged?.(saved)
+      message.success('Đã lưu thứ tự ảnh.')
+    } catch (error) {
+      message.error(`Không thể sắp xếp ảnh: ${getDestinationErrorMessage(error)}`)
+    } finally {
+      setUpdatingImageId(null)
+    }
+  }
+
+  return (
+    <Modal
+      open={open}
+      title={`Thư viện ảnh${destination?.DD_TEN ? ` · ${destination.DD_TEN}` : ''}`}
+      width={900}
+      footer={<Button onClick={onClose}>Đóng</Button>}
+      onCancel={onClose}
+      destroyOnHidden
+    >
+      <p className="admin-gallery-help">
+        {images.length} ảnh hiện có. Ảnh API được ưu tiên; catalog bundled chỉ hiện khi chưa có ảnh API.
+        Ảnh bundled chỉ đọc; thao tác chỉ áp dụng lên ảnh được API quản lý. Thứ tự và ảnh chính tuân theo API hiện có.
+        Trang công khai nhận thay đổi khi tải lại hoặc mở lại trang; tab đang mở không tự cập nhật.
+      </p>
+      <div className="admin-gallery-upload">
+        <Upload accept={IMAGE_ACCEPT} beforeUpload={uploadImages} showUploadList={false} disabled={!detail || imageMutationBusy}>
+          <Button icon={<UploadOutlined />} loading={uploading} disabled={!detail || imageMutationBusy}>Tải ảnh lên</Button>
+        </Upload>
+        <span>JPG, PNG hoặc WebP, tối đa 2 MB mỗi ảnh.</span>
+        {uploadError && <span className="ant-form-item-explain-error" role="alert">{uploadError}</span>}
+      </div>
+      {!detail ? (
+        <div className="admin-gallery-loading"><Spin /> Đang tải thư viện…</div>
+      ) : (
+        <div className="admin-gallery-manager" aria-label={`Tất cả ảnh của ${destination?.DD_TEN ?? 'destination'}`}>
+          {images.map((image, index) => (
+            <Card
+              className="admin-gallery-card"
+              key={image.DDHA_MA || image.DDHA_URL}
+              cover={<DestinationImage src={image.DDHA_URL} alt={`${destination?.DD_TEN ?? 'Địa điểm'} - ảnh ${index + 1}`} />}
+              size="small"
+            >
+              <Space wrap size={[4, 4]}>
+                {image.DDHA_PRIMARY && <Tag color="gold">Ảnh chính</Tag>}
+                {image.DDHA_SOURCE === 'uploaded' && <Tag color="blue">Admin upload</Tag>}
+                {image.DDHA_SOURCE === 'imported' && <Tag color="purple">Catalog đã nhập · API quản lý</Tag>}
+                {image.DDHA_SOURCE === 'api' && <Tag color="cyan">Ảnh API</Tag>}
+                {image.DDHA_SOURCE === 'bundled' && <Tag>Bundled · chỉ đọc</Tag>}
+              </Space>
+              <p className="admin-gallery-metadata">{getGalleryImageName(image, index)} · thứ tự {index + 1}</p>
+              {isManageableDestinationImage(image) && (
+                <div className="admin-gallery-actions">
+                  <Upload accept={IMAGE_ACCEPT} beforeUpload={(file) => replaceImage(image, file)} showUploadList={false} disabled={imageMutationBusy}>
+                    <Button size="small" icon={<UploadOutlined />} loading={updatingImageId === image.DDHA_MA} disabled={imageMutationBusy}>Thay</Button>
+                  </Upload>
+                  {!image.DDHA_PRIMARY && (
+                    <Button size="small" icon={<StarOutlined />} loading={updatingImageId === image.DDHA_MA} disabled={imageMutationBusy} onClick={() => setPrimary(image)}>Đặt chính</Button>
+                  )}
+                  {image.DDHA_MA !== 'cover' && (
+                    <>
+                      <Button size="small" icon={<ArrowUpOutlined />} aria-label="Di chuyển ảnh lên" disabled={imageMutationBusy || images.filter((item) => isManageableDestinationImage(item) && item.DDHA_MA !== 'cover')[0]?.DDHA_MA === image.DDHA_MA} onClick={() => moveImage(image, -1)} />
+                      <Button size="small" icon={<ArrowDownOutlined />} aria-label="Di chuyển ảnh xuống" disabled={imageMutationBusy || images.filter((item) => isManageableDestinationImage(item) && item.DDHA_MA !== 'cover').at(-1)?.DDHA_MA === image.DDHA_MA} onClick={() => moveImage(image, 1)} />
+                    </>
+                  )}
+                </div>
+              )}
+              {isManageableDestinationImage(image) && (
+                <Popconfirm
+                  title="Xóa ảnh Admin này khỏi thư viện?"
+                  okText="Xóa"
+                  cancelText="Hủy"
+                  onConfirm={() => removeImage(image)}
+                >
+                  <Button
+                    className="admin-gallery-delete"
+                    danger
+                    size="small"
+                    icon={<DeleteOutlined />}
+                    loading={removingImageId === image.DDHA_MA}
+                    disabled={imageMutationBusy}
+                  >
+                    Xóa ảnh
+                  </Button>
+                </Popconfirm>
+              )}
+            </Card>
+          ))}
+        </div>
+      )}
+    </Modal>
+  )
+}
+
 // UC-13: Admin quản lý địa điểm du lịch.
 export default function AdminDestinationsPage() {
   const [searchParams, setSearchParams] = useSearchParams()
@@ -394,6 +628,7 @@ export default function AdminDestinationsPage() {
     [searchKey],
   )
   const [formState, setFormState] = useState({ open: false, editing: null, session: 0 })
+  const [galleryState, setGalleryState] = useState({ open: false, destination: null })
   const [pendingId, setPendingId] = useState(null)
   const lookups = useDestinationLookups()
   const { modal, message } = App.useApp()
@@ -409,6 +644,9 @@ export default function AdminDestinationsPage() {
 
   const openForm = (editing) => setFormState(({ session }) => ({ open: true, editing, session: session + 1 }))
   const closeForm = () => setFormState((state) => ({ ...state, open: false }))
+  const openGallery = (destination) => setGalleryState({ open: true, destination })
+  const closeGallery = () => setGalleryState((state) => ({ ...state, open: false }))
+  const reloadAfterImageChange = useCallback(() => reload(), [reload])
 
   const confirmHide = async (record) => {
     setPendingId(record.DD_MA)
@@ -472,10 +710,23 @@ export default function AdminDestinationsPage() {
   const columns = [
     {
       title: 'Ảnh',
-      dataIndex: 'DD_HINH_ANH_URL',
-      width: 88,
+      key: 'images',
+      width: 118,
       responsive: ['md'],
-      render: (src, record) => <DestinationImage className="admin-table-thumb" src={src} alt={record.DD_TEN} />,
+      render: (_, record) => {
+        const summary = getDestinationImageSummary(record)
+        return (
+          <button
+            className="admin-table-image-summary"
+            type="button"
+            aria-label={`Mở ${summary.total} ảnh của ${record.DD_TEN}`}
+            onClick={() => openGallery(record)}
+          >
+            <DestinationImage className="admin-table-thumb" src={summary.primary?.DDHA_URL} alt={record.DD_TEN} />
+            <span>{summary.total} ảnh</span>
+          </button>
+        )
+      },
     },
     {
       title: 'Tên địa điểm',
@@ -512,6 +763,13 @@ export default function AdminDestinationsPage() {
       key: 'actions',
       render: (_, record) => (
         <Space wrap size={4}>
+          <Button
+            size="small"
+            icon={<PictureOutlined />}
+            onClick={() => openGallery(record)}
+          >
+            Ảnh
+          </Button>
           <Button
             size="small"
             icon={<EditOutlined />}
@@ -628,6 +886,13 @@ export default function AdminDestinationsPage() {
           closeForm()
           reload()
         }}
+      />
+      <DestinationGalleryModal
+        key={galleryState.destination?.DD_MA ?? 'closed'}
+        open={galleryState.open}
+        destination={galleryState.destination}
+        onClose={closeGallery}
+        onChanged={reloadAfterImageChange}
       />
     </>
   )

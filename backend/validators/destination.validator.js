@@ -20,6 +20,10 @@ const destinationImageParamSchema = Joi.object({
   imageId: id.required(),
 });
 
+const destinationImageOrderSchema = Joi.object({
+  imageIds: Joi.array().items(id.required()).max(500).required(),
+});
+
 // Contract T13: keyword, provinceId, typeId, status, page, pageSize (mặc định 20); sort là tham số tùy chọn thêm cho UC-06.
 const listDestinationsQuerySchema = Joi.object({
   keyword: Joi.string().trim().max(100).allow(""),
@@ -57,6 +61,7 @@ module.exports = {
   DESTINATION_SORTS,
   idParamSchema,
   destinationImageParamSchema,
+  destinationImageOrderSchema,
   listDestinationsQuerySchema,
   createDestinationSchema,
   updateDestinationSchema,

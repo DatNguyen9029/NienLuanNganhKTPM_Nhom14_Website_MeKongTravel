@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import axios from 'axios'
 import { createApiClient } from '../src/lib/api.js'
 import { ApiError } from '../src/lib/api-error.js'
 
@@ -179,4 +180,33 @@ test('API client phân biệt timeout và mất kết nối', async () => {
     assert.equal(error.code, 'NETWORK_ERROR')
     return true
   })
+})
+
+test('API client preserves an aborted gallery request instead of reporting a network outage', async () => {
+  const controller = new AbortController()
+  let notifyAdapterStarted
+  const adapterStarted = new Promise((resolve) => { notifyAdapterStarted = resolve })
+  const api = createApiClient({
+    storage: createStorage(),
+    adapter: (config) => new Promise((resolve, reject) => {
+      config.signal.addEventListener('abort', () => {
+        reject(new axios.CanceledError('Request was superseded', config))
+      }, { once: true })
+      notifyAdapterStarted(config)
+    }),
+  })
+
+  const request = api.get('/destinations/ao-ba-om-id', { signal: controller.signal })
+  const config = await adapterStarted
+  controller.abort()
+
+  await assert.rejects(request, (error) => {
+    assert.equal(error.name, 'CanceledError')
+    assert.equal(error.code, 'ERR_CANCELED')
+    assert.equal(error.kind, undefined)
+    return true
+  })
+  assert.equal(config.baseURL, '/api')
+  assert.equal(config.url, '/destinations/ao-ba-om-id')
+  assert.equal(config.signal.aborted, true)
 })

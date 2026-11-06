@@ -262,6 +262,25 @@
   border-radius: 6px;
 }
 
+.admin-table-image-summary {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: center;
+  padding: 0;
+  color: var(--color-text-secondary, #475569);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+}
+
+.admin-table-image-summary:hover,
+.admin-table-image-summary:focus-visible {
+  color: var(--color-primary, #1677ff);
+}
+
 .admin-form-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -304,6 +323,66 @@
   right: 4px;
   color: #fff;
   background: rgb(15 23 42 / 65%);
+}
+
+.admin-gallery-help {
+  color: var(--color-text-secondary, #475569);
+}
+
+.admin-gallery-upload {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  margin-bottom: 16px;
+  color: var(--color-text-secondary, #475569);
+  font-size: 12px;
+}
+
+.admin-gallery-loading {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
+  min-height: 180px;
+}
+
+.admin-gallery-manager {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 16px;
+}
+
+.admin-gallery-card {
+  overflow: hidden;
+}
+
+.admin-gallery-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.admin-gallery-metadata {
+  overflow-wrap: anywhere;
+  margin: 8px 0 0;
+  color: var(--text-secondary, #667085);
+  font-size: 12px;
+}
+
+.admin-gallery-card .destination-image {
+  aspect-ratio: 4 / 3;
+}
+
+.admin-gallery-card .ant-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.admin-gallery-delete {
+  align-self: flex-start;
 }
 
 @media (max-width: 1100px) {
