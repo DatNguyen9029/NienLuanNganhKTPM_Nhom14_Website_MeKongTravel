@@ -15,6 +15,7 @@ const formatTimeToMinutes = (hhmm) => {
 
 const createItineraryService = ({
   itineraryRepository = require("../repositories/itinerary.repository"),
+  provinceRepository = require("../repositories/province.repository"),
   notificationRepository = defaultNotificationRepository,
   transaction = withTransaction,
 } = {}) => {
@@ -101,10 +102,76 @@ const createItineraryService = ({
     return errors;
   };
 
+  const validateRouteInput = async (input) => {
+    const routeFields = [
+      "diemXuatPhatTinhThanhId",
+      "diemKetThucTinhThanhId",
+      "gioKhoiHanh",
+      "gioVeMuonNhat",
+    ];
+    const providedRouteFields = routeFields.filter((field) => (
+      input[field] !== undefined && input[field] !== null && input[field] !== ""
+    ));
+    if (providedRouteFields.length === 0) return;
+    if (providedRouteFields.length !== routeFields.length) {
+      throw new AppError("Dữ liệu tuyến đường chưa đầy đủ", 400, "VALIDATION_ERROR", [
+        { field: "route", message: "Phải gửi đủ nơi đi, nơi về, giờ khởi hành và giờ về muộn nhất" },
+      ]);
+    }
+
+    const routeErrors = [];
+    const [startProvince, endProvince] = await Promise.all([
+      provinceRepository.findById(input.diemXuatPhatTinhThanhId),
+      provinceRepository.findById(input.diemKetThucTinhThanhId),
+    ]);
+    if (!startProvince || (startProvince.TT_TRANG_THAI && startProvince.TT_TRANG_THAI !== "HOAT_DONG")) {
+      routeErrors.push({ field: "diemXuatPhatTinhThanhId", message: "Nơi xuất phát không tồn tại hoặc đã ngừng hoạt động" });
+    }
+    if (!endProvince || (endProvince.TT_TRANG_THAI && endProvince.TT_TRANG_THAI !== "HOAT_DONG")) {
+      routeErrors.push({ field: "diemKetThucTinhThanhId", message: "Nơi kết thúc không tồn tại hoặc đã ngừng hoạt động" });
+    }
+    for (const field of ["gioKhoiHanh", "gioVeMuonNhat"]) {
+      if (!TIME_PATTERN.test(input[field])) {
+        routeErrors.push({ field, message: "Giờ phải có định dạng HH:mm" });
+        continue;
+      }
+      const minutes = formatTimeToMinutes(input[field]);
+      if (minutes < 5 * 60 || minutes > 21 * 60 + 30) {
+        routeErrors.push({ field, message: "Giờ phải nằm trong khoảng 05:00-21:30 để tránh di chuyển ban đêm" });
+      }
+    }
+    if (routeErrors.length > 0) {
+      throw new AppError("Dữ liệu tuyến đường không hợp lệ", 400, "VALIDATION_ERROR", routeErrors);
+    }
+  };
+
   const buildItineraryDetail = async (ltMa, executor) => {
     const lichTrinh = await itineraryRepository.findById(ltMa, executor);
     if (!lichTrinh) return null;
     const tinhThanh = await itineraryRepository.findTinhThanhByLtMa(ltMa, executor);
+    const routeProvinceIds = [
+      lichTrinh.LT_DIEM_XUAT_PHAT_TT_MA,
+      lichTrinh.LT_DIEM_KET_THUC_TT_MA,
+    ];
+    const routeProvinces = await Promise.all(routeProvinceIds.map((provinceId) => (
+      provinceId ? provinceRepository.findById(provinceId) : null
+    )));
+    const route = {
+      diemXuatPhat: routeProvinces[0]
+        ? {
+            TT_MA: routeProvinces[0].TT_MA,
+            TT_TEN: routeProvinces[0].TT_TEN,
+            gio: lichTrinh.LT_GIO_KHOI_HANH,
+          }
+        : null,
+      diemKetThuc: routeProvinces[1]
+        ? {
+            TT_MA: routeProvinces[1].TT_MA,
+            TT_TEN: routeProvinces[1].TT_TEN,
+            gio: lichTrinh.LT_GIO_VE_MUON_NHAT,
+          }
+        : null,
+    };
     const ngayList = await itineraryRepository.findNgayLichTrinhByLtMa(ltMa, executor);
     const ngayLichTrinh = [];
     for (const nl of ngayList) {
@@ -127,11 +194,24 @@ const createItineraryService = ({
         })),
       });
     }
-    return { ...lichTrinh, tinhThanh, ngayLichTrinh };
+    return { ...lichTrinh, tinhThanh, route, ngayLichTrinh };
   };
   return {
     async createItinerary(ndMa, input) {
-      const { ten, soNgay, nganSach, deXuatMa, tinhThanhIds, ngayLichTrinh } = input;
+      const {
+        ten,
+        soNgay,
+        nganSach,
+        deXuatMa,
+        tinhThanhIds,
+        ngayLichTrinh,
+        diemXuatPhatTinhThanhId,
+        diemKetThucTinhThanhId,
+        gioKhoiHanh,
+        gioVeMuonNhat,
+      } = input;
+
+      await validateRouteInput(input);
 
       const structureErrors = validateNgayLichTrinhStructure(ngayLichTrinh, soNgay);
       if (structureErrors.length > 0) {
@@ -162,7 +242,17 @@ const createItineraryService = ({
         await assertDiaDiemActive(allDiaDiemMa, connection);
 
         const lichTrinh = await itineraryRepository.createLichTrinh(
-          { ten, soNgay, nganSach, deXuatMa, ndMa },
+          {
+            ten,
+            soNgay,
+            nganSach,
+            deXuatMa,
+            ndMa,
+            diemXuatPhatTinhThanhId,
+            diemKetThucTinhThanhId,
+            gioKhoiHanh,
+            gioVeMuonNhat,
+          },
           connection,
         );
 
@@ -228,7 +318,19 @@ const createItineraryService = ({
     },
 
     async updateItinerary(ndMa, ltMa, input) {
-      const { ten, soNgay, nganSach, tinhThanhIds, ngayLichTrinh } = input;
+      const {
+        ten,
+        soNgay,
+        nganSach,
+        tinhThanhIds,
+        ngayLichTrinh,
+        diemXuatPhatTinhThanhId,
+        diemKetThucTinhThanhId,
+        gioKhoiHanh,
+        gioVeMuonNhat,
+      } = input;
+
+      await validateRouteInput(input);
 
       const existing = await itineraryRepository.findByIdAndUser(ltMa, ndMa);
       if (!existing) {
@@ -276,7 +378,20 @@ const createItineraryService = ({
           await assertDiaDiemActive(allDiaDiemMa, connection);
         }
 
-        await itineraryRepository.updateLichTrinh(ltMa, { ten, soNgay, nganSach }, connection);
+        const itineraryMetadata = {
+          ten,
+          soNgay,
+          nganSach,
+        };
+        for (const field of [
+          "diemXuatPhatTinhThanhId",
+          "diemKetThucTinhThanhId",
+          "gioKhoiHanh",
+          "gioVeMuonNhat",
+        ]) {
+          if (input[field] !== undefined) itineraryMetadata[field] = input[field];
+        }
+        await itineraryRepository.updateLichTrinh(ltMa, itineraryMetadata, connection);
 
         if (tinhThanhIds !== undefined) {
           await itineraryRepository.deleteLichTrinhTinhThanhByLtMa(ltMa, connection);

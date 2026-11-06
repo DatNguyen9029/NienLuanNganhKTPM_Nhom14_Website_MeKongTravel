@@ -125,6 +125,56 @@ const estimateProvinceTravelContext = (provinceNames) => {
   return `Khoảng tham khảo rất thô giữa các điểm du lịch đại diện cấp tỉnh, không phải dữ liệu chỉ đường thời gian thực. Khoảng cách đường bộ được ước lượng rộng từ khoảng cách địa lý (hệ số 1,6-1,8); thời gian dùng tốc độ trung bình 35-45 km/giờ và có thể khác đáng kể do tuyến đường, phà, giao thông hoặc điểm đến thực tế:\n${estimates.join("\n")}`;
 };
 
+const uniqueConsecutive = (items) => items.filter((item, index) => index === 0 || item !== items[index - 1]);
+
+const getProvinceTravelHours = (fromProvince, toProvince) => {
+  if (!fromProvince || !toProvince || fromProvince === toProvince) return 0;
+  return estimateProvinceTravel(fromProvince, toProvince)?.hoursMax ?? 12;
+};
+
+const permutations = (items) => {
+  if (items.length <= 1) return [items];
+  const result = [];
+  items.forEach((item, index) => {
+    const rest = [...items.slice(0, index), ...items.slice(index + 1)];
+    permutations(rest).forEach((tail) => result.push([item, ...tail]));
+  });
+  return result;
+};
+
+const buildPreferredProvinceRoute = ({
+  startProvinceName,
+  endProvinceName,
+  selectedProvinceNames,
+}) => {
+  const provinces = [...new Set(selectedProvinceNames.filter(Boolean))];
+  const candidates = permutations(provinces);
+  let bestOrder = provinces;
+  let bestScore = Number.POSITIVE_INFINITY;
+
+  for (const candidate of candidates) {
+    const stops = [startProvinceName, ...candidate, endProvinceName];
+    const score = stops.slice(1).reduce(
+      (total, provinceName, index) => total + getProvinceTravelHours(stops[index], provinceName),
+      0,
+    );
+    if (score < bestScore) {
+      bestScore = score;
+      bestOrder = candidate;
+    }
+  }
+
+  return {
+    orderedProvinceNames: bestOrder,
+    routeProvinceNames: uniqueConsecutive([
+      startProvinceName,
+      ...bestOrder,
+      endProvinceName,
+    ]),
+    estimatedTravelHours: bestScore,
+  };
+};
+
 const stripCodeFences = (text) => {
   let cleaned = text.trim();
   cleaned = cleaned.replace(/^```json\s*/i, "").replace(/^```\s*/, "");
@@ -140,6 +190,11 @@ const buildItineraryPrompt = ({
   moTaThem,
   destinations,
   selectedProvinceNames,
+  startProvinceName,
+  endProvinceName,
+  gioKhoiHanh,
+  gioVeMuonNhat,
+  preferredProvinceRoute,
 }) => {
   const hasBudget = nganSach !== undefined && nganSach !== null && nganSach !== "";
   const list = destinations
@@ -148,7 +203,11 @@ const buildItineraryPrompt = ({
         `${d.DD_MA}|${d.DD_TEN}|${d.LDD_TEN}|${d.TT_TEN}|${d.DD_GIO_MO || "?"}-${d.DD_GIO_DONG || "?"}|${d.DD_CHI_PHI_THAM_KHAO ?? "?"}|${d.DD_THOI_GIAN_THAM_QUAN ?? "?"}h`,
     )
     .join("\n");
-  const travelContext = estimateProvinceTravelContext(selectedProvinceNames);
+  const travelContext = estimateProvinceTravelContext([
+    startProvinceName,
+    ...selectedProvinceNames,
+    endProvinceName,
+  ]);
 
   const budgetGuidance = hasBudget
     ? `
@@ -172,6 +231,9 @@ Yêu cầu người dùng:
 - Ngân sách: ${hasBudget ? Number(nganSach).toLocaleString("vi-VN") + " VNĐ" : "Không giới hạn"}
 - Sở thích: ${soThich && soThich.length ? soThich.join(", ") : "Không có"}
 - Mô tả thêm: ${moTaThem || "Không có"}
+- Nơi xuất phát: ${startProvinceName}, khởi hành lúc ${gioKhoiHanh}
+- Nơi kết thúc: ${endProvinceName}, phải về muộn nhất lúc ${gioVeMuonNhat}
+- Thứ tự tỉnh/thành được ưu tiên theo ước lượng đường đi: ${preferredProvinceRoute.join(" → ")}
 
 Khoảng cách liên tỉnh tham khảo:
 ${travelContext}
@@ -188,6 +250,8 @@ Nguyên tắc lập lịch thực tế:
 - Nếu lịch kéo dài qua buổi trưa, phải chừa ít nhất 60 phút trong khoảng 11:30-14:00 cho ăn trưa và nghỉ. Không xếp các lượt tham quan nối sát nhau xuyên qua giờ ăn.
 - Nếu lịch kéo dài qua buổi tối, phải chừa ít nhất 60 phút trong khoảng 17:30-20:00 cho ăn tối; nếu không thể chừa khoảng này thì kết thúc tham quan trước giờ ăn tối.
 - Kết thúc tham quan trước 21:30 và không xếp hoạt động từ 22:00 đến 05:00. Giữa ngày trước và ngày sau phải có ít nhất 10 giờ nghỉ qua đêm; không xếp hai ngày liên tiếp đều bắt đầu quá sớm.
+- Ngày 1 phải bắt đầu từ nơi xuất phát lúc ${gioKhoiHanh}; chỉ xếp điểm đầu tiên sau đủ thời gian đi xe và chuẩn bị. Ngày cuối phải kết thúc điểm cuối đủ sớm để về nơi kết thúc trước ${gioVeMuonNhat}; không giả định đi xe tức thời.
+- Đi theo thứ tự tỉnh/thành ưu tiên ${preferredProvinceRoute.join(" → ")}. Nếu bỏ qua tỉnh, các tỉnh còn lại vẫn phải giữ thứ tự này; tuyệt đối không quay lại tỉnh đã đi qua.
 - Chỉ bắt đầu trước 06:00 khi địa điểm có giờ mở cửa phù hợp và hoạt động đó thực sự cần đi sớm (ví dụ chợ nổi); không dùng giờ sớm để nhồi thêm điểm.
 - Gom các điểm gần nhau theo từng ngày, sắp xếp theo hướng di chuyển hợp lý và dành phần còn lại cho ăn uống, nghỉ trưa, nghỉ ngắn và di chuyển.
 
@@ -201,7 +265,7 @@ Quy tắc bắt buộc:
 4. Chỉ bỏ qua một tỉnh/thành đã chọn khi việc ghé tỉnh đó làm hành trình vòng xa, quá gấp hoặc không khả thi với giờ mở cửa/thời lượng tham quan. Khi bỏ qua, phải nêu chính xác tỉnh/thành và lý do trong "nhanXet".
 5. Chỉ dùng mã DD_MA trong danh sách. Giờ dạng HH:mm, giờ kết thúc sau giờ bắt đầu.
 6. Tuân thủ giờ mở cửa/đóng cửa nếu có; thời lượng tại mỗi điểm không vượt quá số giờ tham quan được khai báo nếu có.
-7. Kiểm tra lại toàn bộ lịch theo thứ tự ngày trước khi trả JSON: tổng thời gian, thời gian đi xe, bữa ăn, nghỉ trưa, giấc ngủ và các chặng đổi tỉnh phải hợp lý.
+7. Kiểm tra lại toàn bộ lịch theo thứ tự ngày trước khi trả JSON: tổng thời gian, thời gian đi xe từ nơi đi đến điểm đầu, từ điểm cuối về nơi kết thúc, bữa ăn, nghỉ trưa, giấc ngủ và các chặng đổi tỉnh phải hợp lý.
 8. Viết lý do ngắn (tối đa 12 từ).
 9. Với mỗi ngày, viết "nhanXet" riêng từ 1-2 câu tiếng Việt, dài 20-300 ký tự, giải thích dụng ý sắp xếp ngày đó: vì sao chọn cụm điểm, thứ tự tham quan, thời gian di chuyển hoặc khoảng ăn/nghỉ. Chỉ nêu điều có căn cứ từ dữ liệu, không bịa nhà hàng, khách sạn, sự kiện hay tiện ích.
 10. Viết "nhanXet" tổng thể gồm 2-3 câu tiếng Việt ngắn, hấp dẫn nhưng chân thực; nêu nét nổi bật của các điểm đã chọn, không bịa tiện ích, sự kiện, giá, thời tiết hay cam kết trải nghiệm và không xếp hạng hành trình. Nếu bỏ qua tỉnh/thành, dành một câu để giải thích việc đó.
@@ -462,12 +526,42 @@ const getMinimumTransferMinutes = (fromDestination, toDestination) => {
     return MIN_SAME_PROVINCE_TRANSFER_MINUTES;
   }
 
-  const estimate = estimateProvinceTravel(fromDestination.TT_TEN, toDestination.TT_TEN);
+  return getMinimumProvinceTransferMinutes(fromDestination.TT_TEN, toDestination.TT_TEN);
+};
+
+const getMinimumProvinceTransferMinutes = (fromProvinceName, toProvinceName) => {
+  if (!fromProvinceName || !toProvinceName) return MIN_UNKNOWN_TRANSFER_MINUTES;
+  if (fromProvinceName === toProvinceName) return MIN_SAME_PROVINCE_TRANSFER_MINUTES;
+
+  const estimate = estimateProvinceTravel(fromProvinceName, toProvinceName);
   if (!estimate) return MIN_UNKNOWN_TRANSFER_MINUTES;
   return Math.ceil(estimate.hoursMin * 60) + 30;
 };
 
-const validateHumanSchedule = (lichTrinh, destinations) => {
+const getProvinceSequence = (lichTrinh, destinations) => {
+  const destinationsById = new Map(
+    destinations.map((destination) => [destination.DD_MA, destination]),
+  );
+  return uniqueConsecutive(lichTrinh.flatMap((day) => (
+    (day.diaDiem ?? [])
+      .map((spot) => destinationsById.get(spot.maDiaDiem)?.TT_TEN)
+      .filter(Boolean)
+  )));
+};
+
+const isOrderedSubsequence = (actual, expected) => {
+  let expectedIndex = 0;
+  for (const provinceName of actual) {
+    while (expectedIndex < expected.length && expected[expectedIndex] !== provinceName) {
+      expectedIndex += 1;
+    }
+    if (expectedIndex >= expected.length) return false;
+    expectedIndex += 1;
+  }
+  return true;
+};
+
+const validateHumanSchedule = (lichTrinh, destinations, routeContext = null) => {
   const errors = [];
   const destinationsById = new Map(
     destinations.map((destination) => [destination.DD_MA, destination]),
@@ -623,6 +717,51 @@ const validateHumanSchedule = (lichTrinh, destinations) => {
     }
   });
 
+  if (routeContext) {
+    const firstDaySpots = lichTrinh[0]?.diaDiem ?? [];
+    const lastDaySpots = lichTrinh[lichTrinh.length - 1]?.diaDiem ?? [];
+    const firstDestination = destinationsById.get(firstDaySpots[0]?.maDiaDiem);
+    const lastDestination = destinationsById.get(lastDaySpots[lastDaySpots.length - 1]?.maDiaDiem);
+    const firstStart = firstDaySpots[0]?.gioBatDau;
+    const lastEnd = lastDaySpots[lastDaySpots.length - 1]?.gioKetThuc;
+
+    if (firstDestination && TIME_PATTERN.test(firstStart)) {
+      const availableTravel = formatTimeToMinutes(firstStart) - formatTimeToMinutes(routeContext.gioKhoiHanh);
+      const requiredTravel = getMinimumProvinceTransferMinutes(
+        routeContext.startProvinceName,
+        firstDestination.TT_TEN,
+      );
+      if (availableTravel < requiredTravel) {
+        errors.push({
+          field: "lichTrinh[0].diaDiem[0].gioBatDau",
+          message: `Ngày 1 cần ít nhất ${requiredTravel} phút từ nơi xuất phát để đi xe và chuẩn bị`,
+        });
+      }
+    }
+
+    if (lastDestination && TIME_PATTERN.test(lastEnd)) {
+      const availableReturn = formatTimeToMinutes(routeContext.gioVeMuonNhat) - formatTimeToMinutes(lastEnd);
+      const requiredReturn = getMinimumProvinceTransferMinutes(
+        lastDestination.TT_TEN,
+        routeContext.endProvinceName,
+      );
+      if (availableReturn < requiredReturn) {
+        errors.push({
+          field: `lichTrinh[${lichTrinh.length - 1}].diaDiem[${lastDaySpots.length - 1}].gioKetThuc`,
+          message: `Ngày cuối cần chừa ít nhất ${requiredReturn} phút để về nơi kết thúc trước ${routeContext.gioVeMuonNhat}`,
+        });
+      }
+    }
+
+    const actualProvinceSequence = getProvinceSequence(lichTrinh, destinations);
+    if (!isOrderedSubsequence(actualProvinceSequence, routeContext.orderedProvinceNames)) {
+      errors.push({
+        field: "lichTrinh",
+        message: `Thứ tự tỉnh/thành bị quay đầu; cần đi theo tuyến ${routeContext.routeProvinceNames.join(" → ")}`,
+      });
+    }
+  }
+
   return errors;
 };
 
@@ -649,6 +788,7 @@ const getProvinceCoverage = (lichTrinh, destinations, selectedProvinceNames) => 
 
 const createAIItineraryService = ({
   destinationRepository = require("../repositories/destination.repository"),
+  provinceRepository = require("../repositories/province.repository"),
   createAIClient: customCreateAIClient,
   timeoutMs = AI_TIMEOUT_MS,
 } = {}) => {
@@ -656,7 +796,34 @@ const createAIItineraryService = ({
 
   return {
     async createItinerarySuggestion(input) {
-      const { tinhThanhIds, soNgay, soNguoi, nganSach, soThich, moTaThem } = input;
+      const {
+        tinhThanhIds,
+        soNgay,
+        soNguoi,
+        nganSach,
+        soThich,
+        moTaThem,
+        diemXuatPhatTinhThanhId,
+        diemKetThucTinhThanhId,
+        gioKhoiHanh,
+        gioVeMuonNhat,
+      } = input;
+
+      const [startProvince, endProvince, ...selectedProvinceRecords] = await Promise.all([
+        provinceRepository.findById(diemXuatPhatTinhThanhId),
+        provinceRepository.findById(diemKetThucTinhThanhId),
+        ...tinhThanhIds.map((provinceId) => provinceRepository.findById(provinceId)),
+      ]);
+      const routeErrors = [];
+      if (!startProvince || (startProvince.TT_TRANG_THAI && startProvince.TT_TRANG_THAI !== "HOAT_DONG")) {
+        routeErrors.push({ field: "diemXuatPhatTinhThanhId", message: "Nơi xuất phát không tồn tại hoặc đã ngừng hoạt động" });
+      }
+      if (!endProvince || (endProvince.TT_TRANG_THAI && endProvince.TT_TRANG_THAI !== "HOAT_DONG")) {
+        routeErrors.push({ field: "diemKetThucTinhThanhId", message: "Nơi kết thúc không tồn tại hoặc đã ngừng hoạt động" });
+      }
+      if (routeErrors.length > 0) {
+        throw new AppError("Dữ liệu tuyến đường không hợp lệ", 400, "VALIDATION_ERROR", routeErrors);
+      }
 
       const allAllowedDestinationIds = await destinationRepository.findDestinationIdsByProvinces(
         tinhThanhIds,
@@ -672,9 +839,26 @@ const createAIItineraryService = ({
       const allDestinations = await destinationRepository.findDestinationsByProvinces(tinhThanhIds);
       const destinations = selectItineraryCandidates(allDestinations);
       const allowedDestinationIds = destinations.map((destination) => destination.DD_MA);
-      const selectedProvinceNames = [
-        ...new Set(allDestinations.map((destination) => destination.TT_TEN).filter(Boolean)),
-      ];
+      const provinceNamesById = new Map(
+        selectedProvinceRecords
+          .filter(Boolean)
+          .map((province) => [province.TT_MA, province.TT_TEN]),
+      );
+      const destinationProvinceNamesById = new Map(
+        allDestinations
+          .filter((destination) => destination.TT_MA && destination.TT_TEN)
+          .map((destination) => [destination.TT_MA, destination.TT_TEN]),
+      );
+      const selectedProvinceNames = tinhThanhIds
+        .map((provinceId) => destinationProvinceNamesById.get(provinceId) || provinceNamesById.get(provinceId))
+        .filter(Boolean);
+      const startProvinceName = startProvince.TT_TEN;
+      const endProvinceName = endProvince.TT_TEN;
+      const preferredRoute = buildPreferredProvinceRoute({
+        startProvinceName,
+        endProvinceName,
+        selectedProvinceNames,
+      });
 
       const prompt = buildItineraryPrompt({
         soNgay,
@@ -684,6 +868,11 @@ const createAIItineraryService = ({
         moTaThem,
         destinations,
         selectedProvinceNames,
+        startProvinceName,
+        endProvinceName,
+        gioKhoiHanh,
+        gioVeMuonNhat,
+        preferredProvinceRoute: preferredRoute.routeProvinceNames,
       });
 
       let rawOutput;
@@ -731,7 +920,14 @@ const createAIItineraryService = ({
         );
       }
 
-      const humanScheduleErrors = validateHumanSchedule(parsed.lichTrinh, destinations);
+      const humanScheduleErrors = validateHumanSchedule(parsed.lichTrinh, destinations, {
+        startProvinceName,
+        endProvinceName,
+        gioKhoiHanh,
+        gioVeMuonNhat,
+        orderedProvinceNames: preferredRoute.orderedProvinceNames,
+        routeProvinceNames: preferredRoute.routeProvinceNames,
+      });
       if (humanScheduleErrors.length > 0) {
         throw new AppError(
           "Lịch trình chưa hợp lý về thời gian di chuyển và nghỉ ngơi",
@@ -762,6 +958,11 @@ const createAIItineraryService = ({
         nhanXet: parsed.nhanXet.trim(),
         lichTrinh: parsed.lichTrinh,
         tinhThanhBoQua: omittedProvinceNames,
+        loTrinhTinhThanh: [
+          startProvinceName,
+          ...getProvinceSequence(parsed.lichTrinh, destinations),
+          endProvinceName,
+        ].filter((provinceName, index, route) => index === 0 || provinceName !== route[index - 1]),
       };
     },
   };

@@ -4,12 +4,49 @@ export const MAX_PROVINCES = 3
 export const MAX_DAYS = 7
 export const MAX_TRAVELERS = 50
 export const MAX_INTERESTS = 5
+export const DEFAULT_DEPARTURE_TIME = '06:00'
+export const DEFAULT_RETURN_TIME = '21:30'
+
+const getValidationMessages = (error) => (error?.details ?? [])
+  .map((detail) => detail?.message)
+  .filter(Boolean)
 
 export function getSuggestionErrorMessage(error) {
-  if (error?.code === 'VALIDATION_ERROR' && error.details?.some((detail) => (
-    detail?.message?.includes('lặp lại địa điểm')
-  ))) {
-    return 'AI đã lặp lại một địa điểm trong lịch trình. Hãy tạo lại để nhận lịch không trùng.'
+  const details = getValidationMessages(error)
+  const detailText = details.join(' ')
+
+  if (error?.code === 'VALIDATION_ERROR') {
+    if (details.some((message) => message.includes('lặp lại địa điểm'))) {
+      return 'AI đã lặp lại một địa điểm. Hãy giảm số điểm mỗi ngày hoặc bấm Tạo lại để nhận lịch không trùng.'
+    }
+    if (details.some((message) => message.includes('Nơi xuất phát') || message.includes('diemXuatPhatTinhThanhId'))) {
+      return 'Điểm đi chưa hợp lệ. Hãy chọn lại một tỉnh/thành đang hoạt động trong danh sách.'
+    }
+    if (details.some((message) => message.includes('Nơi kết thúc') || message.includes('diemKetThucTinhThanhId'))) {
+      return 'Điểm về chưa hợp lệ. Hãy chọn lại một tỉnh/thành đang hoạt động trong danh sách.'
+    }
+    if (error?.message?.includes('Không có địa điểm nào')) {
+      return 'Chưa có điểm tham quan hoạt động ở các tỉnh đã chọn. Hãy chọn tỉnh khác hoặc giảm số tỉnh.'
+    }
+    if (detailText.includes('quay đầu')) {
+      return 'Tuyến đang bị quay đầu. Hãy chọn ít tỉnh hơn, tăng số ngày hoặc đổi điểm đi/điểm về để đi thuận chiều.'
+    }
+    if (detailText.includes('Ngày 1 cần ít nhất')) {
+      return 'Thời gian từ điểm đi đến địa điểm đầu tiên chưa đủ. Hãy khởi hành sớm hơn, chọn điểm đi gần hơn hoặc tăng số ngày.'
+    }
+    if (detailText.includes('Ngày cuối cần chừa')) {
+      return 'Giờ về đang quá gấp so với điểm cuối. Hãy chọn giờ về muộn hơn, đổi điểm về gần hơn hoặc tăng số ngày.'
+    }
+    if (detailText.includes('nghỉ qua đêm') || detailText.includes('chuyển tỉnh')) {
+      return 'Lịch đang di chuyển quá dồn. Hãy tăng số ngày hoặc giảm số tỉnh để có đủ thời gian đi xe và ngủ nghỉ.'
+    }
+    if (detailText.includes('ăn uống và nghỉ') || detailText.includes('ăn tối')) {
+      return 'Lịch chưa chừa đủ thời gian ăn uống và nghỉ. Hãy tăng số ngày hoặc giảm số điểm tham quan.'
+    }
+    if (detailText.includes('giờ mở cửa') || detailText.includes('Thời lượng tham quan')) {
+      return 'Một điểm không phù hợp giờ mở cửa hoặc thời lượng tham quan. Hãy thử tạo lại hoặc tăng số ngày.'
+    }
+    return 'Chưa thể tạo lịch trình với các điều kiện hiện tại. Hãy thử tăng số ngày, giảm số tỉnh hoặc nới thời gian đi/về.'
   }
   if (error?.kind === 'timeout' || error?.code === 'AI_TIMEOUT') {
     return 'AI đang mất nhiều thời gian xử lý. Hãy thử lại với ít ngày hoặc tỉnh/thành hơn.'
@@ -21,7 +58,7 @@ export function getSuggestionErrorMessage(error) {
     return 'Dịch vụ AI chưa được cấu hình đúng hoặc không có quyền truy cập model. Vui lòng liên hệ quản trị viên.'
   }
   if (error?.code === 'AI_PARSE_ERROR' || error?.code === 'AI_PROVIDER_ERROR') {
-    return 'Chưa thể tạo đề xuất hợp lệ. Hãy thử lại hoặc điều chỉnh yêu cầu.'
+    return 'Chưa thể tạo đề xuất hợp lệ. Hãy thử lại; nếu vẫn lỗi, giảm số tỉnh hoặc số ngày trong một lần tạo.'
   }
   return error?.message || 'Không thể tạo đề xuất lúc này.'
 }
@@ -29,6 +66,10 @@ export function getSuggestionErrorMessage(error) {
 export function toSuggestionRequest(values) {
   return {
     tinhThanhIds: values.tinhThanhIds,
+    diemXuatPhatTinhThanhId: values.diemXuatPhatTinhThanhId,
+    diemKetThucTinhThanhId: values.diemKetThucTinhThanhId,
+    gioKhoiHanh: values.gioKhoiHanh,
+    gioVeMuonNhat: values.gioVeMuonNhat,
     soNgay: Number(values.soNgay),
     soNguoi: Number(values.soNguoi),
     ...(values.nganSach !== undefined && values.nganSach !== null && values.nganSach !== ''
@@ -112,6 +153,10 @@ export function buildCreateItineraryPayload({ title, request, suggestion }) {
     soNgay: request.soNgay,
     nganSach: request.nganSach ?? null,
     tinhThanhIds: request.tinhThanhIds,
+    diemXuatPhatTinhThanhId: request.diemXuatPhatTinhThanhId,
+    diemKetThucTinhThanhId: request.diemKetThucTinhThanhId,
+    gioKhoiHanh: request.gioKhoiHanh,
+    gioVeMuonNhat: request.gioVeMuonNhat,
     ngayLichTrinh: suggestion.lichTrinh.map((day, index) => {
       const spots = day.diaDiem ?? []
       if (new Set(spots.map((spot) => spot.maDiaDiem)).size !== spots.length) {
@@ -135,10 +180,15 @@ export function buildCreateItineraryPayload({ title, request, suggestion }) {
 }
 
 export function toItineraryFormValues(itinerary) {
+  const route = itinerary.route ?? {}
   return {
     ten: itinerary.LT_TEN,
     soNgay: itinerary.LT_SO_NGAY,
     nganSach: itinerary.LT_NGAN_SACH ?? undefined,
+    diemXuatPhatTinhThanhId: route.diemXuatPhat?.TT_MA ?? itinerary.LT_DIEM_XUAT_PHAT_TT_MA ?? undefined,
+    diemKetThucTinhThanhId: route.diemKetThuc?.TT_MA ?? itinerary.LT_DIEM_KET_THUC_TT_MA ?? undefined,
+    gioKhoiHanh: String(route.diemXuatPhat?.gio ?? itinerary.LT_GIO_KHOI_HANH ?? '').slice(0, 5) || undefined,
+    gioVeMuonNhat: String(route.diemKetThuc?.gio ?? itinerary.LT_GIO_VE_MUON_NHAT ?? '').slice(0, 5) || undefined,
     tinhThanhIds: (itinerary.tinhThanh ?? []).map((province) => province.TT_MA),
     ngayLichTrinh: (itinerary.ngayLichTrinh ?? []).map((day) => ({
       soThuTu: day.NLT_SO_THU_TU,
@@ -201,6 +251,14 @@ export function buildUpdateItineraryPayload(values, destinationsById) {
     soNgay: Number(values.soNgay),
     nganSach: values.nganSach ?? null,
     tinhThanhIds: values.tinhThanhIds,
+    ...(values.diemXuatPhatTinhThanhId && values.diemKetThucTinhThanhId && values.gioKhoiHanh && values.gioVeMuonNhat
+      ? {
+          diemXuatPhatTinhThanhId: values.diemXuatPhatTinhThanhId,
+          diemKetThucTinhThanhId: values.diemKetThucTinhThanhId,
+          gioKhoiHanh: values.gioKhoiHanh,
+          gioVeMuonNhat: values.gioVeMuonNhat,
+        }
+      : {}),
     ngayLichTrinh: values.ngayLichTrinh.map((day, index) => {
       if (!day.diemThamQuan.length || day.diemThamQuan.some((spot) => !spot.diaDiemMa)) {
         throw new Error(`Ngày ${index + 1} cần có ít nhất một địa điểm hợp lệ.`)

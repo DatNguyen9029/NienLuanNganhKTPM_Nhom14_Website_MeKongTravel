@@ -53,6 +53,10 @@ const createItinerarySchema = Joi.object({
     "number.max": "nganSach quá lớn",
   }),
   deXuatMa: uuid.allow(null, ""),
+  diemXuatPhatTinhThanhId: uuid.allow(null, ""),
+  diemKetThucTinhThanhId: uuid.allow(null, ""),
+  gioKhoiHanh: time.allow(null, ""),
+  gioVeMuonNhat: time.allow(null, ""),
   tinhThanhIds: Joi.array().items(uuid).min(1).required().messages({
     "array.min": "tinhThanhIds phải có ít nhất 1 tỉnh/thành",
     "any.required": "tinhThanhIds là trường bắt buộc",
@@ -65,7 +69,12 @@ const createItinerarySchema = Joi.object({
       "array.min": "ngayLichTrinh phải có ít nhất 1 ngày",
       "any.required": "ngayLichTrinh là trường bắt buộc",
     }),
-});
+}).and(
+  "diemXuatPhatTinhThanhId",
+  "diemKetThucTinhThanhId",
+  "gioKhoiHanh",
+  "gioVeMuonNhat",
+);
 
 const updateItinerarySchema = Joi.object({
   ten: Joi.string().trim().min(1).max(150).messages({
@@ -80,13 +89,22 @@ const updateItinerarySchema = Joi.object({
     "number.min": "nganSach không được nhỏ hơn 0",
     "number.max": "nganSach quá lớn",
   }),
+  diemXuatPhatTinhThanhId: uuid.allow(null, ""),
+  diemKetThucTinhThanhId: uuid.allow(null, ""),
+  gioKhoiHanh: time.allow(null, ""),
+  gioVeMuonNhat: time.allow(null, ""),
   tinhThanhIds: Joi.array().items(uuid).min(1).messages({
     "array.min": "tinhThanhIds phải có ít nhất 1 tỉnh/thành",
   }),
   ngayLichTrinh: Joi.array().items(ngayLichTrinhSchema).messages({
     "array.min": "ngayLichTrinh phải có ít nhất 1 ngày",
   }),
-}).min(1).messages({
+}).min(1).and(
+  "diemXuatPhatTinhThanhId",
+  "diemKetThucTinhThanhId",
+  "gioKhoiHanh",
+  "gioVeMuonNhat",
+).messages({
   "object.min": "Phải gửi ít nhất một trường để cập nhật",
 });
 

@@ -16,6 +16,10 @@
   height: 100%;
 }
 
+.itinerary-request-card .ant-card-body {
+  padding: 20px;
+}
+
 .itinerary-create-layout {
   align-items: flex-start;
 }
@@ -67,8 +71,54 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
+.itinerary-form-section-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  margin: 4px 0 10px;
+}
+
+.itinerary-form-section-heading .ant-typography-secondary {
+  font-size: 12px;
+}
+
+.itinerary-route-fields {
+  display: grid;
+  gap: 0 12px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.itinerary-route-summary {
+  margin-bottom: 12px;
+}
+
+.itinerary-saved-route {
+  margin: 12px 0 0;
+}
+
 .itinerary-create-fields .itinerary-budget-field {
   grid-column: 1 / -1;
+}
+
+.itinerary-optional-fields {
+  margin: -2px 0 8px;
+  border-top: 1px solid #edf1f5;
+}
+
+.itinerary-optional-fields .ant-collapse-header {
+  padding: 10px 0 !important;
+  color: #45627d !important;
+  font-size: 13px;
+}
+
+.itinerary-optional-fields .ant-collapse-content-box {
+  padding: 2px 0 0 !important;
+}
+
+.itinerary-request-submit {
+  height: 40px;
+  font-weight: 600;
 }
 
 .itinerary-form-alert {
@@ -103,6 +153,14 @@
 
 .itinerary-day-review {
   margin: 4px 0 8px;
+  padding: 8px 10px;
+  border-left: 3px solid #b7d7f5;
+  background: #f7fbff;
+  line-height: 1.5;
+}
+
+.itinerary-day-review strong {
+  color: #145da0;
 }
 
 .itinerary-spot {
@@ -185,7 +243,12 @@
     height: auto;
   }
 
+  .itinerary-request-card .ant-card-body {
+    padding: 16px;
+  }
+
   .itinerary-form-grid,
+  .itinerary-route-fields,
   .itinerary-create-fields {
     grid-template-columns: 1fr;
   }

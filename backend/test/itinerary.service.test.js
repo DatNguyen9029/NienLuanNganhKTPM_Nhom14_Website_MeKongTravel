@@ -62,6 +62,47 @@ test("PATCH chỉ cập nhật tên lịch trình không yêu cầu tinhThanhIds
   assert.equal(notifications[0][0].url, "/itineraries/itinerary-1");
 });
 
+test("PATCH lưu đủ bốn trường tuyến đường khi thay đổi nơi đi và nơi về", async () => {
+  const updates = [];
+  const provinceRepository = {
+    findById: async (id) => ({ TT_MA: id, TT_TEN: id === "province-start" ? "Cần Thơ" : "Cà Mau", TT_TRANG_THAI: "HOAT_DONG" }),
+  };
+  const repository = {
+    findByIdAndUser: async () => ({ LT_MA: "itinerary-1", LT_SO_NGAY: 1 }),
+    findById: async () => ({ LT_MA: "itinerary-1", LT_TEN: "Tuyến mới", LT_SO_NGAY: 1 }),
+    findTinhThanhByLtMa: async () => [],
+    findNgayLichTrinhByLtMa: async () => [],
+    updateLichTrinh: async (ltMa, fields) => updates.push({ ltMa, fields }),
+  };
+  const service = createItineraryService({
+    itineraryRepository: repository,
+    provinceRepository,
+    notificationRepository: { create: async () => {} },
+    transaction: async (work) => work({}),
+  });
+
+  await service.updateItinerary("user-1", "itinerary-1", {
+    ten: "Tuyến mới",
+    diemXuatPhatTinhThanhId: "province-start",
+    diemKetThucTinhThanhId: "province-end",
+    gioKhoiHanh: "06:00",
+    gioVeMuonNhat: "21:30",
+  });
+
+  assert.deepEqual(updates, [{
+    ltMa: "itinerary-1",
+    fields: {
+      ten: "Tuyến mới",
+      soNgay: undefined,
+      nganSach: undefined,
+      diemXuatPhatTinhThanhId: "province-start",
+      diemKetThucTinhThanhId: "province-end",
+      gioKhoiHanh: "06:00",
+      gioVeMuonNhat: "21:30",
+    },
+  }]);
+});
+
 test("PATCH thay thế toàn bộ tỉnh, ngày và điểm khi gửi các mảng đầy đủ", async () => {
   const mutations = [];
   const repository = {
