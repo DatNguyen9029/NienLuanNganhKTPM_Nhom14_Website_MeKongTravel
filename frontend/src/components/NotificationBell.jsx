@@ -101,11 +101,16 @@ export default function NotificationBell() {
     if (!userId) return undefined
 
     Promise.resolve().then(() => requestPage(1))
-    const timer = window.setInterval(
-      () => requestPage(1, { refresh: true }),
-      REFRESH_INTERVAL_MS,
-    )
-    return () => window.clearInterval(timer)
+    // Không gọi API khi tab đang ẩn; khi người dùng quay lại thì làm mới ngay.
+    const refresh = () => {
+      if (document.visibilityState === 'visible') requestPage(1, { refresh: true })
+    }
+    const timer = window.setInterval(refresh, REFRESH_INTERVAL_MS)
+    document.addEventListener('visibilitychange', refresh)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', refresh)
+    }
   }, [requestPage, userId])
 
   const markAsReadAndOpen = async (item) => {

@@ -86,6 +86,79 @@ test("notification creation uses the transaction executor and requires one recip
   );
 });
 
+test("personal notification reuses an identical unread one instead of inserting a duplicate", async () => {
+  const calls = [];
+  const executor = {
+    async execute(sql, params) {
+      calls.push({ sql, params });
+      return /^\s*SELECT/.test(sql) ? [[{ TB_MA: "existing-id" }]] : [{ affectedRows: 1 }];
+    },
+  };
+  const repository = createNotificationRepository({});
+
+  const id = await repository.create({
+    recipientUserId: "user-1",
+    type: "ITINERARY",
+    title: "Lịch trình đã được cập nhật",
+    message: "Lịch trình “A” đã được cập nhật.",
+    url: "/itineraries/lt-1",
+  }, executor);
+
+  assert.equal(id, "existing-id");
+  assert.equal(calls.length, 2);
+  assert.match(calls[0].sql, /THONG_BAO_DA_XEM/);
+  assert.match(calls[0].sql, /THONG_BAO_DA_AN/);
+  assert.match(calls[1].sql, /UPDATE THONG_BAO SET TB_NGAY_TAO = NOW\(\)/);
+  assert.equal(calls.some(({ sql }) => /INSERT INTO THONG_BAO/.test(sql)), false);
+});
+
+test("personal notification is inserted when no identical unread one exists", async () => {
+  const calls = [];
+  const executor = {
+    async execute(sql, params) {
+      calls.push({ sql, params });
+      return /^\s*SELECT/.test(sql) ? [[]] : [{ affectedRows: 1 }];
+    },
+  };
+  const repository = createNotificationRepository({});
+
+  await repository.create({
+    recipientUserId: "user-1",
+    type: "ITINERARY",
+    title: "Lịch trình đã được lưu",
+    message: "Lịch trình “A” đã được lưu.",
+    url: "/itineraries/lt-1",
+  }, executor);
+
+  assert.equal(calls.length, 2);
+  assert.match(calls[1].sql, /INSERT INTO THONG_BAO/);
+});
+
+test("role notification with a dedupe window skips an identical recent broadcast", async () => {
+  const calls = [];
+  const executor = {
+    async execute(sql, params) {
+      calls.push({ sql, params });
+      return [[{ TB_MA: "recent-id" }]];
+    },
+  };
+  const repository = createNotificationRepository({});
+
+  const id = await repository.create({
+    recipientRole: "USER",
+    type: "DESTINATION",
+    title: "Địa điểm đã được mở lại",
+    message: "Địa điểm “A” hiện đã có thể khám phá.",
+    url: "/destinations/dd-1",
+    dedupeWindowMinutes: 1440,
+  }, executor);
+
+  assert.equal(id, "recent-id");
+  assert.equal(calls.length, 1);
+  assert.match(calls[0].sql, /INTERVAL \? MINUTE/);
+  assert.equal(calls[0].params.at(-1), 1440);
+});
+
 test("notification read endpoint cannot mark another recipient's notification", async () => {
   const calls = [];
   const repository = createNotificationRepository({
