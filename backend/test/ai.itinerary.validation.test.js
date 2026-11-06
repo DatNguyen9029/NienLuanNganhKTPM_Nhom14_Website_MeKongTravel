@@ -412,6 +412,61 @@ describe("AI Itinerary Validation", () => {
     assert.equal(result.lichTrinh[0].diaDiem[0].gioBatDau, "06:45");
   });
 
+  it("should allow the requested closed route Can Tho to Soc Trang and back to Can Tho", async () => {
+    const destinations = [
+      { DD_MA: "dd-ct", DD_TEN: "Bến Ninh Kiều", TT_MA: "tt-ct", TT_TEN: "Cần Thơ", DD_GIO_MO: "05:00", DD_GIO_DONG: "21:30", DD_THOI_GIAN_THAM_QUAN: 1 },
+      { DD_MA: "dd-ct-2", DD_TEN: "Nhà cổ Bình Thủy", TT_MA: "tt-ct", TT_TEN: "Cần Thơ", DD_GIO_MO: "08:00", DD_GIO_DONG: "17:00", DD_THOI_GIAN_THAM_QUAN: 1 },
+      { DD_MA: "dd-st", DD_TEN: "Chùa Dơi", TT_MA: "tt-st", TT_TEN: "Sóc Trăng", DD_GIO_MO: "06:00", DD_GIO_DONG: "18:00", DD_THOI_GIAN_THAM_QUAN: 1 },
+    ];
+    const output = {
+      ...validOutput,
+      lichTrinh: [
+        {
+          thuTu: 1,
+          nhanXet: validOutput.lichTrinh[0].nhanXet,
+          diaDiem: [
+            { ...validOutput.lichTrinh[0].diaDiem[0], maDiaDiem: "dd-ct", gioBatDau: "08:00", gioKetThuc: "09:00" },
+            { ...validOutput.lichTrinh[0].diaDiem[0], maDiaDiem: "dd-st", gioBatDau: "12:00", gioKetThuc: "13:00" },
+          ],
+        },
+        {
+          thuTu: 2,
+          nhanXet: validOutput.lichTrinh[1].nhanXet,
+          diaDiem: [{ ...validOutput.lichTrinh[1].diaDiem[0], maDiaDiem: "dd-ct-2", gioBatDau: "08:00", gioKetThuc: "09:00" }],
+        },
+      ],
+    };
+    const repository = makeDestinationRepository({
+      findDestinationIdsByProvinces: async () => destinations.map((destination) => destination.DD_MA),
+      findDestinationsByProvinces: async () => destinations,
+      findById: async (id) => destinations.find((destination) => destination.DD_MA === id) || { DD_MA: id },
+    });
+    const service = makeService(
+      makeClient(async () => ({ text: JSON.stringify(output) })),
+      repository,
+      {
+        provinceRepository: {
+          findById: async (id) => ({
+            TT_MA: id,
+            TT_TEN: { "tt-ct": "Cần Thơ", "tt-st": "Sóc Trăng" }[id] || id,
+            TT_TRANG_THAI: "HOAT_DONG",
+          }),
+        },
+      },
+    );
+
+    const result = await service.createItinerarySuggestion({
+      ...validInput,
+      tinhThanhIds: ["tt-ct", "tt-st"],
+      diemXuatPhatTinhThanhId: "tt-ct",
+      diemKetThucTinhThanhId: "tt-ct",
+      gioKhoiHanh: "06:00",
+    });
+
+    assert.deepStrictEqual(result.loTrinhTinhThanh, ["Cần Thơ", "Sóc Trăng", "Cần Thơ"]);
+    assert.equal(result.lichTrinh[1].diaDiem[0].maDiaDiem, "dd-ct-2");
+  });
+
   it("should not retry provider failures", async () => {
     let calls = 0;
     const client = makeClient(async () => {

@@ -1153,7 +1153,9 @@ const createAIItineraryService = ({
         endProvinceName,
         gioKhoiHanh,
         gioVeMuonNhat,
-        orderedProvinceNames: preferredRoute.orderedProvinceNames,
+        // Bao gồm cả tỉnh xuất phát và tỉnh kết thúc để cho phép tuyến khép kín,
+        // ví dụ Cần Thơ → Sóc Trăng → Cần Thơ.
+        orderedProvinceNames: preferredRoute.routeProvinceNames,
         routeProvinceNames: preferredRoute.routeProvinceNames,
       };
 
