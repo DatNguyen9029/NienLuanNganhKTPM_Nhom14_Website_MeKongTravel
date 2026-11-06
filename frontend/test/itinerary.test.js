@@ -15,6 +15,7 @@ import {
   toItineraryFormValues,
   toSuggestionRequest,
 } from '../src/pages/itineraries/itinerary-utils.js'
+import { ITINERARY_SUGGESTION_TIMEOUT_MS } from '../src/lib/itinerary-api.js'
 
 const request = {
   tinhThanhIds: ['province-1'],
@@ -432,4 +433,35 @@ test('lỗi tạo lịch trình đưa ra hướng chỉnh sửa cụ thể', () 
     code: 'VALIDATION_ERROR',
     message: 'Không có địa điểm nào cho các tỉnh/thành đã chọn',
   }), /chọn tỉnh khác|giảm số tỉnh/i)
+})
+
+test('lỗi chặng đầu hiển thị địa điểm, giờ thực tế và số phút còn thiếu', () => {
+  assert.match(getSuggestionErrorMessage({
+    code: 'VALIDATION_ERROR',
+    details: [{
+      code: 'FIRST_DESTINATION_TRAVEL_TOO_SHORT',
+      message: 'Ngày 1 cần ít nhất 150 phút từ nơi xuất phát',
+      meta: {
+        destinationName: 'Chùa Dơi',
+        departureTime: '06:00',
+        firstStartTime: '07:00',
+        availableMinutes: 60,
+        requiredMinutes: 150,
+      },
+    }],
+  }), /Chùa Dơi.*07:00.*06:00.*60 phút.*150 phút/)
+})
+
+test('payload lưu lịch không gửi metadata tự điều chỉnh của backend', () => {
+  const payload = buildCreateItineraryPayload({
+    title: 'Lịch đã tự cân giờ',
+    request,
+    suggestion: { ...suggestion, dieuChinhTuDong: { daDieuChinh: true, soLan: 1 } },
+  })
+
+  assert.equal(Object.hasOwn(payload, 'dieuChinhTuDong'), false)
+})
+
+test('timeout tạo lịch đủ cho tối đa hai lần gọi AI', () => {
+  assert.equal(ITINERARY_SUGGESTION_TIMEOUT_MS, 65000)
 })

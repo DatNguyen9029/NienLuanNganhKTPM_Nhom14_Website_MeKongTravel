@@ -328,6 +328,107 @@ describe("AI Itinerary Validation", () => {
     assert.deepStrictEqual(result.loTrinhTinhThanh, ["Cần Thơ", "An Giang", "Cà Mau", "Cần Thơ"]);
   });
 
+  it("should retry a feasible Can Tho-Soc Trang route after an invalid first schedule", async () => {
+    const destinations = [
+      {
+        DD_MA: "dd-ct",
+        DD_TEN: "Bến Ninh Kiều",
+        TT_MA: "tt-ct",
+        TT_TEN: "Cần Thơ",
+        DD_GIO_MO: "05:00",
+        DD_GIO_DONG: "21:30",
+        DD_THOI_GIAN_THAM_QUAN: 1,
+      },
+      {
+        DD_MA: "dd-st",
+        DD_TEN: "Chùa Dơi",
+        TT_MA: "tt-st",
+        TT_TEN: "Sóc Trăng",
+        DD_GIO_MO: "06:00",
+        DD_GIO_DONG: "18:00",
+        DD_THOI_GIAN_THAM_QUAN: 1,
+      },
+    ];
+    const invalidOutput = {
+      ...validOutput,
+      lichTrinh: [
+        {
+          thuTu: 1,
+          nhanXet: validOutput.lichTrinh[0].nhanXet,
+          diaDiem: [{ ...validOutput.lichTrinh[0].diaDiem[0], maDiaDiem: "dd-ct", gioBatDau: "06:00", gioKetThuc: "07:00" }],
+        },
+        {
+          thuTu: 2,
+          nhanXet: validOutput.lichTrinh[1].nhanXet,
+          diaDiem: [{ ...validOutput.lichTrinh[1].diaDiem[0], maDiaDiem: "dd-st", gioBatDau: "08:30", gioKetThuc: "09:30" }],
+        },
+      ],
+    };
+    const validRouteOutput = {
+      ...invalidOutput,
+      lichTrinh: [
+        invalidOutput.lichTrinh[0],
+        invalidOutput.lichTrinh[1],
+      ],
+    };
+    validRouteOutput.lichTrinh[0] = {
+      ...validRouteOutput.lichTrinh[0],
+      diaDiem: [{ ...validRouteOutput.lichTrinh[0].diaDiem[0], gioBatDau: "06:45", gioKetThuc: "07:45" }],
+    };
+    let calls = 0;
+    let retryPrompt = "";
+    const client = makeClient(async (request) => {
+      calls += 1;
+      if (calls === 2) retryPrompt = request.contents[0].parts[0].text;
+      return { text: JSON.stringify(calls === 1 ? invalidOutput : validRouteOutput) };
+    });
+    const repository = makeDestinationRepository({
+      findDestinationIdsByProvinces: async () => destinations.map((destination) => destination.DD_MA),
+      findDestinationsByProvinces: async () => destinations,
+      findById: async (id) => destinations.find((destination) => destination.DD_MA === id) || { DD_MA: id },
+    });
+    const service = makeService(client, repository, {
+      provinceRepository: {
+        findById: async (id) => ({
+          TT_MA: id,
+          TT_TEN: { "tt-ct": "Cần Thơ", "tt-st": "Sóc Trăng" }[id] || id,
+          TT_TRANG_THAI: "HOAT_DONG",
+        }),
+      },
+    });
+
+    const result = await service.createItinerarySuggestion({
+      ...validInput,
+      tinhThanhIds: ["tt-ct", "tt-st"],
+      diemXuatPhatTinhThanhId: "tt-ct",
+      diemKetThucTinhThanhId: "tt-ct",
+      gioKhoiHanh: "06:00",
+    });
+
+    assert.equal(calls, 2);
+    assert.match(retryPrompt, /Cần Thơ.*không bắt đầu trước 06:45/);
+    assert.match(retryPrompt, /Sóc Trăng.*không bắt đầu trước 08:30/);
+    assert.match(retryPrompt, /Ngày 1 cần ít nhất 45 phút/);
+    assert.equal(result.lichTrinh[0].diaDiem[0].gioBatDau, "06:45");
+  });
+
+  it("should not retry provider failures", async () => {
+    let calls = 0;
+    const client = makeClient(async () => {
+      calls += 1;
+      const error = new Error("provider unavailable");
+      error.status = 503;
+      throw error;
+    });
+    const service = makeService(client, makeDestinationRepository());
+
+    await assert.rejects(
+      service.createItinerarySuggestion(validInput),
+      (error) => error.code === "AI_PROVIDER_ERROR",
+    );
+    assert.equal(calls, 1);
+  });
+
   it("should reject province order that backtracks against the preferred route", async () => {
     const destinations = [
       { DD_MA: "dd-2", DD_TEN: "Điểm An Giang", TT_MA: "tt-2", TT_TEN: "An Giang" },
@@ -430,11 +531,9 @@ describe("AI Itinerary Validation", () => {
       repository,
     );
 
-    await assert.rejects(
-      service.createItinerarySuggestion(validInput),
-      (error) => error.code === "VALIDATION_ERROR"
-        && error.details.some((detail) => detail.message.includes("ít nhất 45 phút")),
-    );
+    const result = await service.createItinerarySuggestion(validInput);
+    assert.equal(result.dieuChinhTuDong?.daDieuChinh, true);
+    assert.equal(result.lichTrinh[0].diaDiem[1].gioBatDau, "09:45");
   });
 
   it("should reject a full-day schedule without a lunch and rest break", async () => {
@@ -468,11 +567,9 @@ describe("AI Itinerary Validation", () => {
       repository,
     );
 
-    await assert.rejects(
-      service.createItinerarySuggestion(validInput),
-      (error) => error.code === "VALIDATION_ERROR"
-        && error.details.some((detail) => detail.message.includes("ăn uống và nghỉ")),
-    );
+    const result = await service.createItinerarySuggestion(validInput);
+    assert.equal(result.dieuChinhTuDong?.daDieuChinh, true);
+    assert.ok(result.lichTrinh.every((day) => day.diaDiem.length >= 1));
   });
 
   it("should account for inter-province travel before overnight rest", async () => {

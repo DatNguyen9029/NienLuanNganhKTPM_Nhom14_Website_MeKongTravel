@@ -28,6 +28,16 @@ export function getSuggestionErrorMessage(error) {
     if (error?.message?.includes('Không có địa điểm nào')) {
       return 'Chưa có điểm tham quan hoạt động ở các tỉnh đã chọn. Hãy chọn tỉnh khác hoặc giảm số tỉnh.'
     }
+    const firstTravelDetail = (error?.details ?? []).find((detail) => detail?.code === 'FIRST_DESTINATION_TRAVEL_TOO_SHORT')
+    if (firstTravelDetail?.meta) {
+      const { destinationName, departureTime, firstStartTime, availableMinutes, requiredMinutes } = firstTravelDetail.meta
+      return `Lịch AI chưa chừa đủ thời gian đến ${destinationName || 'địa điểm đầu tiên'}: bắt đầu lúc ${firstStartTime}, từ ${departureTime} mới có ${availableMinutes} phút nhưng cần ${requiredMinutes} phút. Hãy khởi hành sớm hơn, chọn điểm đi gần hơn hoặc tăng số ngày.`
+    }
+    const lastReturnDetail = (error?.details ?? []).find((detail) => detail?.code === 'LAST_DESTINATION_RETURN_TOO_SHORT')
+    if (lastReturnDetail?.meta) {
+      const { destinationName, returnTime, lastEndTime, availableMinutes, requiredMinutes } = lastReturnDetail.meta
+      return `Lịch AI chưa chừa đủ thời gian từ ${destinationName || 'điểm cuối'} về nơi kết thúc: kết thúc lúc ${lastEndTime}, trước ${returnTime} chỉ còn ${availableMinutes} phút nhưng cần ${requiredMinutes} phút. Hãy chọn giờ về muộn hơn, đổi điểm về gần hơn hoặc tăng số ngày.`
+    }
     if (detailText.includes('quay đầu')) {
       return 'Tuyến đang bị quay đầu. Hãy chọn ít tỉnh hơn, tăng số ngày hoặc đổi điểm đi/điểm về để đi thuận chiều.'
     }
