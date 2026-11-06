@@ -1,0 +1,100 @@
+# Mekong Travel — Website du lịch kết hợp AI
+
+Mekong Travel là website hỗ trợ khám phá các điểm đến tại Đồng bằng sông Cửu Long và lập kế hoạch cho chuyến đi. Người dùng có thể tìm kiếm địa điểm, tạo đề xuất lịch trình bằng AI và quản lý lịch trình cá nhân. Hệ thống cũng có khu vực quản trị để quản lý nội dung, tài khoản và yêu cầu hỗ trợ.
+
+> Dự án học phần Niên luận ngành Kỹ thuật phần mềm — Nhóm 14.
+
+## Tính năng chính
+
+- **Khám phá điểm đến:** tìm kiếm, lọc theo tỉnh/thành và loại địa điểm, xem thông tin chi tiết và hình ảnh.
+- **Đề xuất lịch trình bằng AI:** tạo gợi ý dựa trên tỉnh/thành, số ngày, số người, ngân sách và sở thích; người dùng chủ động chọn lưu.
+- **Quản lý lịch trình:** xem, chỉnh sửa và sắp xếp ngày/điểm tham quan trong lịch trình cá nhân.
+- **Tài khoản và phân quyền:** đăng ký, đăng nhập, cập nhật hồ sơ; phân biệt quyền người dùng và quản trị viên.
+- **Hỗ trợ khách hàng:** gửi yêu cầu, đính kèm tệp và theo dõi phản hồi/trạng thái.
+- **Quản trị:** quản lý địa điểm, loại địa điểm, người dùng và yêu cầu hỗ trợ.
+
+## Công nghệ
+
+- **Frontend:** React, Vite, React Router, Axios, Ant Design và dnd-kit.
+- **Backend:** Node.js, Express và Joi.
+- **Cơ sở dữ liệu:** MySQL.
+- **AI:** Google Gemini API (cần API key để sử dụng tính năng đề xuất lịch trình).
+
+## Cấu trúc dự án
+
+```text
+.
+├── backend/       # REST API, nghiệp vụ, tích hợp AI và cấu hình database
+├── frontend/      # Giao diện web React
+├── docs/          # Tài liệu dự án và kiểm thử
+└── DEMO_GUIDE.md  # Hướng dẫn cài đặt và trình diễn local
+```
+
+## Yêu cầu
+
+- Node.js và npm tương thích với phiên bản Vite trong `frontend/package.json`.
+- MySQL.
+- Gemini API key nếu muốn sử dụng chức năng tạo lịch trình bằng AI.
+
+## Chạy dự án trên máy local
+
+Cần chạy backend và frontend ở hai terminal riêng. Các lệnh dưới đây dùng PowerShell.
+
+### 1. Cấu hình và chạy backend
+
+```powershell
+Set-Location backend
+Copy-Item .env.example .env
+```
+
+Cập nhật `backend/.env` với cấu hình MySQL và `JWT_SECRET`; thêm `GEMINI_API_KEY` nếu cần dùng AI. Không chia sẻ hoặc commit file `.env`.
+
+```powershell
+npm install
+npm run db:init
+npm run db:seed
+npm start
+```
+
+Backend mặc định chạy tại `http://localhost:3000`. Có thể kiểm tra trạng thái bằng `http://localhost:3000/api/health`.
+
+### 2. Cấu hình và chạy frontend
+
+Mở terminal mới tại thư mục gốc:
+
+```powershell
+Set-Location frontend
+Copy-Item .env.example .env.local
+npm install
+npm run dev
+```
+
+Mở địa chỉ Vite được hiển thị trong terminal (thường là `http://localhost:5173`). Frontend mặc định gọi API qua `/api` và proxy tới backend local.
+
+### Tài khoản demo
+
+Nếu cần tài khoản demo, tham khảo [`DEMO_GUIDE.md`](./DEMO_GUIDE.md). Hướng dẫn này yêu cầu tự đặt mật khẩu local và chỉ dành cho môi trường demo; không dùng thông tin đăng nhập thật trên máy trình chiếu công khai.
+
+## Kiểm thử
+
+Chạy tại thư mục tương ứng:
+
+```powershell
+# Frontend
+Set-Location frontend
+npm test
+npm run lint
+npm run build
+
+# Backend (terminal mới)
+Set-Location backend
+npm test
+```
+
+Một số integration test backend cần MySQL. Chi tiết thiết lập và kịch bản trình diễn được mô tả trong [`DEMO_GUIDE.md`](./DEMO_GUIDE.md); hướng dẫn riêng nằm tại [`backend/README_BE.md`](./backend/README_BE.md) và [`frontend/README_FE.md`](./frontend/README_FE.md).
+
+## Bảo mật
+
+- Không commit `.env`, mật khẩu, JWT secret hoặc Gemini API key.
+- Cấu hình secrets riêng trong môi trường chạy của bạn.
+- Tài liệu chạy local không phải hướng dẫn triển khai production.
