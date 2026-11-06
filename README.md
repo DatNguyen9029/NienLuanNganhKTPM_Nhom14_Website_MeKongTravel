@@ -56,6 +56,8 @@ npm run db:seed
 npm start
 ```
 
+Khi chạy `npm start`, backend cũng tự kiểm tra và bổ sung các cột tuyến đường còn thiếu cho database cũ. Vì vậy thành viên đã có database từ phiên bản trước chỉ cần `git pull`, cập nhật dependency nếu cần và khởi động lại backend. Với máy mới vẫn cần chạy `npm run db:init` để tạo database và các bảng ban đầu.
+
 Backend mặc định chạy tại `http://localhost:3000`. Có thể kiểm tra trạng thái bằng `http://localhost:3000/api/health`.
 
 ### 2. Cấu hình và chạy frontend
