@@ -203,7 +203,8 @@ Quy tắc bắt buộc:
 6. Tuân thủ giờ mở cửa/đóng cửa nếu có; thời lượng tại mỗi điểm không vượt quá số giờ tham quan được khai báo nếu có.
 7. Kiểm tra lại toàn bộ lịch theo thứ tự ngày trước khi trả JSON: tổng thời gian, thời gian đi xe, bữa ăn, nghỉ trưa, giấc ngủ và các chặng đổi tỉnh phải hợp lý.
 8. Viết lý do ngắn (tối đa 12 từ).
-9. Viết "nhanXet" gồm 2-3 câu tiếng Việt ngắn, hấp dẫn nhưng chân thực; nêu nét nổi bật của các điểm đã chọn, không bịa tiện ích, sự kiện, giá, thời tiết hay cam kết trải nghiệm và không xếp hạng hành trình. Nếu bỏ qua tỉnh/thành, dành một câu để giải thích việc đó.
+9. Với mỗi ngày, viết "nhanXet" riêng từ 1-2 câu tiếng Việt, dài 20-300 ký tự, giải thích dụng ý sắp xếp ngày đó: vì sao chọn cụm điểm, thứ tự tham quan, thời gian di chuyển hoặc khoảng ăn/nghỉ. Chỉ nêu điều có căn cứ từ dữ liệu, không bịa nhà hàng, khách sạn, sự kiện hay tiện ích.
+10. Viết "nhanXet" tổng thể gồm 2-3 câu tiếng Việt ngắn, hấp dẫn nhưng chân thực; nêu nét nổi bật của các điểm đã chọn, không bịa tiện ích, sự kiện, giá, thời tiết hay cam kết trải nghiệm và không xếp hạng hành trình. Nếu bỏ qua tỉnh/thành, dành một câu để giải thích việc đó.
 
 Trả về đúng một đối tượng JSON, không giải thích, không thêm văn bản khác, không bao bọc trong markdown code fence. Cấu trúc JSON:
 {
@@ -212,6 +213,7 @@ Trả về đúng một đối tượng JSON, không giải thích, không thêm
   "lichTrinh": [
     {
       "thuTu": 1,
+      "nhanXet": "Giải thích ngắn về dụng ý sắp xếp các điểm, di chuyển và thời gian nghỉ trong ngày",
       "diaDiem": [
         {
           "maDiaDiem": "<DD_MA>",
@@ -293,6 +295,17 @@ const validateDayAndSpots = (lichTrinh, allowedDestinationIds, destinations) => 
       errors.push({
         field: `${dayPrefix}.thuTu`,
         message: "Thứ tự ngày phải bắt đầu từ 1 và tăng liên tục",
+      });
+    }
+
+    if (
+      typeof day.nhanXet !== "string"
+      || day.nhanXet.trim().length < 20
+      || day.nhanXet.trim().length > 300
+    ) {
+      errors.push({
+        field: `${dayPrefix}.nhanXet`,
+        message: "Nhận xét mỗi ngày phải là chuỗi từ 20 đến 300 ký tự",
       });
     }
 

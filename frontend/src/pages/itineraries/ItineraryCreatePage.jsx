@@ -363,6 +363,13 @@ export default function ItineraryCreatePage() {
           )}
           {suggestion && days.map((day) => (
             <Card className="page-card itinerary-day-card" key={day.dayNumber} title={`Ngày ${day.dayNumber}`}>
+              {day.review && <Alert
+                className="itinerary-day-review"
+                type="info"
+                showIcon
+                message="Tại sao AI lại chọn ngày này?"
+                description={day.review}
+              />}
               {day.spots.map((spot) => (
                 <div className="itinerary-spot" key={`${day.dayNumber}-${spot.id}`}>
                   <div className="itinerary-spot-time">{spot.startTime} – {spot.endTime}</div>

@@ -84,6 +84,7 @@ describe("AI Itinerary Validation", () => {
     lichTrinh: [
       {
         thuTu: 1,
+        nhanXet: "Bắt đầu bằng điểm buổi sớm rồi dành thời gian di chuyển và nghỉ trước điểm tiếp theo.",
         diaDiem: [
           {
             maDiaDiem: "dd-1",
@@ -95,6 +96,7 @@ describe("AI Itinerary Validation", () => {
       },
       {
         thuTu: 2,
+        nhanXet: "Ngày thứ hai tập trung vào các điểm gần nhau để giữ nhịp tham quan thoải mái.",
         diaDiem: [
           {
             maDiaDiem: "dd-2",
@@ -153,8 +155,8 @@ describe("AI Itinerary Validation", () => {
     const output = {
       ...validOutput,
       lichTrinh: [
-        { thuTu: 1, diaDiem: [{ ...validOutput.lichTrinh[0].diaDiem[0], maDiaDiem: "dd-1" }] },
-        { thuTu: 2, diaDiem: [{ ...validOutput.lichTrinh[1].diaDiem[0], maDiaDiem: "dd-2" }] },
+        { thuTu: 1, nhanXet: validOutput.lichTrinh[0].nhanXet, diaDiem: [{ ...validOutput.lichTrinh[0].diaDiem[0], maDiaDiem: "dd-1" }] },
+        { thuTu: 2, nhanXet: validOutput.lichTrinh[1].nhanXet, diaDiem: [{ ...validOutput.lichTrinh[1].diaDiem[0], maDiaDiem: "dd-2" }] },
       ],
     };
     const client = makeClient(async (request) => {
@@ -189,8 +191,8 @@ describe("AI Itinerary Validation", () => {
     const output = {
       ...validOutput,
       lichTrinh: [
-        { thuTu: 1, diaDiem: [{ ...validOutput.lichTrinh[0].diaDiem[0], maDiaDiem: "dd-2" }] },
-        { thuTu: 2, diaDiem: [{ ...validOutput.lichTrinh[1].diaDiem[0], maDiaDiem: "dd-3" }] },
+        { thuTu: 1, nhanXet: validOutput.lichTrinh[0].nhanXet, diaDiem: [{ ...validOutput.lichTrinh[0].diaDiem[0], maDiaDiem: "dd-2" }] },
+        { thuTu: 2, nhanXet: validOutput.lichTrinh[1].nhanXet, diaDiem: [{ ...validOutput.lichTrinh[1].diaDiem[0], maDiaDiem: "dd-3" }] },
       ],
     };
     const repository = makeDestinationRepository({
@@ -263,12 +265,13 @@ describe("AI Itinerary Validation", () => {
       lichTrinh: [
         {
           thuTu: 1,
+          nhanXet: "Hai điểm được dùng để kiểm tra khoảng thời gian dành cho di chuyển.",
           diaDiem: [
             { maDiaDiem: "dd-a", gioBatDau: "08:00", gioKetThuc: "09:00", lyDo: "Điểm đầu ngày" },
             { maDiaDiem: "dd-b", gioBatDau: "09:30", gioKetThuc: "10:30", lyDo: "Điểm gần đó" },
           ],
         },
-        { thuTu: 2, diaDiem: [{ maDiaDiem: "dd-c", gioBatDau: "08:00", gioKetThuc: "09:00", lyDo: "Điểm ngày hai" }] },
+        { thuTu: 2, nhanXet: "Ngày thứ hai giữ một điểm để lịch không bị dồn quá nhiều hoạt động.", diaDiem: [{ maDiaDiem: "dd-c", gioBatDau: "08:00", gioKetThuc: "09:00", lyDo: "Điểm ngày hai" }] },
       ],
     };
     const repository = makeDestinationRepository({
@@ -299,13 +302,14 @@ describe("AI Itinerary Validation", () => {
       lichTrinh: [
         {
           thuTu: 1,
+          nhanXet: "Các điểm được xếp nối tiếp để kiểm tra khoảng nghỉ buổi trưa.",
           diaDiem: [
             { maDiaDiem: "dd-a", gioBatDau: "08:00", gioKetThuc: "10:00", lyDo: "Điểm buổi sáng" },
             { maDiaDiem: "dd-b", gioBatDau: "10:45", gioKetThuc: "12:00", lyDo: "Điểm tiếp theo" },
             { maDiaDiem: "dd-c", gioBatDau: "12:45", gioKetThuc: "14:15", lyDo: "Điểm buổi chiều" },
           ],
         },
-        { thuTu: 2, diaDiem: [{ maDiaDiem: "dd-d", gioBatDau: "08:00", gioKetThuc: "09:00", lyDo: "Điểm ngày hai" }] },
+        { thuTu: 2, nhanXet: "Ngày thứ hai giữ một điểm để người dùng có thời gian thư giãn.", diaDiem: [{ maDiaDiem: "dd-d", gioBatDau: "08:00", gioKetThuc: "09:00", lyDo: "Điểm ngày hai" }] },
       ],
     };
     const repository = makeDestinationRepository({
@@ -332,8 +336,8 @@ describe("AI Itinerary Validation", () => {
     const output = {
       ...validOutput,
       lichTrinh: [
-        { thuTu: 1, diaDiem: [{ maDiaDiem: "dd-a", gioBatDau: "18:00", gioKetThuc: "20:00", lyDo: "Điểm cuối ngày" }] },
-        { thuTu: 2, diaDiem: [{ maDiaDiem: "dd-b", gioBatDau: "07:00", gioKetThuc: "08:00", lyDo: "Điểm ngày hai" }] },
+        { thuTu: 1, nhanXet: "Điểm cuối ngày được dùng để kiểm tra thời gian di chuyển trước khi ngủ.", diaDiem: [{ maDiaDiem: "dd-a", gioBatDau: "18:00", gioKetThuc: "20:00", lyDo: "Điểm cuối ngày" }] },
+        { thuTu: 2, nhanXet: "Ngày mới bắt đầu ở tỉnh khác để kiểm tra thời gian nghỉ qua đêm.", diaDiem: [{ maDiaDiem: "dd-b", gioBatDau: "07:00", gioKetThuc: "08:00", lyDo: "Điểm ngày hai" }] },
       ],
     };
     const repository = makeDestinationRepository({
@@ -364,6 +368,29 @@ describe("AI Itinerary Validation", () => {
           && error.details.some((detail) => detail.field === "nhanXet"),
       );
     }
+  });
+
+  it("should require a useful AI review for every itinerary day", async () => {
+    const output = {
+      ...validOutput,
+      lichTrinh: [
+        { ...validOutput.lichTrinh[0], nhanXet: "" },
+        validOutput.lichTrinh[1],
+      ],
+    };
+    const service = makeService(
+      makeClient(async () => ({ text: JSON.stringify(output) })),
+      makeDestinationRepository(),
+    );
+
+    await assert.rejects(
+      service.createItinerarySuggestion(validInput),
+      (error) => error.code === "VALIDATION_ERROR"
+        && error.details.some((detail) => (
+          detail.field === "lichTrinh[0].nhanXet"
+          && detail.message.includes("20 đến 300 ký tự")
+        )),
+    );
   });
 
   it("should tell Gemini unknown reference prices are not free and exclude non-attraction costs", async () => {
@@ -604,6 +631,7 @@ describe("AI Itinerary Validation", () => {
         validOutput.lichTrinh[0],
         {
           thuTu: 2,
+          nhanXet: "Buổi tối được giữ nhẹ nhàng để người dùng có thời gian nghỉ ngơi sau lịch trình.",
           diaDiem: [{
             maDiaDiem: "dd-3",
             gioBatDau: "20:00",
