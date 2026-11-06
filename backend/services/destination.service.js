@@ -126,13 +126,17 @@ const createDestinationService = ({
             normalizeInput({ trangThai: ACTIVE, ...data }),
             connection,
           );
-          await notificationRepository.create({
-            recipientRole: "USER",
-            type: "DESTINATION",
-            title: "Có địa điểm mới",
-            message: `Địa điểm “${destination.DD_TEN || data.ten}” vừa được thêm vào Mekong Travel.`,
-            url: `/destinations/${destination.DD_MA}`,
-          }, connection);
+          // Chỉ báo khi địa điểm thực sự hiển thị công khai; địa điểm tạo ở trạng thái ẩn
+          // sẽ được báo khi Admin mở lại (xem update).
+          if (isPubliclyVisible(destination)) {
+            await notificationRepository.create({
+              recipientRole: "USER",
+              type: "DESTINATION",
+              title: "Có địa điểm mới",
+              message: `Địa điểm “${destination.DD_TEN || data.ten}” vừa được thêm vào Mekong Travel.`,
+              url: `/destinations/${destination.DD_MA}`,
+            }, connection);
+          }
           return destination;
         });
       } catch (error) {
@@ -165,6 +169,8 @@ const createDestinationService = ({
               title: "Địa điểm đã được mở lại",
               message: `Địa điểm “${destination.DD_TEN}” hiện đã có thể khám phá.`,
               url: `/destinations/${destination.DD_MA}`,
+              // Admin ẩn/hiện liên tục không tạo hàng loạt thông báo giống nhau.
+              dedupeWindowMinutes: 24 * 60,
             }, connection);
           }
           return destination;

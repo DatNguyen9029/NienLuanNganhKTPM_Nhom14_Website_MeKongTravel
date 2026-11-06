@@ -107,7 +107,7 @@ test("tạo địa điểm kiểm tra loại, tỉnh/thành và trùng tên tron
       },
       create: async (data, conn) => {
         calls.push(["create", data, conn]);
-        return { DD_MA: "new", ...data };
+        return { DD_MA: "new", ...data, DD_TRANG_THAI: data.trangThai, TT_TRANG_THAI: "HOAT_DONG" };
       },
     },
     destinationTypeRepository: typeRepository,
@@ -138,6 +138,10 @@ test("tạo địa điểm kiểm tra loại, tỉnh/thành và trùng tên tron
   assert.equal(calls.at(-2)[2], connection);
   assert.equal(notifications[0][0].recipientRole, "USER");
   assert.equal(notifications[0][1], connection);
+
+  // Địa điểm tạo ở trạng thái ẩn không sinh thông báo cho người dùng.
+  await service.create({ ten: "Ẩn", loaiMa: "type-1", tinhThanhMa: "province-1", trangThai: "NGUNG_SU_DUNG" });
+  assert.equal(notifications.length, 1);
 });
 
 test("cập nhật chỉ kiểm tra trùng tên khi đổi tên hoặc tỉnh/thành, bỏ qua chính nó", async () => {
