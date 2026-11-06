@@ -10,6 +10,18 @@ const { AI_TIMEOUT_MS } = require("../config/ai.config");
 const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
 const MAX_DAYS = 7;
 const MAX_DESTINATIONS_PER_PROVINCE = 12;
+const MAX_DAILY_SPOTS = 3;
+const MAX_DAILY_VISIT_MINUTES = 8 * 60;
+const EARLIEST_ACTIVITY_MINUTES = 5 * 60;
+const LATEST_ACTIVITY_MINUTES = 21 * 60 + 30;
+const MIN_SAME_PROVINCE_TRANSFER_MINUTES = 45;
+const MIN_UNKNOWN_TRANSFER_MINUTES = 60;
+const MIN_MEAL_BREAK_MINUTES = 60;
+const LUNCH_WINDOW_START = 11 * 60 + 30;
+const LUNCH_WINDOW_END = 14 * 60;
+const DINNER_WINDOW_START = 17 * 60 + 30;
+const DINNER_WINDOW_END = 20 * 60;
+const MIN_OVERNIGHT_REST_MINUTES = 10 * 60;
 // Điểm tham chiếu du lịch cấp tỉnh, không thay thế tọa độ từng địa điểm hay dữ liệu chỉ đường.
 const PROVINCE_TRAVEL_POINTS = {
   "An Giang": [10.7, 105.12],
@@ -167,17 +179,32 @@ ${travelContext}
 Chi phí trong danh sách là mức tham khảo cho một người tại địa điểm; không bao gồm ăn uống, di chuyển giữa các điểm hoặc dịch vụ tùy chọn trừ khi được ghi rõ. Giá "0" nghĩa là không thu phí cho hoạt động tham quan cơ bản; giá "?" là chưa có dữ liệu, tuyệt đối không xem là miễn phí hoặc tự bịa mức giá. Khi thiếu giá, hãy ưu tiên phương án hợp lý và không khẳng định tổng chi phí nằm trong ngân sách.
 ${budgetGuidance}
 
+Nguyên tắc lập lịch thực tế:
+- Hãy lập lịch như cho người thật đang đi du lịch, không coi việc di chuyển, ăn uống, nhận/trả phòng hoặc nghỉ ngơi là tức thời.
+- Mỗi ngày chỉ nên có tối đa 3 điểm và tổng thời gian tham quan tại các điểm không quá 8 giờ; ưu tiên 1-2 điểm chất lượng hơn là nhồi kín lịch.
+- Chừa ít nhất 45 phút giữa hai điểm trong cùng tỉnh để đi xe, gửi xe, vệ sinh và chuẩn bị; nếu không xác định được khoảng cách thì chừa ít nhất 60 phút.
+- Nếu đổi tỉnh trong cùng ngày, phải dành đủ thời gian theo ước lượng liên tỉnh cộng thêm ít nhất 30 phút dự phòng; tối đa một lần đổi tỉnh trong một ngày và không xếp tuyến quay đầu.
+- Nếu đổi tỉnh giữa hai ngày, phải giả định người dùng vẫn cần thời gian đi xe trước khi nghỉ; chỉ thực hiện khi phần thời gian còn lại vẫn đủ ít nhất 10 giờ ngủ, không coi việc thức dậy ở tỉnh mới là tức thời.
+- Nếu lịch kéo dài qua buổi trưa, phải chừa ít nhất 60 phút trong khoảng 11:30-14:00 cho ăn trưa và nghỉ. Không xếp các lượt tham quan nối sát nhau xuyên qua giờ ăn.
+- Nếu lịch kéo dài qua buổi tối, phải chừa ít nhất 60 phút trong khoảng 17:30-20:00 cho ăn tối; nếu không thể chừa khoảng này thì kết thúc tham quan trước giờ ăn tối.
+- Kết thúc tham quan trước 21:30 và không xếp hoạt động từ 22:00 đến 05:00. Giữa ngày trước và ngày sau phải có ít nhất 10 giờ nghỉ qua đêm; không xếp hai ngày liên tiếp đều bắt đầu quá sớm.
+- Chỉ bắt đầu trước 06:00 khi địa điểm có giờ mở cửa phù hợp và hoạt động đó thực sự cần đi sớm (ví dụ chợ nổi); không dùng giờ sớm để nhồi thêm điểm.
+- Gom các điểm gần nhau theo từng ngày, sắp xếp theo hướng di chuyển hợp lý và dành phần còn lại cho ăn uống, nghỉ trưa, nghỉ ngắn và di chuyển.
+
 Danh sách địa điểm được phép chọn (CHỈ được chọn địa điểm có mã trong danh sách này, mỗi địa điểm có mã DD_MA):
 ${list}
 
 Quy tắc bắt buộc:
-1. Xếp 1-3 địa điểm mỗi ngày và tuyệt đối không lặp cùng mã địa điểm ở bất kỳ ngày nào.
-2. Dùng số ngày để chọn cụm tỉnh/thành gần nhau; không bắt buộc phải ghé hết các tỉnh đã chọn nếu việc đó làm hành trình vòng xa hoặc quá gấp.
+1. Xếp 1-${MAX_DAILY_SPOTS} địa điểm mỗi ngày và tuyệt đối không lặp cùng mã địa điểm ở bất kỳ ngày nào.
+2. Ưu tiên bao phủ tất cả tỉnh/thành người dùng đã chọn. Nếu số ngày đủ và khoảng cách hợp lý, mỗi tỉnh/thành phải có ít nhất một địa điểm trong lịch trình.
 3. Cân nhắc khoảng cách chuyển tỉnh trong danh sách tham khảo; tránh xếp nhiều chặng xa trong chuyến ngắn và không xem việc di chuyển là tức thời.
-4. Chỉ dùng mã DD_MA trong danh sách. Giờ dạng HH:mm, giờ kết thúc sau giờ bắt đầu.
-5. Tuân thủ giờ mở cửa/đóng cửa nếu có; thời lượng tại mỗi điểm không vượt quá số giờ tham quan được khai báo nếu có.
-6. Viết lý do ngắn (tối đa 12 từ).
-7. Viết "nhanXet" gồm 2-3 câu tiếng Việt ngắn, hấp dẫn nhưng chân thực; nêu nét nổi bật của các điểm đã chọn, không bịa tiện ích, sự kiện, giá, thời tiết hay cam kết trải nghiệm và không xếp hạng hành trình.
+4. Chỉ bỏ qua một tỉnh/thành đã chọn khi việc ghé tỉnh đó làm hành trình vòng xa, quá gấp hoặc không khả thi với giờ mở cửa/thời lượng tham quan. Khi bỏ qua, phải nêu chính xác tỉnh/thành và lý do trong "nhanXet".
+5. Chỉ dùng mã DD_MA trong danh sách. Giờ dạng HH:mm, giờ kết thúc sau giờ bắt đầu.
+6. Tuân thủ giờ mở cửa/đóng cửa nếu có; thời lượng tại mỗi điểm không vượt quá số giờ tham quan được khai báo nếu có.
+7. Kiểm tra lại toàn bộ lịch theo thứ tự ngày trước khi trả JSON: tổng thời gian, thời gian đi xe, bữa ăn, nghỉ trưa, giấc ngủ và các chặng đổi tỉnh phải hợp lý.
+8. Viết lý do ngắn (tối đa 12 từ).
+9. Với mỗi ngày, viết "nhanXet" riêng từ 1-2 câu tiếng Việt, dài 20-300 ký tự, giải thích dụng ý sắp xếp ngày đó: vì sao chọn cụm điểm, thứ tự tham quan, thời gian di chuyển hoặc khoảng ăn/nghỉ. Chỉ nêu điều có căn cứ từ dữ liệu, không bịa nhà hàng, khách sạn, sự kiện hay tiện ích.
+10. Viết "nhanXet" tổng thể gồm 2-3 câu tiếng Việt ngắn, hấp dẫn nhưng chân thực; nêu nét nổi bật của các điểm đã chọn, không bịa tiện ích, sự kiện, giá, thời tiết hay cam kết trải nghiệm và không xếp hạng hành trình. Nếu bỏ qua tỉnh/thành, dành một câu để giải thích việc đó.
 
 Trả về đúng một đối tượng JSON, không giải thích, không thêm văn bản khác, không bao bọc trong markdown code fence. Cấu trúc JSON:
 {
@@ -186,6 +213,7 @@ Trả về đúng một đối tượng JSON, không giải thích, không thêm
   "lichTrinh": [
     {
       "thuTu": 1,
+      "nhanXet": "Giải thích ngắn về dụng ý sắp xếp các điểm, di chuyển và thời gian nghỉ trong ngày",
       "diaDiem": [
         {
           "maDiaDiem": "<DD_MA>",
@@ -267,6 +295,17 @@ const validateDayAndSpots = (lichTrinh, allowedDestinationIds, destinations) => 
       errors.push({
         field: `${dayPrefix}.thuTu`,
         message: "Thứ tự ngày phải bắt đầu từ 1 và tăng liên tục",
+      });
+    }
+
+    if (
+      typeof day.nhanXet !== "string"
+      || day.nhanXet.trim().length < 20
+      || day.nhanXet.trim().length > 300
+    ) {
+      errors.push({
+        field: `${dayPrefix}.nhanXet`,
+        message: "Nhận xét mỗi ngày phải là chuỗi từ 20 đến 300 ký tự",
       });
     }
 
@@ -417,6 +456,197 @@ const validateDestinationsExist = async (lichTrinh, destinationRepository) => {
   }
 };
 
+const getMinimumTransferMinutes = (fromDestination, toDestination) => {
+  if (!fromDestination || !toDestination) return MIN_UNKNOWN_TRANSFER_MINUTES;
+  if (fromDestination.TT_TEN && fromDestination.TT_TEN === toDestination.TT_TEN) {
+    return MIN_SAME_PROVINCE_TRANSFER_MINUTES;
+  }
+
+  const estimate = estimateProvinceTravel(fromDestination.TT_TEN, toDestination.TT_TEN);
+  if (!estimate) return MIN_UNKNOWN_TRANSFER_MINUTES;
+  return Math.ceil(estimate.hoursMin * 60) + 30;
+};
+
+const validateHumanSchedule = (lichTrinh, destinations) => {
+  const errors = [];
+  const destinationsById = new Map(
+    destinations.map((destination) => [destination.DD_MA, destination]),
+  );
+  let previousDayLastEnd = null;
+  let previousDayLastDestination = null;
+
+  lichTrinh.forEach((day, dayIndex) => {
+    const dayPrefix = `lichTrinh[${dayIndex}]`;
+    const spots = day.diaDiem;
+    let totalVisitMinutes = 0;
+    let hasLunchBreak = false;
+    let hasDinnerBreak = false;
+    let provinceTransitions = 0;
+
+    if (spots.length > MAX_DAILY_SPOTS) {
+      errors.push({
+        field: `${dayPrefix}.diaDiem`,
+        message: `Mỗi ngày không nên có quá ${MAX_DAILY_SPOTS} địa điểm để dành thời gian di chuyển và nghỉ ngơi`,
+      });
+    }
+
+    spots.forEach((spot, spotIndex) => {
+      if (!TIME_PATTERN.test(spot.gioBatDau) || !TIME_PATTERN.test(spot.gioKetThuc)) return;
+
+      const start = formatTimeToMinutes(spot.gioBatDau);
+      const end = formatTimeToMinutes(spot.gioKetThuc);
+      totalVisitMinutes += end - start;
+
+      if (start < EARLIEST_ACTIVITY_MINUTES || end > LATEST_ACTIVITY_MINUTES) {
+        errors.push({
+          field: `${dayPrefix}.diaDiem[${spotIndex}].gioBatDau`,
+          message: "Hoạt động du lịch nên nằm trong khoảng 05:00-21:30 để bảo đảm thời gian ngủ nghỉ",
+        });
+      }
+
+      const destination = destinationsById.get(spot.maDiaDiem);
+      if (start < 6 * 60) {
+        const openingTime = destination?.DD_GIO_MO;
+        if (
+          typeof openingTime === "string"
+          && TIME_PATTERN.test(openingTime)
+          && formatTimeToMinutes(openingTime) > start
+        ) {
+          errors.push({
+            field: `${dayPrefix}.diaDiem[${spotIndex}].gioBatDau`,
+            message: "Chỉ được bắt đầu trước 06:00 khi địa điểm có giờ mở cửa phù hợp",
+          });
+        }
+      }
+
+      if (spotIndex > 0) {
+        const previousSpot = spots[spotIndex - 1];
+        const previousEnd = formatTimeToMinutes(previousSpot.gioKetThuc);
+        const gap = start - previousEnd;
+        const minimumTransfer = getMinimumTransferMinutes(
+          destinationsById.get(previousSpot.maDiaDiem),
+          destination,
+        );
+
+        if (gap < minimumTransfer) {
+          errors.push({
+            field: `${dayPrefix}.diaDiem[${spotIndex}].gioBatDau`,
+            message: `Cần ít nhất ${minimumTransfer} phút giữa hai điểm để di chuyển và chuẩn bị`,
+          });
+        }
+        if (gap >= MIN_MEAL_BREAK_MINUTES && previousEnd < LUNCH_WINDOW_END && start > LUNCH_WINDOW_START) {
+          hasLunchBreak = true;
+        }
+        if (gap >= MIN_MEAL_BREAK_MINUTES && previousEnd < DINNER_WINDOW_END && start > DINNER_WINDOW_START) {
+          hasDinnerBreak = true;
+        }
+        const previousDestination = destinationsById.get(previousSpot.maDiaDiem);
+        if (
+          previousDestination?.TT_TEN
+          && destination?.TT_TEN
+          && previousDestination.TT_TEN !== destination.TT_TEN
+        ) {
+          provinceTransitions += 1;
+        }
+      }
+    });
+
+    if (provinceTransitions > 1) {
+      errors.push({
+        field: `${dayPrefix}.diaDiem`,
+        message: "Mỗi ngày không nên đổi tỉnh quá một lần để tránh tuyến đường vòng và mệt mỏi",
+      });
+    }
+
+    if (totalVisitMinutes > MAX_DAILY_VISIT_MINUTES) {
+      errors.push({
+        field: `${dayPrefix}.diaDiem`,
+        message: "Tổng thời gian tham quan trong ngày không nên vượt quá 8 giờ",
+      });
+    }
+
+    const firstStart = spots.length > 0 && TIME_PATTERN.test(spots[0].gioBatDau)
+      ? formatTimeToMinutes(spots[0].gioBatDau)
+      : null;
+    const lastEnd = spots.length > 0 && TIME_PATTERN.test(spots[spots.length - 1].gioKetThuc)
+      ? formatTimeToMinutes(spots[spots.length - 1].gioKetThuc)
+      : null;
+    if (
+      firstStart !== null
+      && lastEnd !== null
+      && firstStart < LUNCH_WINDOW_START
+      && lastEnd > LUNCH_WINDOW_END
+      && spots.length > 1
+      && !hasLunchBreak
+    ) {
+      errors.push({
+        field: `${dayPrefix}.diaDiem`,
+        message: "Lịch kéo dài qua buổi trưa phải chừa ít nhất 60 phút để ăn uống và nghỉ",
+      });
+    }
+    if (
+      firstStart !== null
+      && lastEnd !== null
+      && firstStart < DINNER_WINDOW_START
+      && lastEnd > DINNER_WINDOW_END
+      && spots.length > 1
+      && !hasDinnerBreak
+    ) {
+      errors.push({
+        field: `${dayPrefix}.diaDiem`,
+        message: "Lịch kéo dài qua buổi tối phải chừa ít nhất 60 phút để ăn tối và nghỉ",
+      });
+    }
+
+    if (previousDayLastEnd !== null && firstStart !== null) {
+      const overnightAvailable = 24 * 60 - previousDayLastEnd + firstStart;
+      const firstDestination = destinationsById.get(spots[0].maDiaDiem);
+      const provinceChanged = previousDayLastDestination?.TT_TEN
+        && firstDestination?.TT_TEN
+        && previousDayLastDestination.TT_TEN !== firstDestination.TT_TEN;
+      const interProvinceTransfer = provinceChanged
+        ? getMinimumTransferMinutes(previousDayLastDestination, firstDestination)
+        : 0;
+      const overnightRest = overnightAvailable - interProvinceTransfer;
+      if (overnightRest < MIN_OVERNIGHT_REST_MINUTES) {
+        errors.push({
+          field: `${dayPrefix}.diaDiem[0].gioBatDau`,
+          message: provinceChanged
+            ? "Sau khi trừ thời gian chuyển tỉnh, giữa hai ngày phải còn ít nhất 10 giờ nghỉ qua đêm"
+            : "Giữa hai ngày phải có ít nhất 10 giờ nghỉ qua đêm",
+        });
+      }
+    }
+    if (lastEnd !== null) {
+      previousDayLastEnd = lastEnd;
+      previousDayLastDestination = destinationsById.get(spots[spots.length - 1].maDiaDiem) ?? null;
+    }
+  });
+
+  return errors;
+};
+
+const getProvinceCoverage = (lichTrinh, destinations, selectedProvinceNames) => {
+  const destinationsById = new Map(
+    destinations.map((destination) => [destination.DD_MA, destination]),
+  );
+  const coveredProvinceNames = new Set();
+
+  for (const day of lichTrinh) {
+    for (const spot of day.diaDiem ?? []) {
+      const provinceName = destinationsById.get(spot.maDiaDiem)?.TT_TEN;
+      if (provinceName) coveredProvinceNames.add(provinceName);
+    }
+  }
+
+  return {
+    coveredProvinceNames: [...coveredProvinceNames],
+    omittedProvinceNames: selectedProvinceNames.filter(
+      (provinceName) => !coveredProvinceNames.has(provinceName),
+    ),
+  };
+};
+
 const createAIItineraryService = ({
   destinationRepository = require("../repositories/destination.repository"),
   createAIClient: customCreateAIClient,
@@ -501,18 +731,37 @@ const createAIItineraryService = ({
         );
       }
 
+      const humanScheduleErrors = validateHumanSchedule(parsed.lichTrinh, destinations);
+      if (humanScheduleErrors.length > 0) {
+        throw new AppError(
+          "Lịch trình chưa hợp lý về thời gian di chuyển và nghỉ ngơi",
+          400,
+          "VALIDATION_ERROR",
+          humanScheduleErrors,
+        );
+      }
+
       await validateDestinationsExist(parsed.lichTrinh, destinationRepository);
+
+      const { coveredProvinceNames, omittedProvinceNames } = getProvinceCoverage(
+        parsed.lichTrinh,
+        destinations,
+        selectedProvinceNames,
+      );
 
       logger.info("Tạo đề xuất lịch trình AI thành công", {
         soNgay: parsed.soNgay,
         soNguoi,
         soTinhThanh: tinhThanhIds.length,
+        soTinhThanhDuocBaoPhu: coveredProvinceNames.length,
+        soTinhThanhBoQua: omittedProvinceNames.length,
       });
 
       return {
         soNgay: parsed.soNgay,
         nhanXet: parsed.nhanXet.trim(),
         lichTrinh: parsed.lichTrinh,
+        tinhThanhBoQua: omittedProvinceNames,
       };
     },
   };

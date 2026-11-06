@@ -30,6 +30,7 @@ const suggestion = {
   nhanXet: 'Chuyến đi kết hợp nhịp sống sông nước với nét văn hóa địa phương, phù hợp để khám phá Cần Thơ nhẹ nhàng.',
   lichTrinh: [{
     thuTu: 1,
+    nhanXet: 'Bắt đầu nhẹ nhàng ở khu vực trung tâm để thuận tiện di chuyển và làm quen nhịp chuyến đi.',
     diaDiem: [{
       maDiaDiem: 'destination-1',
       gioBatDau: '08:00',
@@ -64,6 +65,7 @@ test('T35: ghép mã địa điểm từ AI với thông tin đã được Backe
     TT_TEN: 'Cần Thơ',
   }]), [{
     dayNumber: 1,
+    review: 'Bắt đầu nhẹ nhàng ở khu vực trung tâm để thuận tiện di chuyển và làm quen nhịp chuyến đi.',
     spots: [{
       id: 'destination-1',
       name: 'Bến Ninh Kiều',
@@ -82,11 +84,16 @@ test('đề xuất chỉ hợp lệ khi đủ ngày, có địa điểm và gi�
   assert.equal(isValidItinerarySuggestion({ ...suggestion, nhanXet: '' }, 1), false)
   assert.equal(isValidItinerarySuggestion({ ...suggestion, nhanXet: 'x'.repeat(601) }, 1), false)
   assert.equal(isValidItinerarySuggestion({ ...suggestion, soNgay: 2 }, 1), false)
+  assert.equal(isValidItinerarySuggestion({
+    ...suggestion,
+    lichTrinh: [{ ...suggestion.lichTrinh[0], nhanXet: '' }],
+  }, 1), false)
   assert.equal(isValidItinerarySuggestion({ ...suggestion, lichTrinh: [{ thuTu: 1, diaDiem: [] }] }, 1), false)
   assert.equal(isValidItinerarySuggestion({
     ...suggestion,
     lichTrinh: [{
       thuTu: 1,
+      nhanXet: suggestion.lichTrinh[0].nhanXet,
       diaDiem: [
         ...suggestion.lichTrinh[0].diaDiem,
         { maDiaDiem: 'destination-2', gioBatDau: '09:30', gioKetThuc: '10:00' },
@@ -97,6 +104,7 @@ test('đề xuất chỉ hợp lệ khi đủ ngày, có địa điểm và gi�
     ...suggestion,
     lichTrinh: [{
       thuTu: 1,
+      nhanXet: suggestion.lichTrinh[0].nhanXet,
       diaDiem: [
         ...suggestion.lichTrinh[0].diaDiem,
         { maDiaDiem: 'destination-2', gioBatDau: '09:30', gioKetThuc: '10:00' },
@@ -114,6 +122,7 @@ test('đề xuất không được lặp cùng một địa điểm ở các ng�
       suggestion.lichTrinh[0],
       {
         thuTu: 2,
+        nhanXet: suggestion.lichTrinh[0].nhanXet,
         diaDiem: [{
           ...suggestion.lichTrinh[0].diaDiem[0],
           gioBatDau: '10:00',

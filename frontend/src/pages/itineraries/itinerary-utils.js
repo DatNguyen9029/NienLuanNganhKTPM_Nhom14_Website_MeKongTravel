@@ -44,6 +44,7 @@ export function mapSuggestionDays(suggestion, destinations) {
 
   return (suggestion?.lichTrinh ?? []).map((day, index) => ({
     dayNumber: day.thuTu ?? index + 1,
+    review: day.nhanXet ?? '',
     spots: (day.diaDiem ?? []).map((spot) => {
       const destination = destinationsById.get(spot.maDiaDiem)
       return {
@@ -78,7 +79,14 @@ export function isValidItinerarySuggestion(suggestion, expectedDays) {
 
   const seenIds = new Set()
   return suggestion.lichTrinh.every((day, dayIndex) => {
-    if (day?.thuTu !== dayIndex + 1 || !Array.isArray(day.diaDiem) || day.diaDiem.length === 0) return false
+    if (
+      day?.thuTu !== dayIndex + 1
+      || typeof day.nhanXet !== 'string'
+      || day.nhanXet.trim().length < 20
+      || day.nhanXet.trim().length > 300
+      || !Array.isArray(day.diaDiem)
+      || day.diaDiem.length === 0
+    ) return false
     let previousEnd = -1
 
     return day.diaDiem.every((spot) => {

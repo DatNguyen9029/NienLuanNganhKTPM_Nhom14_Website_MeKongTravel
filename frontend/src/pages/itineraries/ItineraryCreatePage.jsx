@@ -314,6 +314,13 @@ export default function ItineraryCreatePage() {
             message={error}
             action={<Button type="link" onClick={() => form.submit()} disabled={generating}>Thử lại</Button>}
           />}
+          {suggestion?.tinhThanhBoQua?.length > 0 && <Alert
+            className="itinerary-result-alert"
+            type="warning"
+            showIcon
+            message="Lịch trình chưa bao phủ toàn bộ tỉnh/thành đã chọn"
+            description={`AI đã bỏ qua ${suggestion.tinhThanhBoQua.join(', ')} vì tuyến đường hoặc thời lượng chuyến đi chưa phù hợp. Nhận xét của AI: ${suggestion.nhanXet} Bạn vẫn có thể lưu lịch trình này hoặc tạo lại với nhiều ngày hơn.`}
+          />}
           {suggestion && (estimatedCost > 0 || unpricedCount > 0 || request?.nganSach != null) && <Alert
             className="itinerary-result-alert"
             type={budgetStatus === 'over' || budgetStatus === 'uncertain' ? 'warning' : 'info'}
@@ -356,6 +363,13 @@ export default function ItineraryCreatePage() {
           )}
           {suggestion && days.map((day) => (
             <Card className="page-card itinerary-day-card" key={day.dayNumber} title={`Ngày ${day.dayNumber}`}>
+              {day.review && <Alert
+                className="itinerary-day-review"
+                type="info"
+                showIcon
+                message="Tại sao AI lại chọn ngày này?"
+                description={day.review}
+              />}
               {day.spots.map((spot) => (
                 <div className="itinerary-spot" key={`${day.dayNumber}-${spot.id}`}>
                   <div className="itinerary-spot-time">{spot.startTime} – {spot.endTime}</div>

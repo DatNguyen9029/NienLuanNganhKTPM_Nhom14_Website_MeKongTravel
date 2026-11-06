@@ -101,6 +101,10 @@
   color: #1677d2;
 }
 
+.itinerary-day-review {
+  margin: 4px 0 8px;
+}
+
 .itinerary-spot {
   border-bottom: 1px solid #edf0f4;
   display: grid;
