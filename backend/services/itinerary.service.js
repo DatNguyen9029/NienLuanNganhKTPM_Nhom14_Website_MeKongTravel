@@ -233,6 +233,11 @@ const createItineraryService = ({
       }
 
       return await transaction(async (connection) => {
+        if (await itineraryRepository.existsNameByUser(ten, ndMa, null, connection)) {
+          throw new AppError("Tên lịch trình đã tồn tại", 409, "ITINERARY_NAME_EXISTS", [
+            { field: "ten", message: "Tên lịch trình đã được sử dụng" },
+          ]);
+        }
         if (deXuatMa) {
           const exists = await itineraryRepository.existsDeXuatMa(deXuatMa, connection);
           if (exists) {
@@ -374,6 +379,11 @@ const createItineraryService = ({
       }
 
       return await transaction(async (connection) => {
+        if (ten !== undefined && await itineraryRepository.existsNameByUser(ten, ndMa, ltMa, connection)) {
+          throw new AppError("Tên lịch trình đã tồn tại", 409, "ITINERARY_NAME_EXISTS", [
+            { field: "ten", message: "Tên lịch trình đã được sử dụng" },
+          ]);
+        }
         if (effectiveNgayLichTrinh) {
           await assertDiaDiemActive(allDiaDiemMa, connection);
         }
