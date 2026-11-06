@@ -9,6 +9,7 @@
     "dev": "node --watch server.js",
     "db:init": "node scripts/init-db.js",
     "db:init:test": "node --env-file=.env.test.local scripts/init-test-db.js",
+    "db:migrate:itinerary-route": "node scripts/migrate-itinerary-route-endpoints.js",
     "db:verify:test": "node --env-file=.env.test.local scripts/verify-test-environment.js",
     "fixture:t50:create": "node --env-file=.env.test.local scripts/create-t50-fixture.js",
     "fixture:t50:add-outsider": "node --env-file=.env.test.local scripts/add-t50-outsider.js",

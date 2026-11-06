@@ -131,6 +131,8 @@ Chạy kiểm tra T45 cùng toàn bộ Frontend trong thư mục `frontend` bằ
 - Khi đổi `soNgay`, phải gửi đủ `ngayLichTrinh` mới với số ngày khớp. Mỗi ngày phải có ít nhất một điểm.
 - Chỉ sửa tên/ngân sách thì không gửi các mảng, để giữ nguyên dữ liệu con.
 
+Lịch trình AI mới luôn gửi thêm `diemXuatPhatTinhThanhId`, `diemKetThucTinhThanhId`, `gioKhoiHanh` và `gioVeMuonNhat`. Trang chi tiết hiển thị tuyến này; lịch trình cũ chưa có dữ liệu tuyến hiển thị trạng thái chưa khai báo.
+
 Ví dụ payload đầy đủ cho lịch trình hai ngày:
 
 ```json

@@ -248,6 +248,15 @@ function ItineraryEditor({ itinerary, onCancel, onSaved }) {
 
   return (
     <Card className="page-card itinerary-editor-card" title="Chỉnh sửa lịch trình">
+      <Alert
+        className="itinerary-saved-route"
+        type={itinerary.route?.diemXuatPhat && itinerary.route?.diemKetThuc ? 'info' : 'warning'}
+        showIcon
+        message="Tuyến đường"
+        description={itinerary.route?.diemXuatPhat && itinerary.route?.diemKetThuc
+          ? `${itinerary.route.diemXuatPhat.TT_TEN} lúc ${String(itinerary.route.diemXuatPhat.gio ?? '').slice(0, 5)} → ${itinerary.route.diemKetThuc.TT_TEN} trước ${String(itinerary.route.diemKetThuc.gio ?? '').slice(0, 5)}`
+          : 'Lịch trình cũ chưa khai báo nơi xuất phát, nơi kết thúc và thời gian tuyến.'}
+      />
       {destinationsError && (
         <ErrorState title="Không tải được địa điểm" description={destinationsError.message} />
       )}
@@ -364,6 +373,8 @@ export default function ItineraryDetailPage() {
   if (error) return <ErrorState title="Không tải được lịch trình" description={error.message} onRetry={load} />
   if (!itinerary) return <ErrorState title="Không tìm thấy lịch trình" description="Lịch trình có thể đã bị xóa hoặc không thuộc tài khoản hiện tại." />
 
+  const route = itinerary.route
+
   return (
     <>
       <div className="page-heading itinerary-heading">
@@ -374,6 +385,15 @@ export default function ItineraryDetailPage() {
             {(itinerary.tinhThanh ?? []).map((province) => <Tag key={province.TT_MA}>{province.TT_TEN}</Tag>)}
           </Space>
           <Typography.Paragraph>Ngân sách toàn chuyến: {formatItineraryBudget(itinerary.LT_NGAN_SACH)} · Tạo ngày {formatItineraryDate(itinerary.LT_NGAY_TAO)}</Typography.Paragraph>
+          <Alert
+            className="itinerary-saved-route"
+            type={route?.diemXuatPhat && route?.diemKetThuc ? 'info' : 'warning'}
+            showIcon
+            message="Tuyến đường"
+            description={route?.diemXuatPhat && route?.diemKetThuc
+              ? `${route.diemXuatPhat.TT_TEN} lúc ${String(route.diemXuatPhat.gio ?? '').slice(0, 5)} → ${route.diemKetThuc.TT_TEN} trước ${String(route.diemKetThuc.gio ?? '').slice(0, 5)}`
+              : 'Chưa khai báo nơi xuất phát, nơi kết thúc và thời gian tuyến.'}
+          />
         </div>
         <Space wrap>
           <Button onClick={() => navigate('/itineraries')}>Danh sách</Button>

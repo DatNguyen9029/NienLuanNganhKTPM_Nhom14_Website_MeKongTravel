@@ -70,8 +70,20 @@ describe("AI Itinerary Validation", () => {
 
   function makeService(client, repository, options = {}) {
     const { createAIItineraryService } = require("../services/ai.itinerary.service");
+    const provinceNames = {
+      "tt-1": "Cần Thơ",
+      "tt-2": "An Giang",
+      "tt-3": "Cà Mau",
+    };
     return createAIItineraryService({
       destinationRepository: repository,
+      provinceRepository: {
+        findById: async (id) => ({
+          TT_MA: id,
+          TT_TEN: provinceNames[id] || id,
+          TT_TRANG_THAI: "HOAT_DONG",
+        }),
+      },
       createAIClient: () => client,
       timeoutMs: 100,
       ...options,
@@ -88,7 +100,7 @@ describe("AI Itinerary Validation", () => {
         diaDiem: [
           {
             maDiaDiem: "dd-1",
-            gioBatDau: "05:00",
+            gioBatDau: "05:45",
             gioKetThuc: "07:00",
             lyDo: "Tham quan chợ nổi sáng sớm",
           },
@@ -111,6 +123,10 @@ describe("AI Itinerary Validation", () => {
 
   const validInput = {
     tinhThanhIds: ["tt-1"],
+    diemXuatPhatTinhThanhId: "tt-1",
+    diemKetThucTinhThanhId: "tt-1",
+    gioKhoiHanh: "05:00",
+    gioVeMuonNhat: "21:30",
     soNgay: 2,
     soNguoi: 2,
     nganSach: 5000000,
@@ -127,7 +143,7 @@ describe("AI Itinerary Validation", () => {
     assert.strictEqual(result.soNgay, 2);
     assert.strictEqual(result.lichTrinh.length, 2);
     assert.strictEqual(result.nhanXet, validOutput.nhanXet);
-    assert.deepStrictEqual(Object.keys(result).sort(), ["lichTrinh", "nhanXet", "soNgay", "tinhThanhBoQua"]);
+    assert.deepStrictEqual(Object.keys(result).sort(), ["lichTrinh", "loTrinhTinhThanh", "nhanXet", "soNgay", "tinhThanhBoQua"]);
     assert.deepStrictEqual(result.tinhThanhBoQua, []);
   });
 
@@ -167,11 +183,21 @@ describe("AI Itinerary Validation", () => {
       findDestinationIdsByProvinces: async () => destinations.map((destination) => destination.DD_MA),
       findDestinationsByProvinces: async () => destinations,
     });
-    const service = makeService(client, repository);
+    const service = makeService(client, repository, {
+      provinceRepository: {
+        findById: async (id) => ({
+          TT_MA: id,
+          TT_TEN: { "tt-1": "Bạc Liêu", "tt-2": "An Giang", "tt-3": "Cà Mau" }[id],
+          TT_TRANG_THAI: "HOAT_DONG",
+        }),
+      },
+    });
 
     const result = await service.createItinerarySuggestion({
       ...validInput,
       tinhThanhIds: ["tt-1", "tt-2", "tt-3"],
+      diemXuatPhatTinhThanhId: "tt-1",
+      diemKetThucTinhThanhId: "tt-2",
     });
     const prompt = generationRequest.contents[0].parts[0].text;
 
@@ -202,14 +228,135 @@ describe("AI Itinerary Validation", () => {
     const service = makeService(
       makeClient(async () => ({ text: JSON.stringify(output) })),
       repository,
+      {
+        provinceRepository: {
+          findById: async (id) => ({
+            TT_MA: id,
+            TT_TEN: { "tt-2": "An Giang", "tt-3": "Cà Mau" }[id],
+            TT_TRANG_THAI: "HOAT_DONG",
+          }),
+        },
+      },
     );
 
     const result = await service.createItinerarySuggestion({
       ...validInput,
       tinhThanhIds: ["tt-2", "tt-3"],
+      diemXuatPhatTinhThanhId: "tt-2",
+      diemKetThucTinhThanhId: "tt-3",
     });
 
     assert.deepStrictEqual(result.tinhThanhBoQua, []);
+  });
+
+  it("should report a selected province without active destinations as omitted", async () => {
+    const destinations = [
+      { DD_MA: "dd-2", DD_TEN: "Điểm An Giang 1", TT_MA: "tt-2", TT_TEN: "An Giang" },
+      { DD_MA: "dd-4", DD_TEN: "Điểm An Giang 2", TT_MA: "tt-2", TT_TEN: "An Giang" },
+    ];
+    const output = {
+      ...validOutput,
+      lichTrinh: [
+        { thuTu: 1, nhanXet: validOutput.lichTrinh[0].nhanXet, diaDiem: [{ ...validOutput.lichTrinh[0].diaDiem[0], maDiaDiem: "dd-2", gioBatDau: "08:00", gioKetThuc: "09:00" }] },
+        { thuTu: 2, nhanXet: validOutput.lichTrinh[1].nhanXet, diaDiem: [{ ...validOutput.lichTrinh[1].diaDiem[0], maDiaDiem: "dd-4", gioBatDau: "08:00", gioKetThuc: "09:00" }] },
+      ],
+    };
+    const repository = makeDestinationRepository({
+      findDestinationIdsByProvinces: async () => destinations.map((destination) => destination.DD_MA),
+      findDestinationsByProvinces: async () => destinations,
+    });
+    const service = makeService(
+      makeClient(async () => ({ text: JSON.stringify(output) })),
+      repository,
+      {
+        provinceRepository: {
+          findById: async (id) => ({
+            TT_MA: id,
+            TT_TEN: { "tt-2": "An Giang", "tt-3": "Cà Mau" }[id],
+            TT_TRANG_THAI: "HOAT_DONG",
+          }),
+        },
+      },
+    );
+
+    const result = await service.createItinerarySuggestion({
+      ...validInput,
+      tinhThanhIds: ["tt-2", "tt-3"],
+      diemXuatPhatTinhThanhId: "tt-2",
+      diemKetThucTinhThanhId: "tt-2",
+    });
+
+    assert.deepStrictEqual(result.tinhThanhBoQua, ["Cà Mau"]);
+  });
+
+  it("should anchor the prompt and response to the departure and return provinces", async () => {
+    let generationRequest;
+    const destinations = [
+      { DD_MA: "dd-2", DD_TEN: "Điểm An Giang", TT_MA: "tt-2", TT_TEN: "An Giang" },
+      { DD_MA: "dd-3", DD_TEN: "Điểm Cà Mau", TT_MA: "tt-3", TT_TEN: "Cà Mau" },
+    ];
+    const output = {
+      ...validOutput,
+      lichTrinh: [
+        { thuTu: 1, nhanXet: validOutput.lichTrinh[0].nhanXet, diaDiem: [{ ...validOutput.lichTrinh[0].diaDiem[0], maDiaDiem: "dd-2", gioBatDau: "10:00", gioKetThuc: "11:00" }] },
+        { thuTu: 2, nhanXet: validOutput.lichTrinh[1].nhanXet, diaDiem: [{ ...validOutput.lichTrinh[1].diaDiem[0], maDiaDiem: "dd-3", gioBatDau: "08:00", gioKetThuc: "09:00" }] },
+      ],
+    };
+    const repository = makeDestinationRepository({
+      findDestinationIdsByProvinces: async () => destinations.map((destination) => destination.DD_MA),
+      findDestinationsByProvinces: async () => destinations,
+    });
+    const service = makeService(
+      makeClient(async (request) => {
+        generationRequest = request;
+        return { text: JSON.stringify(output) };
+      }),
+      repository,
+    );
+
+    const result = await service.createItinerarySuggestion({
+      ...validInput,
+      tinhThanhIds: ["tt-2", "tt-3"],
+      diemXuatPhatTinhThanhId: "tt-1",
+      diemKetThucTinhThanhId: "tt-1",
+    });
+    const prompt = generationRequest.contents[0].parts[0].text;
+
+    assert.match(prompt, /Nơi xuất phát: Cần Thơ, khởi hành lúc 05:00/);
+    assert.match(prompt, /Nơi kết thúc: Cần Thơ, phải về muộn nhất lúc 21:30/);
+    assert.match(prompt, /Thứ tự tỉnh\/thành được ưu tiên theo ước lượng đường đi/);
+    assert.deepStrictEqual(result.loTrinhTinhThanh, ["Cần Thơ", "An Giang", "Cà Mau", "Cần Thơ"]);
+  });
+
+  it("should reject province order that backtracks against the preferred route", async () => {
+    const destinations = [
+      { DD_MA: "dd-2", DD_TEN: "Điểm An Giang", TT_MA: "tt-2", TT_TEN: "An Giang" },
+      { DD_MA: "dd-3", DD_TEN: "Điểm Cà Mau", TT_MA: "tt-3", TT_TEN: "Cà Mau" },
+    ];
+    const output = {
+      ...validOutput,
+      lichTrinh: [
+        { thuTu: 1, nhanXet: validOutput.lichTrinh[0].nhanXet, diaDiem: [{ ...validOutput.lichTrinh[0].diaDiem[0], maDiaDiem: "dd-3", gioBatDau: "10:00", gioKetThuc: "11:00" }] },
+        { thuTu: 2, nhanXet: validOutput.lichTrinh[1].nhanXet, diaDiem: [{ ...validOutput.lichTrinh[1].diaDiem[0], maDiaDiem: "dd-2", gioBatDau: "08:00", gioKetThuc: "09:00" }] },
+      ],
+    };
+    const repository = makeDestinationRepository({
+      findDestinationIdsByProvinces: async () => destinations.map((destination) => destination.DD_MA),
+      findDestinationsByProvinces: async () => destinations,
+    });
+    const service = makeService(
+      makeClient(async () => ({ text: JSON.stringify(output) })),
+      repository,
+    );
+
+    await assert.rejects(
+      service.createItinerarySuggestion({
+        ...validInput,
+        tinhThanhIds: ["tt-2", "tt-3"],
+      }),
+      (error) => error.code === "VALIDATION_ERROR"
+        && error.details.some((detail) => detail.message.includes("quay đầu")),
+    );
   });
 
   it("should reject the same destination appearing on multiple days", async () => {
@@ -450,6 +597,13 @@ describe("AI Itinerary Validation", () => {
     const { createAIItineraryService } = require("../services/ai.itinerary.service");
     const service = createAIItineraryService({
       destinationRepository: makeDestinationRepository(),
+      provinceRepository: {
+        findById: async (id) => ({
+          TT_MA: id,
+          TT_TEN: id === "tt-1" ? "Cần Thơ" : id,
+          TT_TRANG_THAI: "HOAT_DONG",
+        }),
+      },
       createAIClient: (timeoutMs) => {
         clientTimeout = timeoutMs;
         return client;
@@ -601,7 +755,7 @@ describe("AI Itinerary Validation", () => {
           thuTu: 1,
           diaDiem: [{
             ...validOutput.lichTrinh[0].diaDiem[0],
-            gioKetThuc: "08:00",
+            gioKetThuc: "08:30",
           }],
         },
         validOutput.lichTrinh[1],
@@ -635,7 +789,7 @@ describe("AI Itinerary Validation", () => {
           diaDiem: [{
             maDiaDiem: "dd-3",
             gioBatDau: "20:00",
-            gioKetThuc: "21:00",
+            gioKetThuc: "20:30",
             lyDo: "Dạo bến sông buổi tối",
           }],
         },

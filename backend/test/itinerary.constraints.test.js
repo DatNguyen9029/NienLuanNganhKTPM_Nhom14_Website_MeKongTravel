@@ -5,6 +5,10 @@ const { createItinerarySchema } = require("../validators/itinerary.validator");
 
 const suggestion = {
   tinhThanhIds: ["province-1"],
+  diemXuatPhatTinhThanhId: "province-start",
+  diemKetThucTinhThanhId: "province-end",
+  gioKhoiHanh: "06:00",
+  gioVeMuonNhat: "21:30",
   soNgay: 2,
   soNguoi: 2,
   soThich: ["Thiên nhiên"],
@@ -31,6 +35,23 @@ test("AI itinerary enforces province, day, and traveler bounds", () => {
   assert.ok(itinerarySuggestionSchema.validate({ ...suggestion, soNgay: 8 }).error);
   assert.ok(itinerarySuggestionSchema.validate({ ...suggestion, soNguoi: 0 }).error);
   assert.ok(itinerarySuggestionSchema.validate({ ...suggestion, soNguoi: 51 }).error);
+});
+
+test("AI itinerary requires a complete and daytime route context", () => {
+  for (const field of [
+    "diemXuatPhatTinhThanhId",
+    "diemKetThucTinhThanhId",
+    "gioKhoiHanh",
+    "gioVeMuonNhat",
+  ]) {
+    const next = { ...suggestion };
+    delete next[field];
+    assert.ok(itinerarySuggestionSchema.validate(next).error, field);
+  }
+
+  assert.ok(itinerarySuggestionSchema.validate({ ...suggestion, gioKhoiHanh: "04:59" }).error);
+  assert.ok(itinerarySuggestionSchema.validate({ ...suggestion, gioVeMuonNhat: "21:31" }).error);
+  assert.equal(itinerarySuggestionSchema.validate(suggestion).error, undefined);
 });
 
 test("saving an itinerary also rejects a non-empty budget below 100,000 VND", () => {

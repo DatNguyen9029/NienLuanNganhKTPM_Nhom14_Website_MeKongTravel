@@ -18,6 +18,10 @@ import {
 
 const request = {
   tinhThanhIds: ['province-1'],
+  diemXuatPhatTinhThanhId: 'province-start',
+  diemKetThucTinhThanhId: 'province-end',
+  gioKhoiHanh: '06:00',
+  gioVeMuonNhat: '21:30',
   soNgay: 1,
   soNguoi: 2,
   nganSach: 1500000,
@@ -48,8 +52,16 @@ test('T34: tạo request AI chuẩn hóa số, sở thích và trường tùy ch
     nganSach: undefined,
     soThich: [' Ẩm thực ', '', 'Thiên nhiên'],
     moTaThem: '  Đi chậm  ',
+    diemXuatPhatTinhThanhId: 'province-start',
+    diemKetThucTinhThanhId: 'province-end',
+    gioKhoiHanh: '06:00',
+    gioVeMuonNhat: '21:30',
   }), {
     tinhThanhIds: ['province-1'],
+    diemXuatPhatTinhThanhId: 'province-start',
+    diemKetThucTinhThanhId: 'province-end',
+    gioKhoiHanh: '06:00',
+    gioVeMuonNhat: '21:30',
     soNgay: 2,
     soNguoi: 3,
     soThich: ['Ẩm thực', 'Thiên nhiên'],
@@ -144,6 +156,10 @@ test('T38: chỉ tạo payload lưu khi có đề xuất đầy đủ và không
     soNgay: 1,
     nganSach: 1500000,
     tinhThanhIds: ['province-1'],
+    diemXuatPhatTinhThanhId: 'province-start',
+    diemKetThucTinhThanhId: 'province-end',
+    gioKhoiHanh: '06:00',
+    gioVeMuonNhat: '21:30',
     ngayLichTrinh: [{
       soThuTu: 1,
       diemThamQuan: [{
@@ -221,6 +237,40 @@ test('T40: chuyển lịch trình chi tiết về payload đầy đủ và đán
       lyDo: 'Gần trung tâm',
     }],
   })
+})
+
+test('lịch trình đã lưu giữ nơi đi, nơi về và thời gian tuyến', () => {
+  const values = toItineraryFormValues({
+    LT_TEN: 'Miền Tây',
+    LT_SO_NGAY: 1,
+    LT_NGAN_SACH: null,
+    route: {
+      diemXuatPhat: { TT_MA: 'province-start', TT_TEN: 'Cần Thơ', gio: '06:00:00' },
+      diemKetThuc: { TT_MA: 'province-end', TT_TEN: 'Cà Mau', gio: '21:30:00' },
+    },
+    tinhThanh: [{ TT_MA: 'province-1' }],
+    ngayLichTrinh: [{
+      NLT_SO_THU_TU: 1,
+      diemThamQuan: [{
+        diaDiem: { DD_MA: 'destination-1' },
+        DTQ_GIO_BAT_DAU: '08:00:00',
+        DTQ_GIO_KET_THUC: '09:00:00',
+      }],
+    }],
+  })
+
+  assert.equal(values.diemXuatPhatTinhThanhId, 'province-start')
+  assert.equal(values.diemKetThucTinhThanhId, 'province-end')
+  assert.equal(values.gioKhoiHanh, '06:00')
+  assert.equal(values.gioVeMuonNhat, '21:30')
+  const payload = buildUpdateItineraryPayload(values, new Map([[
+    'destination-1',
+    { DD_MA: 'destination-1', DD_TRANG_THAI: 'HOAT_DONG' },
+  ]]))
+  assert.equal(payload.diemXuatPhatTinhThanhId, 'province-start')
+  assert.equal(payload.diemKetThucTinhThanhId, 'province-end')
+  assert.equal(payload.gioKhoiHanh, '06:00')
+  assert.equal(payload.gioVeMuonNhat, '21:30')
 })
 
 test('T40: không cho gửi địa điểm đã ngừng hoạt động trong payload thay thế', () => {
@@ -359,4 +409,27 @@ test('T35/T37: phân loại thông báo timeout, quota và JSON lỗi Gemini', (
   }), /lặp lại một địa điểm/)
   assert.match(getSuggestionErrorMessage({ code: 'AI_CONFIGURATION_ERROR' }), /cấu hình đúng/)
   assert.match(getSuggestionErrorMessage({ code: 'AI_PARSE_ERROR' }), /đề xuất hợp lệ/)
+})
+
+test('lỗi tạo lịch trình đưa ra hướng chỉnh sửa cụ thể', () => {
+  assert.match(getSuggestionErrorMessage({
+    code: 'VALIDATION_ERROR',
+    details: [{ message: 'Ngày cuối cần chừa ít nhất 240 phút để về nơi kết thúc' }],
+  }), /giờ về.*điểm cuối|đổi điểm về/i)
+  assert.match(getSuggestionErrorMessage({
+    code: 'VALIDATION_ERROR',
+    details: [{ message: 'Thứ tự tỉnh/thành bị quay đầu' }],
+  }), /ít tỉnh hơn|tăng số ngày/i)
+  assert.match(getSuggestionErrorMessage({
+    code: 'VALIDATION_ERROR',
+    details: [{ message: 'Giữa hai ngày phải có ít nhất 10 giờ nghỉ qua đêm' }],
+  }), /di chuyển quá dồn|ngủ nghỉ/i)
+  assert.match(getSuggestionErrorMessage({
+    code: 'VALIDATION_ERROR',
+    details: [{ message: 'Nơi xuất phát không tồn tại hoặc đã ngừng hoạt động' }],
+  }), /chọn lại.*điểm đi|tỉnh\/thành/i)
+  assert.match(getSuggestionErrorMessage({
+    code: 'VALIDATION_ERROR',
+    message: 'Không có địa điểm nào cho các tỉnh/thành đã chọn',
+  }), /chọn tỉnh khác|giảm số tỉnh/i)
 })

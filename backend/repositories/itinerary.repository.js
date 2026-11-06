@@ -8,6 +8,10 @@ const lichTrinhColumns = `
   lt.LT_SO_NGAY,
   lt.LT_NGAN_SACH,
   lt.LT_DE_XUAT_MA,
+  lt.LT_DIEM_XUAT_PHAT_TT_MA,
+  lt.LT_DIEM_KET_THUC_TT_MA,
+  lt.LT_GIO_KHOI_HANH,
+  lt.LT_GIO_VE_MUON_NHAT,
   lt.LT_NGAY_TAO,
   lt.LT_NGAY_CAP_NHAT,
   lt.ND_MA
@@ -108,9 +112,22 @@ const findDiaDiemTrangThai = async (ddMa, executor = db) => {
 const createLichTrinh = async (data, executor = db) => {
   const ltMa = crypto.randomUUID();
   await executor.execute(
-    `INSERT INTO LICH_TRINH (LT_MA, LT_TEN, LT_SO_NGAY, LT_NGAN_SACH, LT_DE_XUAT_MA, ND_MA, LT_NGAY_TAO)
-     VALUES (?, ?, ?, ?, ?, ?, NOW())`,
-    [ltMa, data.ten, data.soNgay, data.nganSach, data.deXuatMa || null, data.ndMa],
+    `INSERT INTO LICH_TRINH (LT_MA, LT_TEN, LT_SO_NGAY, LT_NGAN_SACH, LT_DE_XUAT_MA,
+       LT_DIEM_XUAT_PHAT_TT_MA, LT_DIEM_KET_THUC_TT_MA, LT_GIO_KHOI_HANH, LT_GIO_VE_MUON_NHAT,
+       ND_MA, LT_NGAY_TAO)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())`,
+    [
+      ltMa,
+      data.ten,
+      data.soNgay,
+      data.nganSach,
+      data.deXuatMa || null,
+      data.diemXuatPhatTinhThanhId || null,
+      data.diemKetThucTinhThanhId || null,
+      data.gioKhoiHanh || null,
+      data.gioVeMuonNhat || null,
+      data.ndMa,
+    ],
   );
   return findById(ltMa, executor);
 };
@@ -169,6 +186,22 @@ const updateLichTrinh = async (ltMa, data, executor = db) => {
   if (data.nganSach !== undefined) {
     fields.push("LT_NGAN_SACH = ?");
     params.push(data.nganSach);
+  }
+  if (data.diemXuatPhatTinhThanhId !== undefined) {
+    fields.push("LT_DIEM_XUAT_PHAT_TT_MA = ?");
+    params.push(data.diemXuatPhatTinhThanhId || null);
+  }
+  if (data.diemKetThucTinhThanhId !== undefined) {
+    fields.push("LT_DIEM_KET_THUC_TT_MA = ?");
+    params.push(data.diemKetThucTinhThanhId || null);
+  }
+  if (data.gioKhoiHanh !== undefined) {
+    fields.push("LT_GIO_KHOI_HANH = ?");
+    params.push(data.gioKhoiHanh || null);
+  }
+  if (data.gioVeMuonNhat !== undefined) {
+    fields.push("LT_GIO_VE_MUON_NHAT = ?");
+    params.push(data.gioVeMuonNhat || null);
   }
 
   if (fields.length === 0) return findById(ltMa, executor);
