@@ -406,7 +406,14 @@ export default function ItineraryCreatePage() {
               ]).filter(Boolean).join(' → ')} · khởi hành ${request.gioKhoiHanh} · về trước ${request.gioVeMuonNhat}`}
             />
           )}
-          {generating && <Alert className="itinerary-result-alert" type="info" showIcon message={<Space><Spin size="small" />AI đang lập lịch…</Space>} />}
+          {suggestion?.dieuChinhTuDong?.daDieuChinh && <Alert
+            className="itinerary-result-alert"
+            type="warning"
+            showIcon
+            message="Đã tự điều chỉnh lịch để đủ thời gian di chuyển"
+            description="AI đã xếp lịch chưa đủ khoảng đi xe và chuẩn bị, nên hệ thống đã dời giờ hoặc giảm điểm trong ngày để lịch thực tế hơn."
+          />}
+          {generating && <Alert className="itinerary-result-alert" type="info" showIcon message={<Space><Spin size="small" />AI đang lập và kiểm tra lịch trình…</Space>} />}
           {error && !suggestion && <Alert
             className="itinerary-result-alert"
             type="error"

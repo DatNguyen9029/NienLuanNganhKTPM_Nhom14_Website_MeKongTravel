@@ -1,9 +1,11 @@
 import api from './api.js'
 import { fetchDestinations } from './destination-api.js'
 
+export const ITINERARY_SUGGESTION_TIMEOUT_MS = 65000
+
 export async function fetchItinerarySuggestion(payload) {
-  // Backend kết thúc xử lý AI trong 30 giây; chừa 2 giây để lỗi/response truyền về UI.
-  const { data } = await api.post('/ai/itineraries/suggestions', payload, { timeout: 32000 })
+  // Backend có thể tạo lại một lần và tự kiểm tra lịch trước khi trả kết quả.
+  const { data } = await api.post('/ai/itineraries/suggestions', payload, { timeout: ITINERARY_SUGGESTION_TIMEOUT_MS })
   return data
 }
 

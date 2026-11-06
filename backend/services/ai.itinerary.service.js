@@ -9,6 +9,7 @@ const { AI_TIMEOUT_MS } = require("../config/ai.config");
 
 const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
 const MAX_DAYS = 7;
+const MAX_ITINERARY_ATTEMPTS = 2;
 const MAX_DESTINATIONS_PER_PROVINCE = 12;
 const MAX_DAILY_SPOTS = 3;
 const MAX_DAILY_VISIT_MINUTES = 8 * 60;
@@ -70,6 +71,13 @@ const selectItineraryCandidates = (destinations) => {
 const formatTimeToMinutes = (hhmm) => {
   const [h, m] = hhmm.split(":").map(Number);
   return h * 60 + m;
+};
+
+const formatMinutesToTime = (minutes) => {
+  const safeMinutes = Math.max(0, Math.min(23 * 60 + 59, minutes));
+  const hours = String(Math.floor(safeMinutes / 60)).padStart(2, "0");
+  const remainingMinutes = String(safeMinutes % 60).padStart(2, "0");
+  return `${hours}:${remainingMinutes}`;
 };
 
 const estimateProvinceTravel = (fromProvince, toProvince) => {
@@ -175,6 +183,33 @@ const buildPreferredProvinceRoute = ({
   };
 };
 
+const buildRouteTimeGuidance = ({
+  startProvinceName,
+  endProvinceName,
+  orderedProvinceNames,
+  gioKhoiHanh,
+  gioVeMuonNhat,
+}) => {
+  const arrivalProvinces = [...new Set([startProvinceName, ...orderedProvinceNames].filter(Boolean))];
+  const returnProvinces = [...new Set([...orderedProvinceNames, endProvinceName].filter(Boolean))];
+  const departureMinutes = formatTimeToMinutes(gioKhoiHanh);
+  const returnMinutes = formatTimeToMinutes(gioVeMuonNhat);
+  const arrivalGuidance = arrivalProvinces.map((provinceName) => {
+    const required = getMinimumProvinceTransferMinutes(startProvinceName, provinceName);
+    return `- Nếu điểm đầu ở ${provinceName}: không bắt đầu trước ${formatMinutesToTime(departureMinutes + required)} (cần chừa ít nhất ${required} phút từ nơi xuất phát).`;
+  });
+  const returnGuidance = returnProvinces.map((provinceName) => {
+    const required = getMinimumProvinceTransferMinutes(provinceName, endProvinceName);
+    return `- Nếu điểm cuối ở ${provinceName}: phải kết thúc trước ${formatMinutesToTime(returnMinutes - required)} (cần chừa ít nhất ${required} phút để về nơi kết thúc).`;
+  });
+
+  return [
+    "Ràng buộc thời gian tuyến đường cụ thể:",
+    ...arrivalGuidance,
+    ...returnGuidance,
+  ].join("\n");
+};
+
 const stripCodeFences = (text) => {
   let cleaned = text.trim();
   cleaned = cleaned.replace(/^```json\s*/i, "").replace(/^```\s*/, "");
@@ -195,6 +230,7 @@ const buildItineraryPrompt = ({
   gioKhoiHanh,
   gioVeMuonNhat,
   preferredProvinceRoute,
+  validationFeedback = "",
 }) => {
   const hasBudget = nganSach !== undefined && nganSach !== null && nganSach !== "";
   const list = destinations
@@ -208,6 +244,13 @@ const buildItineraryPrompt = ({
     ...selectedProvinceNames,
     endProvinceName,
   ]);
+  const routeTimeGuidance = buildRouteTimeGuidance({
+    startProvinceName,
+    endProvinceName,
+    orderedProvinceNames: preferredProvinceRoute.slice(1, -1),
+    gioKhoiHanh,
+    gioVeMuonNhat,
+  });
 
   const budgetGuidance = hasBudget
     ? `
@@ -237,6 +280,8 @@ Yêu cầu người dùng:
 
 Khoảng cách liên tỉnh tham khảo:
 ${travelContext}
+
+${routeTimeGuidance}
 
 Chi phí trong danh sách là mức tham khảo cho một người tại địa điểm; không bao gồm ăn uống, di chuyển giữa các điểm hoặc dịch vụ tùy chọn trừ khi được ghi rõ. Giá "0" nghĩa là không thu phí cho hoạt động tham quan cơ bản; giá "?" là chưa có dữ liệu, tuyệt đối không xem là miễn phí hoặc tự bịa mức giá. Khi thiếu giá, hãy ưu tiên phương án hợp lý và không khẳng định tổng chi phí nằm trong ngân sách.
 ${budgetGuidance}
@@ -291,6 +336,7 @@ Trả về đúng một đối tượng JSON, không giải thích, không thêm
 }
 
 lichTrinh phải có đúng ${soNgay} ngày, thuTu từ 1 tăng liên tục.
+${validationFeedback}
 `;
 };
 const validateStructure = (output, expectedSoNgay) => {
@@ -327,7 +373,7 @@ const validateStructure = (output, expectedSoNgay) => {
 
   if (!Array.isArray(output.lichTrinh)) {
     errors.push({ field: "lichTrinh", message: "lichTrinh phải là một mảng" });
-    throw new AppError("Dữ liệu không hợp lệ", 400, "VALIDATION_ERROR", errors);
+    return errors;
   }
 
   if (output.lichTrinh.length !== expectedSoNgay) {
@@ -734,7 +780,16 @@ const validateHumanSchedule = (lichTrinh, destinations, routeContext = null) => 
       if (availableTravel < requiredTravel) {
         errors.push({
           field: "lichTrinh[0].diaDiem[0].gioBatDau",
-          message: `Ngày 1 cần ít nhất ${requiredTravel} phút từ nơi xuất phát để đi xe và chuẩn bị`,
+          code: "FIRST_DESTINATION_TRAVEL_TOO_SHORT",
+          message: `Ngày 1 cần ít nhất ${requiredTravel} phút từ nơi xuất phát để đi xe và chuẩn bị; địa điểm đầu tiên ${firstDestination.DD_TEN || "đã chọn"} bắt đầu lúc ${firstStart}, nhưng từ ${routeContext.gioKhoiHanh} mới có ${availableTravel} phút`,
+          meta: {
+            destinationName: firstDestination.DD_TEN,
+            destinationProvince: firstDestination.TT_TEN,
+            departureTime: routeContext.gioKhoiHanh,
+            firstStartTime: firstStart,
+            availableMinutes: availableTravel,
+            requiredMinutes: requiredTravel,
+          },
         });
       }
     }
@@ -748,7 +803,16 @@ const validateHumanSchedule = (lichTrinh, destinations, routeContext = null) => 
       if (availableReturn < requiredReturn) {
         errors.push({
           field: `lichTrinh[${lichTrinh.length - 1}].diaDiem[${lastDaySpots.length - 1}].gioKetThuc`,
-          message: `Ngày cuối cần chừa ít nhất ${requiredReturn} phút để về nơi kết thúc trước ${routeContext.gioVeMuonNhat}`,
+          code: "LAST_DESTINATION_RETURN_TOO_SHORT",
+          message: `Ngày cuối cần chừa ít nhất ${requiredReturn} phút để về nơi kết thúc trước ${routeContext.gioVeMuonNhat}; điểm cuối ${lastDestination.DD_TEN || "đã chọn"} kết thúc lúc ${lastEnd}, nhưng chỉ còn ${availableReturn} phút`,
+          meta: {
+            destinationName: lastDestination.DD_TEN,
+            destinationProvince: lastDestination.TT_TEN,
+            returnTime: routeContext.gioVeMuonNhat,
+            lastEndTime: lastEnd,
+            availableMinutes: availableReturn,
+            requiredMinutes: requiredReturn,
+          },
         });
       }
     }
@@ -763,6 +827,231 @@ const validateHumanSchedule = (lichTrinh, destinations, routeContext = null) => 
   }
 
   return errors;
+};
+
+const getErrorDayIndex = (error) => {
+  const match = String(error?.field || "").match(/lichTrinh\[(\d+)\]/);
+  return match ? Number(match[1]) : null;
+};
+
+const isRepairableScheduleError = (error) => {
+  const message = String(error?.message || "");
+  return (
+    message.includes("Ngày 1 cần ít nhất")
+    || message.includes("Ngày cuối cần chừa")
+    || message.includes("Cần ít nhất")
+    || message.includes("nghỉ qua đêm")
+    || message.includes("ăn uống và nghỉ")
+    || message.includes("ăn tối")
+    || message.includes("giờ mở cửa")
+    || message.includes("Hoạt động du lịch nên nằm")
+    || message.includes("Tổng thời gian tham quan")
+    || message.includes("không nên có quá")
+    || message.includes("không được chồng lấn")
+  );
+};
+
+const cloneItineraryDays = (lichTrinh) => JSON.parse(JSON.stringify(lichTrinh));
+
+const getDestinationOpeningMinutes = (destination) => (
+  typeof destination?.DD_GIO_MO === "string" && TIME_PATTERN.test(destination.DD_GIO_MO)
+    ? formatTimeToMinutes(destination.DD_GIO_MO)
+    : EARLIEST_ACTIVITY_MINUTES
+);
+
+const getDestinationClosingMinutes = (destination) => (
+  typeof destination?.DD_GIO_DONG === "string" && TIME_PATTERN.test(destination.DD_GIO_DONG)
+    ? formatTimeToMinutes(destination.DD_GIO_DONG)
+    : LATEST_ACTIVITY_MINUTES
+);
+
+const getSpotDurationMinutes = (spot) => {
+  if (!TIME_PATTERN.test(spot?.gioBatDau || "") || !TIME_PATTERN.test(spot?.gioKetThuc || "")) {
+    return null;
+  }
+  const duration = formatTimeToMinutes(spot.gioKetThuc) - formatTimeToMinutes(spot.gioBatDau);
+  return duration > 0 ? duration : null;
+};
+
+const shiftScheduleTimes = (lichTrinh, destinations, routeContext) => {
+  const destinationsById = new Map(
+    destinations.map((destination) => [destination.DD_MA, destination]),
+  );
+  const shifted = cloneItineraryDays(lichTrinh);
+  let changedCount = 0;
+
+  for (let dayIndex = 0; dayIndex < shifted.length; dayIndex += 1) {
+    const day = shifted[dayIndex];
+    let previousEnd = null;
+
+    for (let spotIndex = 0; spotIndex < day.diaDiem.length; spotIndex += 1) {
+      const spot = day.diaDiem[spotIndex];
+      const duration = getSpotDurationMinutes(spot);
+      const destination = destinationsById.get(spot.maDiaDiem);
+      if (duration === null || !destination) {
+        return { schedule: null, failedDayIndex: dayIndex, failedSpotIndex: spotIndex };
+      }
+
+      let earliestStart = Math.max(
+        EARLIEST_ACTIVITY_MINUTES,
+        formatTimeToMinutes(spot.gioBatDau),
+        getDestinationOpeningMinutes(destination),
+      );
+
+      if (previousEnd !== null) {
+        earliestStart = Math.max(
+          earliestStart,
+          previousEnd + getMinimumTransferMinutes(
+            destinationsById.get(day.diaDiem[spotIndex - 1].maDiaDiem),
+            destination,
+          ),
+        );
+      }
+
+      if (dayIndex === 0 && spotIndex === 0) {
+        earliestStart = Math.max(
+          earliestStart,
+          formatTimeToMinutes(routeContext.gioKhoiHanh)
+            + getMinimumProvinceTransferMinutes(routeContext.startProvinceName, destination.TT_TEN),
+        );
+      }
+
+      const end = earliestStart + duration;
+      const closingMinutes = Math.min(
+        LATEST_ACTIVITY_MINUTES,
+        getDestinationClosingMinutes(destination),
+      );
+      const isLastSpot = spotIndex === day.diaDiem.length - 1;
+      let latestEnd = closingMinutes;
+
+      if (dayIndex === shifted.length - 1 && isLastSpot) {
+        latestEnd = Math.min(
+          latestEnd,
+          formatTimeToMinutes(routeContext.gioVeMuonNhat)
+            - getMinimumProvinceTransferMinutes(destination.TT_TEN, routeContext.endProvinceName),
+        );
+      }
+
+      if (end > latestEnd) {
+        return { schedule: null, failedDayIndex: dayIndex, failedSpotIndex: spotIndex };
+      }
+
+      const nextStart = formatMinutesToTime(earliestStart);
+      const nextEnd = formatMinutesToTime(end);
+      if (spot.gioBatDau !== nextStart || spot.gioKetThuc !== nextEnd) changedCount += 1;
+      spot.gioBatDau = nextStart;
+      spot.gioKetThuc = nextEnd;
+      previousEnd = end;
+    }
+  }
+
+  return { schedule: shifted, failedDayIndex: null, failedSpotIndex: null, changedCount };
+};
+
+const validateItineraryCandidate = async ({
+  parsed,
+  soNgay,
+  allowedDestinationIds,
+  destinations,
+  destinationRepository,
+  routeContext,
+}) => {
+  let structureErrors;
+  try {
+    structureErrors = validateStructure(parsed, soNgay);
+  } catch (error) {
+    if (error instanceof AIParseError) return { parsed, errors: [], parseError: error };
+    throw error;
+  }
+
+  if (structureErrors.length > 0) {
+    return { parsed, errors: structureErrors };
+  }
+
+  const spotErrors = validateDayAndSpots(parsed.lichTrinh, allowedDestinationIds, destinations);
+  if (spotErrors.length > 0) {
+    return { parsed, errors: spotErrors };
+  }
+
+  const humanScheduleErrors = validateHumanSchedule(parsed.lichTrinh, destinations, routeContext);
+  if (humanScheduleErrors.length > 0) {
+    return { parsed, errors: humanScheduleErrors };
+  }
+
+  try {
+    await validateDestinationsExist(parsed.lichTrinh, destinationRepository);
+  } catch (error) {
+    if (error?.code === "VALIDATION_ERROR" && Array.isArray(error.details)) {
+      return { parsed, errors: error.details };
+    }
+    throw error;
+  }
+
+  return { parsed, errors: [] };
+};
+
+const buildValidationFeedback = (errors, attempt) => `
+Đây là lần sửa thứ ${attempt}. Lịch trước đó chưa đạt các ràng buộc bắt buộc sau:
+${errors.map((error) => `- ${error.field || "lịch trình"}: ${error.message}`).join("\n")}
+Hãy tạo lại toàn bộ JSON với giờ mới hợp lệ. Không giải thích ngoài JSON và không bỏ qua các lỗi trên.
+`;
+
+const canUseDeterministicRepair = (errors) => (
+  errors.length > 0 && errors.every(isRepairableScheduleError)
+);
+
+const repairItinerarySchedule = async ({
+  parsed,
+  soNgay,
+  allowedDestinationIds,
+  destinations,
+  destinationRepository,
+  routeContext,
+  initialErrors,
+}) => {
+  if (!canUseDeterministicRepair(initialErrors)) return null;
+
+  const working = cloneItineraryDays(parsed.lichTrinh);
+  let adjustmentCount = 0;
+  const maxRemovals = Math.max(0, working.reduce((total, day) => total + day.diaDiem.length, 0) - working.length);
+
+  for (let iteration = 0; iteration <= maxRemovals; iteration += 1) {
+    const shifted = shiftScheduleTimes(working, destinations, routeContext);
+    if (shifted.schedule) {
+      adjustmentCount += shifted.changedCount;
+      const candidate = { ...parsed, lichTrinh: shifted.schedule, soNgay };
+      const validation = await validateItineraryCandidate({
+        parsed: candidate,
+        soNgay,
+        allowedDestinationIds,
+        destinations,
+        destinationRepository,
+        routeContext,
+      });
+      if (validation.errors.length === 0) {
+        return {
+          parsed: candidate,
+          adjustmentCount,
+        };
+      }
+      if (!canUseDeterministicRepair(validation.errors)) return null;
+      const errorDayIndex = validation.errors
+        .map(getErrorDayIndex)
+        .find((dayIndex) => dayIndex !== null);
+      const dayIndex = errorDayIndex ?? (working.length - 1);
+      if (!working[dayIndex] || working[dayIndex].diaDiem.length <= 1) return null;
+      working[dayIndex].diaDiem.pop();
+      adjustmentCount += 1;
+      continue;
+    }
+
+    const failedDayIndex = shifted.failedDayIndex ?? working.length - 1;
+    if (!working[failedDayIndex] || working[failedDayIndex].diaDiem.length <= 1) return null;
+    working[failedDayIndex].diaDiem.pop();
+    adjustmentCount += 1;
+  }
+
+  return null;
 };
 
 const getProvinceCoverage = (lichTrinh, destinations, selectedProvinceNames) => {
@@ -859,111 +1148,144 @@ const createAIItineraryService = ({
         endProvinceName,
         selectedProvinceNames,
       });
-
-      const prompt = buildItineraryPrompt({
-        soNgay,
-        soNguoi,
-        nganSach,
-        soThich,
-        moTaThem,
-        destinations,
-        selectedProvinceNames,
-        startProvinceName,
-        endProvinceName,
-        gioKhoiHanh,
-        gioVeMuonNhat,
-        preferredProvinceRoute: preferredRoute.routeProvinceNames,
-      });
-
-      let rawOutput;
-      try {
-        rawOutput = await callGemini(prompt, _createAIClient, {
-          timeoutMs,
-          maxOutputTokens: 2048,
-          responseMimeType: "application/json",
-        });
-      } catch (error) {
-        if (error instanceof AIParseError) throw error;
-        throw error;
-      }
-
-      let parsed;
-      try {
-        const cleaned = stripCodeFences(rawOutput);
-        parsed = JSON.parse(cleaned);
-      } catch (_) {
-        logger.error("AI output không parse được JSON", { rawOutput });
-        throw new AIParseError();
-      }
-
-      const structureErrors = validateStructure(parsed, soNgay);
-      if (structureErrors.length > 0) {
-        throw new AppError(
-          "Dữ liệu không hợp lệ",
-          400,
-          "VALIDATION_ERROR",
-          structureErrors,
-        );
-      }
-
-      const spotErrors = validateDayAndSpots(
-        parsed.lichTrinh,
-        allowedDestinationIds,
-        destinations,
-      );
-      if (spotErrors.length > 0) {
-        throw new AppError(
-          "Dữ liệu không hợp lệ",
-          400,
-          "VALIDATION_ERROR",
-          spotErrors,
-        );
-      }
-
-      const humanScheduleErrors = validateHumanSchedule(parsed.lichTrinh, destinations, {
+      const routeContext = {
         startProvinceName,
         endProvinceName,
         gioKhoiHanh,
         gioVeMuonNhat,
         orderedProvinceNames: preferredRoute.orderedProvinceNames,
         routeProvinceNames: preferredRoute.routeProvinceNames,
-      });
-      if (humanScheduleErrors.length > 0) {
-        throw new AppError(
-          "Lịch trình chưa hợp lý về thời gian di chuyển và nghỉ ngơi",
-          400,
-          "VALIDATION_ERROR",
-          humanScheduleErrors,
+      };
+
+      const buildResult = (parsed, adjustmentCount = 0) => {
+        const { coveredProvinceNames, omittedProvinceNames } = getProvinceCoverage(
+          parsed.lichTrinh,
+          destinations,
+          selectedProvinceNames,
         );
+        const result = {
+          soNgay: parsed.soNgay,
+          nhanXet: parsed.nhanXet.trim(),
+          lichTrinh: parsed.lichTrinh,
+          tinhThanhBoQua: omittedProvinceNames,
+          loTrinhTinhThanh: [
+            startProvinceName,
+            ...getProvinceSequence(parsed.lichTrinh, destinations),
+            endProvinceName,
+          ].filter((provinceName, index, route) => index === 0 || provinceName !== route[index - 1]),
+        };
+        if (adjustmentCount > 0) {
+          result.dieuChinhTuDong = {
+            daDieuChinh: true,
+            soLan: adjustmentCount,
+          };
+        }
+        logger.info("Tạo đề xuất lịch trình AI thành công", {
+          soNgay: parsed.soNgay,
+          soNguoi,
+          soTinhThanh: tinhThanhIds.length,
+          soTinhThanhDuocBaoPhu: coveredProvinceNames.length,
+          soTinhThanhBoQua: omittedProvinceNames.length,
+          soLanDieuChinh: adjustmentCount,
+        });
+        return result;
+      };
+
+      let validationFeedback = "";
+      let lastValidation = null;
+
+      for (let attempt = 1; attempt <= MAX_ITINERARY_ATTEMPTS; attempt += 1) {
+        const prompt = buildItineraryPrompt({
+          soNgay,
+          soNguoi,
+          nganSach,
+          soThich,
+          moTaThem,
+          destinations,
+          selectedProvinceNames,
+          startProvinceName,
+          endProvinceName,
+          gioKhoiHanh,
+          gioVeMuonNhat,
+          preferredProvinceRoute: preferredRoute.routeProvinceNames,
+          validationFeedback,
+        });
+
+        let rawOutput;
+        try {
+          rawOutput = await callGemini(prompt, _createAIClient, {
+            timeoutMs,
+            maxOutputTokens: 2048,
+            responseMimeType: "application/json",
+          });
+        } catch (error) {
+          if (error instanceof AIParseError && attempt < MAX_ITINERARY_ATTEMPTS) {
+            validationFeedback = buildValidationFeedback([
+              { field: "root", message: "AI không trả về JSON hợp lệ hoặc không có nội dung" },
+            ], attempt);
+            continue;
+          }
+          throw error;
+        }
+
+        let parsed;
+        try {
+          const cleaned = stripCodeFences(rawOutput);
+          parsed = JSON.parse(cleaned);
+        } catch (_) {
+          logger.error("AI output không parse được JSON", { rawOutput });
+          if (attempt < MAX_ITINERARY_ATTEMPTS) {
+            validationFeedback = buildValidationFeedback([
+              { field: "root", message: "AI trả về văn bản không phải JSON hợp lệ" },
+            ], attempt);
+            continue;
+          }
+          throw new AIParseError();
+        }
+
+        const validation = await validateItineraryCandidate({
+          parsed,
+          soNgay,
+          allowedDestinationIds,
+          destinations,
+          destinationRepository,
+          routeContext,
+        });
+        if (validation.parseError) {
+          if (attempt < MAX_ITINERARY_ATTEMPTS) {
+            validationFeedback = buildValidationFeedback([
+              { field: "root", message: "AI phải trả về một đối tượng JSON lịch trình hợp lệ" },
+            ], attempt);
+            continue;
+          }
+          throw validation.parseError;
+        }
+        if (validation.errors.length === 0) return buildResult(parsed);
+
+        lastValidation = validation;
+        if (attempt < MAX_ITINERARY_ATTEMPTS) {
+          validationFeedback = buildValidationFeedback(validation.errors, attempt);
+          continue;
+        }
+
+        const repaired = await repairItinerarySchedule({
+          parsed,
+          soNgay,
+          allowedDestinationIds,
+          destinations,
+          destinationRepository,
+          routeContext,
+          initialErrors: validation.errors,
+        });
+        if (repaired) return buildResult(repaired.parsed, repaired.adjustmentCount);
       }
 
-      await validateDestinationsExist(parsed.lichTrinh, destinationRepository);
-
-      const { coveredProvinceNames, omittedProvinceNames } = getProvinceCoverage(
-        parsed.lichTrinh,
-        destinations,
-        selectedProvinceNames,
+      throw new AppError(
+        "Lịch trình chưa hợp lý về thời gian di chuyển và nghỉ ngơi sau hai lần tạo",
+        400,
+        "VALIDATION_ERROR",
+        lastValidation?.errors ?? [],
       );
-
-      logger.info("Tạo đề xuất lịch trình AI thành công", {
-        soNgay: parsed.soNgay,
-        soNguoi,
-        soTinhThanh: tinhThanhIds.length,
-        soTinhThanhDuocBaoPhu: coveredProvinceNames.length,
-        soTinhThanhBoQua: omittedProvinceNames.length,
-      });
-
-      return {
-        soNgay: parsed.soNgay,
-        nhanXet: parsed.nhanXet.trim(),
-        lichTrinh: parsed.lichTrinh,
-        tinhThanhBoQua: omittedProvinceNames,
-        loTrinhTinhThanh: [
-          startProvinceName,
-          ...getProvinceSequence(parsed.lichTrinh, destinations),
-          endProvinceName,
-        ].filter((provinceName, index, route) => index === 0 || provinceName !== route[index - 1]),
-      };
     },
   };
 };
