@@ -125,7 +125,8 @@ describe("AI Itinerary Validation", () => {
     assert.strictEqual(result.soNgay, 2);
     assert.strictEqual(result.lichTrinh.length, 2);
     assert.strictEqual(result.nhanXet, validOutput.nhanXet);
-    assert.deepStrictEqual(Object.keys(result).sort(), ["lichTrinh", "nhanXet", "soNgay"]);
+    assert.deepStrictEqual(Object.keys(result).sort(), ["lichTrinh", "nhanXet", "soNgay", "tinhThanhBoQua"]);
+    assert.deepStrictEqual(result.tinhThanhBoQua, []);
   });
 
   it("should request structured JSON with enough output tokens for an itinerary", async () => {
@@ -142,7 +143,7 @@ describe("AI Itinerary Validation", () => {
     assert.strictEqual(generationRequest.config.maxOutputTokens, 2048);
   });
 
-  it("should guide Gemini to group nearby destinations and not require every selected province", async () => {
+  it("should guide Gemini to cover selected provinces when feasible and explain omissions", async () => {
     let generationRequest;
     const destinations = [
       { DD_MA: "dd-1", DD_TEN: "Điểm Bạc Liêu", TT_MA: "tt-1", TT_TEN: "Bạc Liêu" },
@@ -174,9 +175,39 @@ describe("AI Itinerary Validation", () => {
 
     assert.match(prompt, /Khoảng cách liên tỉnh tham khảo/);
     assert.match(prompt, /Bạc Liêu ↔ An Giang/);
-    assert.match(prompt, /không bắt buộc phải ghé hết các tỉnh đã chọn/);
+    assert.match(prompt, /Ưu tiên bao phủ tất cả tỉnh\/thành người dùng đã chọn/);
+    assert.match(prompt, /Chỉ bỏ qua một tỉnh\/thành đã chọn/);
     assert.match(prompt, /không lặp cùng mã địa điểm ở bất kỳ ngày nào/);
-    assert.deepStrictEqual(Object.keys(result).sort(), ["lichTrinh", "nhanXet", "soNgay"]);
+    assert.deepStrictEqual(result.tinhThanhBoQua, ["Cà Mau"]);
+  });
+
+  it("should report no omitted province when An Giang and Cà Mau are both covered", async () => {
+    const destinations = [
+      { DD_MA: "dd-2", DD_TEN: "Điểm An Giang", TT_MA: "tt-2", TT_TEN: "An Giang" },
+      { DD_MA: "dd-3", DD_TEN: "Điểm Cà Mau", TT_MA: "tt-3", TT_TEN: "Cà Mau" },
+    ];
+    const output = {
+      ...validOutput,
+      lichTrinh: [
+        { thuTu: 1, diaDiem: [{ ...validOutput.lichTrinh[0].diaDiem[0], maDiaDiem: "dd-2" }] },
+        { thuTu: 2, diaDiem: [{ ...validOutput.lichTrinh[1].diaDiem[0], maDiaDiem: "dd-3" }] },
+      ],
+    };
+    const repository = makeDestinationRepository({
+      findDestinationIdsByProvinces: async () => destinations.map((destination) => destination.DD_MA),
+      findDestinationsByProvinces: async () => destinations,
+    });
+    const service = makeService(
+      makeClient(async () => ({ text: JSON.stringify(output) })),
+      repository,
+    );
+
+    const result = await service.createItinerarySuggestion({
+      ...validInput,
+      tinhThanhIds: ["tt-2", "tt-3"],
+    });
+
+    assert.deepStrictEqual(result.tinhThanhBoQua, []);
   });
 
   it("should reject the same destination appearing on multiple days", async () => {

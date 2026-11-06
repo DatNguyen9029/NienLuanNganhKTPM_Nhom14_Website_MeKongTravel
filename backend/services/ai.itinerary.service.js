@@ -172,12 +172,13 @@ ${list}
 
 Quy tắc bắt buộc:
 1. Xếp 1-3 địa điểm mỗi ngày và tuyệt đối không lặp cùng mã địa điểm ở bất kỳ ngày nào.
-2. Dùng số ngày để chọn cụm tỉnh/thành gần nhau; không bắt buộc phải ghé hết các tỉnh đã chọn nếu việc đó làm hành trình vòng xa hoặc quá gấp.
+2. Ưu tiên bao phủ tất cả tỉnh/thành người dùng đã chọn. Nếu số ngày đủ và khoảng cách hợp lý, mỗi tỉnh/thành phải có ít nhất một địa điểm trong lịch trình.
 3. Cân nhắc khoảng cách chuyển tỉnh trong danh sách tham khảo; tránh xếp nhiều chặng xa trong chuyến ngắn và không xem việc di chuyển là tức thời.
-4. Chỉ dùng mã DD_MA trong danh sách. Giờ dạng HH:mm, giờ kết thúc sau giờ bắt đầu.
-5. Tuân thủ giờ mở cửa/đóng cửa nếu có; thời lượng tại mỗi điểm không vượt quá số giờ tham quan được khai báo nếu có.
-6. Viết lý do ngắn (tối đa 12 từ).
-7. Viết "nhanXet" gồm 2-3 câu tiếng Việt ngắn, hấp dẫn nhưng chân thực; nêu nét nổi bật của các điểm đã chọn, không bịa tiện ích, sự kiện, giá, thời tiết hay cam kết trải nghiệm và không xếp hạng hành trình.
+4. Chỉ bỏ qua một tỉnh/thành đã chọn khi việc ghé tỉnh đó làm hành trình vòng xa, quá gấp hoặc không khả thi với giờ mở cửa/thời lượng tham quan. Khi bỏ qua, phải nêu chính xác tỉnh/thành và lý do trong "nhanXet".
+5. Chỉ dùng mã DD_MA trong danh sách. Giờ dạng HH:mm, giờ kết thúc sau giờ bắt đầu.
+6. Tuân thủ giờ mở cửa/đóng cửa nếu có; thời lượng tại mỗi điểm không vượt quá số giờ tham quan được khai báo nếu có.
+7. Viết lý do ngắn (tối đa 12 từ).
+8. Viết "nhanXet" gồm 2-3 câu tiếng Việt ngắn, hấp dẫn nhưng chân thực; nêu nét nổi bật của các điểm đã chọn, không bịa tiện ích, sự kiện, giá, thời tiết hay cam kết trải nghiệm và không xếp hạng hành trình. Nếu bỏ qua tỉnh/thành, dành một câu để giải thích việc đó.
 
 Trả về đúng một đối tượng JSON, không giải thích, không thêm văn bản khác, không bao bọc trong markdown code fence. Cấu trúc JSON:
 {
@@ -417,6 +418,27 @@ const validateDestinationsExist = async (lichTrinh, destinationRepository) => {
   }
 };
 
+const getProvinceCoverage = (lichTrinh, destinations, selectedProvinceNames) => {
+  const destinationsById = new Map(
+    destinations.map((destination) => [destination.DD_MA, destination]),
+  );
+  const coveredProvinceNames = new Set();
+
+  for (const day of lichTrinh) {
+    for (const spot of day.diaDiem ?? []) {
+      const provinceName = destinationsById.get(spot.maDiaDiem)?.TT_TEN;
+      if (provinceName) coveredProvinceNames.add(provinceName);
+    }
+  }
+
+  return {
+    coveredProvinceNames: [...coveredProvinceNames],
+    omittedProvinceNames: selectedProvinceNames.filter(
+      (provinceName) => !coveredProvinceNames.has(provinceName),
+    ),
+  };
+};
+
 const createAIItineraryService = ({
   destinationRepository = require("../repositories/destination.repository"),
   createAIClient: customCreateAIClient,
@@ -503,16 +525,25 @@ const createAIItineraryService = ({
 
       await validateDestinationsExist(parsed.lichTrinh, destinationRepository);
 
+      const { coveredProvinceNames, omittedProvinceNames } = getProvinceCoverage(
+        parsed.lichTrinh,
+        destinations,
+        selectedProvinceNames,
+      );
+
       logger.info("Tạo đề xuất lịch trình AI thành công", {
         soNgay: parsed.soNgay,
         soNguoi,
         soTinhThanh: tinhThanhIds.length,
+        soTinhThanhDuocBaoPhu: coveredProvinceNames.length,
+        soTinhThanhBoQua: omittedProvinceNames.length,
       });
 
       return {
         soNgay: parsed.soNgay,
         nhanXet: parsed.nhanXet.trim(),
         lichTrinh: parsed.lichTrinh,
+        tinhThanhBoQua: omittedProvinceNames,
       };
     },
   };
