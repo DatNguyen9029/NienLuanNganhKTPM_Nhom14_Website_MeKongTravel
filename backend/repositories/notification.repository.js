@@ -3,6 +3,10 @@ const crypto = require("node:crypto");
 const db = require("../config/db");
 
 const createNotificationRepository = (database = db) => {
+  // Tránh thông báo trùng:
+  // - Gửi cho một người dùng: nếu đã có thông báo y hệt (cùng loại, tiêu đề, nội dung, đường dẫn)
+  //   mà người đó chưa đọc và chưa xóa thì chỉ đẩy thời gian lên đầu, không chèn bản ghi mới.
+  // - Gửi theo vai trò (dedupeWindowMinutes > 0): bỏ qua nếu thông báo y hệt đã được gửi trong khoảng thời gian đó.
   const create = async ({
     recipientUserId = null,
     recipientRole = null,
@@ -10,9 +14,57 @@ const createNotificationRepository = (database = db) => {
     title,
     message,
     url,
+    dedupeWindowMinutes = 0,
   }, executor = database) => {
     if (Boolean(recipientUserId) === Boolean(recipientRole)) {
       throw new TypeError("Thông báo phải có đúng một đối tượng nhận");
+    }
+
+    if (recipientUserId) {
+      const [unreadRows] = await executor.execute(
+        `SELECT notification.TB_MA
+           FROM THONG_BAO notification
+          WHERE notification.TB_ND_MA = ?
+            AND notification.TB_LOAI = ?
+            AND notification.TB_TIEU_DE = ?
+            AND notification.TB_NOI_DUNG = ?
+            AND notification.TB_DUONG_DAN = ?
+            AND NOT EXISTS (
+              SELECT 1 FROM THONG_BAO_DA_XEM readState
+               WHERE readState.TB_MA = notification.TB_MA AND readState.ND_MA = ?
+            )
+            AND NOT EXISTS (
+              SELECT 1 FROM THONG_BAO_DA_AN hiddenState
+               WHERE hiddenState.TB_MA = notification.TB_MA AND hiddenState.ND_MA = ?
+            )
+          ORDER BY notification.TB_NGAY_TAO DESC
+          LIMIT 1`,
+        [recipientUserId, type, title, message, url, recipientUserId, recipientUserId],
+      );
+      const existingId = unreadRows?.[0]?.TB_MA;
+      if (existingId) {
+        await executor.execute(
+          "UPDATE THONG_BAO SET TB_NGAY_TAO = NOW() WHERE TB_MA = ?",
+          [existingId],
+        );
+        return existingId;
+      }
+    } else if (dedupeWindowMinutes > 0) {
+      const [recentRows] = await executor.execute(
+        `SELECT TB_MA
+           FROM THONG_BAO
+          WHERE TB_ND_MA IS NULL
+            AND TB_VAI_TRO_NHAN = ?
+            AND TB_LOAI = ?
+            AND TB_TIEU_DE = ?
+            AND TB_NOI_DUNG = ?
+            AND TB_DUONG_DAN = ?
+            AND TB_NGAY_TAO >= NOW() - INTERVAL ? MINUTE
+          ORDER BY TB_NGAY_TAO DESC
+          LIMIT 1`,
+        [recipientRole, type, title, message, url, Number(dedupeWindowMinutes)],
+      );
+      if (recentRows?.[0]?.TB_MA) return recentRows[0].TB_MA;
     }
 
     const notificationId = crypto.randomUUID();
