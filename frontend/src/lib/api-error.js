@@ -11,6 +11,11 @@ export class ApiError extends Error {
 
 export function normalizeApiError(error) {
   if (error instanceof ApiError) return error
+  // Axios cancellations are expected when an effect is cleaned up or superseded.
+  // Keep their identity so callers can ignore them without treating them as outages.
+  if (error?.code === 'ERR_CANCELED' || error?.name === 'CanceledError' || error?.__CANCEL__ === true) {
+    return error
+  }
 
   const status = error.response?.status ?? null
   const body = error.response?.data

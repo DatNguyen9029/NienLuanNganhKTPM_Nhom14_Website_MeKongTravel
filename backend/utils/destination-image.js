@@ -4,7 +4,7 @@ const path = require("node:path");
 
 const { destinationImageDirectory, DESTINATION_IMAGE_PUBLIC_PATH } = require("../config/destination-image");
 
-const storedNamePattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.(jpg|png|webp)$/i;
+const storedNamePattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}(?:--[^/\\]{1,240})?\.(jpe?g|png|webp)$/i;
 
 // Nhận diện định dạng theo nội dung tệp (magic bytes), không tin MIME/đuôi tệp do client gửi.
 const detectDestinationImageType = (buffer) => {
@@ -29,7 +29,7 @@ const getStoredNameFromUrl = (imageUrl) => {
     const { pathname } = new URL(imageUrl);
     const prefix = `${DESTINATION_IMAGE_PUBLIC_PATH}/`;
     if (!pathname.startsWith(prefix)) return null;
-    const storedName = pathname.slice(prefix.length);
+    const storedName = decodeURIComponent(pathname.slice(prefix.length));
     return storedNamePattern.test(storedName) ? storedName : null;
   } catch {
     return null;

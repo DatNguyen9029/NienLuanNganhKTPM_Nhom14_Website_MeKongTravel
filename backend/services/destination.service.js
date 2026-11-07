@@ -45,6 +45,7 @@ const createDestinationService = ({
   const removeReplacedImage = async (previousUrl, nextUrl) => {
     const storedName = getStoredNameFromUrl(previousUrl);
     if (!storedName || previousUrl === nextUrl) return;
+    if (destinationRepository.isImageUrlReferenced && await destinationRepository.isImageUrlReferenced(previousUrl)) return;
     await imageStorage.remove(storedName).catch((error) => console.error("Không xóa được ảnh địa điểm cũ:", error));
   };
 
@@ -249,14 +250,62 @@ const createDestinationService = ({
 
     async deleteGalleryImage(destinationId, imageId) {
       const imageUrl = await transaction((connection) =>
-        destinationRepository.removeGalleryImage(destinationId, imageId, connection));
+        imageId === "cover"
+          ? destinationRepository.removePrimaryImage(destinationId, connection)
+          : destinationRepository.removeGalleryImage(destinationId, imageId, connection));
       if (!imageUrl) throw notFound();
 
       const storedName = getStoredNameFromUrl(imageUrl);
-      if (storedName) {
+      const stillReferenced = storedName && destinationRepository.isImageUrlReferenced
+        ? await destinationRepository.isImageUrlReferenced(imageUrl)
+        : false;
+      if (storedName && !stillReferenced) {
         await imageStorage.remove(storedName).catch((error) => console.error("Không xóa được ảnh địa điểm cũ:", error));
       }
       return { DDHA_MA: imageId, DDHA_URL: imageUrl };
+    },
+
+    async replaceGalleryImage(destinationId, imageId, file, { publicBaseUrl }) {
+      const existing = await destinationRepository.findGalleryImage(destinationId, imageId);
+      if (!existing) throw notFound();
+      const imageType = detectDestinationImageType(file?.buffer);
+      if (!imageType) {
+        throw new AppError("Ảnh địa điểm chỉ nhận định dạng JPG, PNG hoặc WebP", 400, "DESTINATION_IMAGE_INVALID_TYPE");
+      }
+      const { storedName } = await imageStorage.save(file.buffer, imageType.extension);
+      const imageUrl = `${publicBaseUrl.replace(/\/+$/, "")}${DESTINATION_IMAGE_PUBLIC_PATH}/${storedName}`;
+      let previousUrl;
+      try {
+        previousUrl = await transaction((connection) =>
+          destinationRepository.replaceGalleryImage(destinationId, imageId, imageUrl, connection));
+        if (previousUrl === null) throw notFound();
+      } catch (error) {
+        await imageStorage.remove(storedName).catch(() => {});
+        throw error;
+      }
+      const previousStoredName = getStoredNameFromUrl(previousUrl);
+      const stillReferenced = previousStoredName && destinationRepository.isImageUrlReferenced
+        ? await destinationRepository.isImageUrlReferenced(previousUrl)
+        : false;
+      if (previousStoredName && !stillReferenced) await imageStorage.remove(previousStoredName).catch(() => {});
+      return destinationRepository.findById(destinationId);
+    },
+
+    async setPrimaryGalleryImage(destinationId, imageId) {
+      const destination = await transaction((connection) =>
+        destinationRepository.setPrimaryGalleryImage(destinationId, imageId, connection));
+      if (!destination) throw notFound();
+      return destination;
+    },
+
+    async reorderGalleryImages(destinationId, imageIds) {
+      const destination = await transaction((connection) =>
+        destinationRepository.reorderGalleryImages(destinationId, imageIds, connection));
+      if (destination === null) throw notFound();
+      if (destination === false) {
+        throw new AppError("Danh sách ảnh không khớp với thư viện hiện tại", 400, "DESTINATION_IMAGE_ORDER_INVALID");
+      }
+      return destination;
     },
 
     // DELETE không xóa vật lý vì DIEM_THAM_QUAN của lịch trình đã lưu có thể đang tham chiếu.

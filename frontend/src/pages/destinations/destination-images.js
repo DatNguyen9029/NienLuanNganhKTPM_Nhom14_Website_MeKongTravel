@@ -57,22 +57,110 @@ export const destinationImageCatalog = rows.map(([name, province, contributor, f
 }))
 const byNameAndProvince = new Map(destinationImageCatalog.map((entry) => [key(entry.name, entry.province), entry.urls]))
 
+const normalizeImageUrl = (value) => {
+  if (typeof value !== 'string' || !value.trim()) return null
+  try { return decodeURI(value.trim()) } catch { return value.trim() }
+}
+
+const isStoredUploadUrl = (value) => {
+  const normalized = normalizeImageUrl(value)
+  if (!normalized) return false
+  try {
+    return new URL(normalized, 'http://localhost').pathname.includes('/uploads/destination-images/')
+  } catch {
+    return normalized.includes('/uploads/destination-images/')
+  }
+}
+
+const isBundledImageUrl = (value) => {
+  const normalized = normalizeImageUrl(value)
+  if (!normalized) return false
+  try {
+    return new URL(normalized, 'http://localhost').pathname.includes('/images/destinations/')
+  } catch {
+    return normalized.includes('/images/destinations/')
+  }
+}
+
+const isImportedCatalogImageUrl = (value) => {
+  const normalized = normalizeImageUrl(value)
+  if (!normalized) return false
+  try {
+    return /\/uploads\/destination-images\/[0-9a-f-]{36}--/i.test(new URL(normalized, 'http://localhost').pathname)
+  } catch {
+    return false
+  }
+}
+
+const getImageSource = (value) => {
+  if (isBundledImageUrl(value)) return 'bundled'
+  if (isImportedCatalogImageUrl(value)) return 'imported'
+  return isStoredUploadUrl(value) ? 'uploaded' : 'api'
+}
+
+const withImageMetadata = (image, { source, primary = false } = {}) => ({
+  ...image,
+  DDHA_SOURCE: source,
+  DDHA_PRIMARY: primary,
+  DDHA_MANAGEABLE: source !== 'bundled' && Boolean(image?.DDHA_MA),
+})
+
+const deduplicateImages = (images) => {
+  const byUrl = new Map()
+  for (const image of images) {
+    const url = normalizeImageUrl(image?.DDHA_URL)
+    if (!url) continue
+    const previous = byUrl.get(url)
+    if (!previous) byUrl.set(url, image)
+    else byUrl.set(url, {
+      ...previous,
+      ...image,
+      DDHA_MA: image.DDHA_MA && image.DDHA_MA !== 'cover' ? image.DDHA_MA : previous.DDHA_MA,
+      DDHA_PRIMARY: Boolean(previous.DDHA_PRIMARY || image.DDHA_PRIMARY),
+      DDHA_MANAGEABLE: Boolean(previous.DDHA_MANAGEABLE || image.DDHA_MANAGEABLE),
+    })
+  }
+  return [...byUrl.values()]
+}
+
 export function getDestinationImages(destination = {}) {
+  destination ??= {}
   const local = byNameAndProvince.get(key(destination.DD_TEN, destination.TT_TEN)) ?? []
-  const candidates = [
-    { DDHA_MA: 'cover', DDHA_URL: destination.DD_HINH_ANH_URL },
-    ...(Array.isArray(destination.DD_HINH_ANH_LIST) ? destination.DD_HINH_ANH_LIST : []),
-    ...local.map((url) => ({ DDHA_MA: `local:${url}`, DDHA_URL: url })),
-  ]
-  const seen = new Set()
-  return candidates.filter((image) => {
-    if (typeof image?.DDHA_URL !== 'string' || !image.DDHA_URL.trim()) return false
-    let url = image.DDHA_URL
-    try { url = decodeURI(url) } catch { /* Keep malformed existing URLs for the image error fallback. */ }
-    if (seen.has(url)) return false
-    seen.add(url)
-    return true
-  })
+  const apiImages = deduplicateImages([
+    destination.DD_HINH_ANH_URL
+      ? withImageMetadata(
+        { DDHA_MA: 'cover', DDHA_URL: destination.DD_HINH_ANH_URL, DDHA_THU_TU: 0 },
+        { source: getImageSource(destination.DD_HINH_ANH_URL), primary: true },
+      )
+      : null,
+    ...(Array.isArray(destination.DD_HINH_ANH_LIST) ? destination.DD_HINH_ANH_LIST : []).map((image) => (
+      withImageMetadata(image, {
+        source: getImageSource(image?.DDHA_URL),
+        primary: !image?.DDHA_MA && image?.DDHA_URL === destination.DD_HINH_ANH_URL,
+      })
+    )),
+  ].filter((image) => image && image.DDHA_SOURCE !== 'bundled'))
+
+  // When the API has no separate cover, the first ordered gallery row is what public views display first.
+  if (apiImages.length > 0 && !apiImages.some((image) => image.DDHA_PRIMARY)) {
+    apiImages[0] = { ...apiImages[0], DDHA_PRIMARY: true }
+  }
+
+  // API là nguồn ưu tiên. Catalog bundled chỉ là fallback khi destination chưa có bất kỳ ảnh API nào.
+  if (apiImages.length > 0) return apiImages
+
+  return deduplicateImages(local.map((url, index) => withImageMetadata({
+    DDHA_MA: `local:${url}`,
+    DDHA_URL: url,
+    DDHA_THU_TU: index,
+  }, { source: 'bundled', primary: index === 0 })))
 }
 
 export const getDestinationCover = (destination) => getDestinationImages(destination)[0]?.DDHA_URL
+
+export const getDestinationImageSummary = (destination) => {
+  const images = getDestinationImages(destination)
+  return { primary: images[0] ?? null, total: images.length, images }
+}
+
+export const isManageableDestinationImage = (image) => image?.DDHA_MANAGEABLE === true

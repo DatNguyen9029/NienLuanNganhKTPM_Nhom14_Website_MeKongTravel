@@ -117,7 +117,31 @@ const list = async ({ page, pageSize, sort, ...filters }) => {
     [...params, pageSize, (page - 1) * pageSize],
   );
 
-  return { items: rows.map(toDestination), total: Number(total) };
+  const items = rows.map(toDestination);
+  if (items.length > 0) {
+    const placeholders = items.map(() => "?").join(",");
+    const destinationIds = items.map(({ DD_MA }) => DD_MA);
+    const [images] = await db.query(
+      `SELECT DD_MA, DDHA_MA, DDHA_URL, DDHA_THU_TU
+         FROM DIA_DIEM_HINH_ANH
+        WHERE DD_MA IN (${placeholders})
+        ORDER BY DD_MA ASC, DDHA_THU_TU ASC, DDHA_MA ASC`,
+      destinationIds,
+    );
+    const imagesByDestination = new Map(destinationIds.map((id) => [id, []]));
+    for (const { DD_MA, ...image } of images) imagesByDestination.get(DD_MA)?.push(image);
+
+    for (const destination of items) {
+      destination.DD_HINH_ANH_LIST = [
+        ...(destination.DD_HINH_ANH_URL
+          ? [{ DDHA_MA: null, DDHA_URL: destination.DD_HINH_ANH_URL, DDHA_THU_TU: 0 }]
+          : []),
+        ...(imagesByDestination.get(destination.DD_MA) ?? []),
+      ];
+    }
+  }
+
+  return { items, total: Number(total) };
 };
 
 const findById = async (destinationId, executor = db) => {
@@ -167,7 +191,9 @@ const addGalleryImages = async (destinationId, imageUrls, executor = db) => {
 
 const removeGalleryImage = async (destinationId, imageId, executor = db) => {
   const [rows] = await executor.execute(
-    "SELECT DDHA_URL FROM DIA_DIEM_HINH_ANH WHERE DD_MA = ? AND DDHA_MA = ? LIMIT 1 FOR UPDATE",
+    `SELECT i.DDHA_URL, i.DDHA_THU_TU, d.DD_HINH_ANH_URL
+       FROM DIA_DIEM_HINH_ANH i JOIN DIA_DIEM d ON d.DD_MA = i.DD_MA
+      WHERE i.DD_MA = ? AND i.DDHA_MA = ? LIMIT 1 FOR UPDATE`,
     [destinationId, imageId],
   );
   if (!rows[0]) return null;
@@ -176,7 +202,133 @@ const removeGalleryImage = async (destinationId, imageId, executor = db) => {
     "DELETE FROM DIA_DIEM_HINH_ANH WHERE DD_MA = ? AND DDHA_MA = ?",
     [destinationId, imageId],
   );
+  if (rows[0].DD_HINH_ANH_URL === rows[0].DDHA_URL) {
+    const [next] = await executor.execute(
+      "SELECT DDHA_URL FROM DIA_DIEM_HINH_ANH WHERE DD_MA = ? ORDER BY DDHA_THU_TU ASC, DDHA_MA ASC LIMIT 1",
+      [destinationId],
+    );
+    await executor.execute(
+      "UPDATE DIA_DIEM SET DD_HINH_ANH_URL = ?, DD_NGAY_CAP_NHAT = NOW() WHERE DD_MA = ?",
+      [next[0]?.DDHA_URL ?? null, destinationId],
+    );
+  }
+  const [[{ offset }]] = await executor.execute(
+    "SELECT COALESCE(MAX(DDHA_THU_TU), 0) + 1 AS offset FROM DIA_DIEM_HINH_ANH WHERE DD_MA = ?",
+    [destinationId],
+  );
+  await executor.execute("UPDATE DIA_DIEM_HINH_ANH SET DDHA_THU_TU = DDHA_THU_TU + ? WHERE DD_MA = ?", [offset, destinationId]);
+  const [remaining] = await executor.execute(
+    "SELECT DDHA_MA FROM DIA_DIEM_HINH_ANH WHERE DD_MA = ? ORDER BY DDHA_THU_TU ASC, DDHA_MA ASC",
+    [destinationId],
+  );
+  for (const [index, image] of remaining.entries()) {
+    await executor.execute("UPDATE DIA_DIEM_HINH_ANH SET DDHA_THU_TU = ? WHERE DD_MA = ? AND DDHA_MA = ?", [index + 1, destinationId, image.DDHA_MA]);
+  }
   return rows[0].DDHA_URL;
+};
+
+const removePrimaryImage = async (destinationId, executor = db) => {
+  const [[destination]] = await executor.execute(
+    "SELECT DD_HINH_ANH_URL FROM DIA_DIEM WHERE DD_MA = ? FOR UPDATE", [destinationId],
+  );
+  if (!destination?.DD_HINH_ANH_URL) return null;
+  const [next] = await executor.execute(
+    "SELECT DDHA_URL FROM DIA_DIEM_HINH_ANH WHERE DD_MA = ? ORDER BY DDHA_THU_TU ASC, DDHA_MA ASC LIMIT 1",
+    [destinationId],
+  );
+  await executor.execute(
+    "UPDATE DIA_DIEM SET DD_HINH_ANH_URL = ?, DD_NGAY_CAP_NHAT = NOW() WHERE DD_MA = ?",
+    [next[0]?.DDHA_URL ?? null, destinationId],
+  );
+  return destination.DD_HINH_ANH_URL;
+};
+
+const findGalleryImage = async (destinationId, imageId, executor = db, { forUpdate = false } = {}) => {
+  const [rows] = await executor.execute(
+    `SELECT DDHA_MA, DDHA_URL, DDHA_THU_TU FROM DIA_DIEM_HINH_ANH
+      WHERE DD_MA = ? AND DDHA_MA = ? LIMIT 1${forUpdate ? " FOR UPDATE" : ""}`,
+    [destinationId, imageId],
+  );
+  return rows[0] || null;
+};
+
+const replaceGalleryImage = async (destinationId, imageId, imageUrl, executor = db) => {
+  const current = await findGalleryImage(destinationId, imageId, executor, { forUpdate: true });
+  if (!current) return null;
+  await executor.execute(
+    "UPDATE DIA_DIEM_HINH_ANH SET DDHA_URL = ? WHERE DD_MA = ? AND DDHA_MA = ?",
+    [imageUrl, destinationId, imageId],
+  );
+  await executor.execute(
+    "UPDATE DIA_DIEM SET DD_HINH_ANH_URL = ?, DD_NGAY_CAP_NHAT = NOW() WHERE DD_MA = ? AND DD_HINH_ANH_URL = ?",
+    [imageUrl, destinationId, current.DDHA_URL],
+  );
+  return current.DDHA_URL;
+};
+
+const setPrimaryGalleryImage = async (destinationId, imageId, executor = db) => {
+  const [[destination]] = await executor.execute(
+    "SELECT DD_HINH_ANH_URL FROM DIA_DIEM WHERE DD_MA = ? FOR UPDATE", [destinationId],
+  );
+  if (!destination) return null;
+  const image = await findGalleryImage(destinationId, imageId, executor, { forUpdate: true });
+  if (!image) return null;
+
+  const currentPrimary = destination.DD_HINH_ANH_URL;
+  if (currentPrimary && currentPrimary !== image.DDHA_URL) {
+    const [[{ existingCount }]] = await executor.execute(
+      "SELECT COUNT(*) AS existingCount FROM DIA_DIEM_HINH_ANH WHERE DD_MA = ? AND DDHA_URL = ?",
+      [destinationId, currentPrimary],
+    );
+    if (Number(existingCount) === 0) {
+      const [[{ nextOrder }]] = await executor.execute(
+        "SELECT COALESCE(MAX(DDHA_THU_TU), 0) + 1 AS nextOrder FROM DIA_DIEM_HINH_ANH WHERE DD_MA = ?",
+        [destinationId],
+      );
+      await executor.execute(
+        `INSERT INTO DIA_DIEM_HINH_ANH (DDHA_MA, DDHA_URL, DDHA_THU_TU, DDHA_NGAY_TAO, DD_MA)
+         VALUES (?, ?, ?, NOW(), ?)`,
+        [crypto.randomUUID(), currentPrimary, nextOrder, destinationId],
+      );
+    }
+  }
+  await executor.execute(
+    "UPDATE DIA_DIEM SET DD_HINH_ANH_URL = ?, DD_NGAY_CAP_NHAT = NOW() WHERE DD_MA = ?",
+    [image.DDHA_URL, destinationId],
+  );
+  return findById(destinationId, executor);
+};
+
+const reorderGalleryImages = async (destinationId, imageIds, executor = db) => {
+  const [[destination]] = await executor.execute("SELECT DD_MA FROM DIA_DIEM WHERE DD_MA = ? FOR UPDATE", [destinationId]);
+  if (!destination) return null;
+  const [rows] = await executor.execute(
+    "SELECT DDHA_MA, DDHA_THU_TU FROM DIA_DIEM_HINH_ANH WHERE DD_MA = ? ORDER BY DDHA_THU_TU ASC, DDHA_MA ASC FOR UPDATE",
+    [destinationId],
+  );
+  const currentIds = rows.map(({ DDHA_MA }) => DDHA_MA);
+  if (imageIds.length !== currentIds.length || new Set(imageIds).size !== imageIds.length ||
+      imageIds.some((id) => !currentIds.includes(id))) return false;
+
+  // Move to a disjoint range first; the unique (DD_MA, DDHA_THU_TU) key then cannot collide.
+  const offset = rows.reduce((max, row) => Math.max(max, Number(row.DDHA_THU_TU) || 0), 0) + 1;
+  await executor.execute("UPDATE DIA_DIEM_HINH_ANH SET DDHA_THU_TU = DDHA_THU_TU + ? WHERE DD_MA = ?", [offset, destinationId]);
+  for (const [index, imageId] of imageIds.entries()) {
+    await executor.execute(
+      "UPDATE DIA_DIEM_HINH_ANH SET DDHA_THU_TU = ? WHERE DD_MA = ? AND DDHA_MA = ?",
+      [index + 1, destinationId, imageId],
+    );
+  }
+  return findById(destinationId, executor);
+};
+
+const isImageUrlReferenced = async (imageUrl, executor = db) => {
+  const [[{ total }]] = await executor.execute(
+    `SELECT (SELECT COUNT(*) FROM DIA_DIEM WHERE DD_HINH_ANH_URL = ?) +
+            (SELECT COUNT(*) FROM DIA_DIEM_HINH_ANH WHERE DDHA_URL = ?) AS total`,
+    [imageUrl, imageUrl],
+  );
+  return Number(total) > 0;
 };
 
 // Địa điểm liên quan: cùng tỉnh/thành, ưu tiên cùng loại, chỉ lấy địa điểm đang hoạt động.
@@ -283,6 +435,12 @@ module.exports = {
   findById,
   addGalleryImages,
   removeGalleryImage,
+  removePrimaryImage,
+  findGalleryImage,
+  replaceGalleryImage,
+  setPrimaryGalleryImage,
+  reorderGalleryImages,
+  isImageUrlReferenced,
   findRelated,
   countItineraries,
   findDuplicateName,

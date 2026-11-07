@@ -41,6 +41,10 @@ test("chỉ lấy tên tệp từ URL ảnh do hệ thống lưu", () => {
   assert.equal(getStoredNameFromUrl("http://localhost:3000/uploads/destination-images/abc.jpg"), null);
   assert.equal(getStoredNameFromUrl("không phải url"), null);
   assert.equal(getStoredNameFromUrl(null), null);
+  assert.equal(
+    getStoredNameFromUrl(`https://images.example.test/uploads/destination-images/${STORED.replace(".jpg", "--Ảnh gốc.jpg")}`),
+    STORED.replace(".jpg", "--Ảnh gốc.jpg"),
+  );
 });
 
 test("storage lưu tệp với tên UUID và xóa an toàn", async (t) => {
@@ -103,6 +107,22 @@ test("uploadImage không xóa ảnh cũ là URL bên ngoài", async () => {
   await service.uploadImage("dd-1", file(WEBP), { publicBaseUrl: "http://localhost:3000" });
   assert.deepEqual(calls.saved, [".webp"]);
   assert.deepEqual(calls.removed, []);
+});
+
+test("uploadImage retains previous file while another gallery record references it", async () => {
+  const oldUrl = `http://localhost:3000/uploads/destination-images/${OLD_STORED}`;
+  const removed = [];
+  const repository = {
+    findById: async () => ({ DD_MA: "dd-1", DD_HINH_ANH_URL: oldUrl }),
+    update: async (id, data) => ({ DD_MA: id, DD_HINH_ANH_URL: data.hinhAnhUrl }),
+    isImageUrlReferenced: async () => true,
+  };
+  const service = createDestinationService({
+    destinationRepository: repository,
+    imageStorage: { save: async () => ({ storedName: STORED }), remove: async (name) => removed.push(name) },
+  });
+  await service.uploadImage("dd-1", file(JPG), { publicBaseUrl: "https://images.example.test" });
+  assert.deepEqual(removed, []);
 });
 
 test("uploadImage từ chối định dạng sai và địa điểm không tồn tại", async () => {
@@ -224,6 +244,109 @@ test("deleteGalleryImage xóa tệp nội bộ và từ chối ảnh không thu�
   await assert.rejects(service.deleteGalleryImage("dd-1", "missing"), { statusCode: 404 });
 });
 
+test("deleteGalleryImage can clear an unrepresented API cover and keep the next ordered gallery image", async () => {
+  const removed = [];
+  let removedCover;
+  const service = createDestinationService({
+    destinationRepository: {
+      removePrimaryImage: async (...args) => { removedCover = args; return `http://localhost:3000/uploads/destination-images/${STORED}`; },
+      isImageUrlReferenced: async () => false,
+    },
+    transaction: async (work) => work({ tx: true }),
+    imageStorage: { remove: async (name) => removed.push(name) },
+  });
+  await service.deleteGalleryImage("dd-1", "cover");
+  assert.deepEqual(removedCover, ["dd-1", { tx: true }]);
+  assert.deepEqual(removed, [STORED]);
+});
+
+test("replaceGalleryImage giữ ID, trả thư viện mới và chỉ dọn ảnh cũ không còn tham chiếu", async () => {
+  const oldUrl = `http://localhost:3000/uploads/destination-images/${OLD_STORED}`;
+  const newUrl = `https://images.example.test/uploads/destination-images/${STORED}`;
+  const removed = [];
+  let replaced;
+  const service = createDestinationService({
+    destinationRepository: {
+      findGalleryImage: async () => ({ DDHA_MA: "image-1", DDHA_URL: oldUrl, DDHA_THU_TU: 4 }),
+      replaceGalleryImage: async (...args) => { replaced = args; return oldUrl; },
+      findById: async () => ({ DD_MA: "dd-1", DD_HINH_ANH_LIST: [{ DDHA_MA: "image-1", DDHA_URL: newUrl, DDHA_THU_TU: 4 }] }),
+      isImageUrlReferenced: async () => false,
+    },
+    transaction: async (work) => work({ tx: true }),
+    imageStorage: {
+      save: async () => ({ storedName: STORED }),
+      remove: async (name) => removed.push(name),
+    },
+  });
+
+  const result = await service.replaceGalleryImage("dd-1", "image-1", file(PNG), { publicBaseUrl: "https://images.example.test" });
+  assert.equal(replaced[0], "dd-1");
+  assert.equal(replaced[1], "image-1");
+  assert.equal(replaced[2], newUrl);
+  assert.deepEqual(result.DD_HINH_ANH_LIST[0], { DDHA_MA: "image-1", DDHA_URL: newUrl, DDHA_THU_TU: 4 });
+  assert.deepEqual(removed, [OLD_STORED]);
+});
+
+test("replaceGalleryImage preserves prior file when old URL is still referenced", async () => {
+  const oldUrl = `http://localhost:3000/uploads/destination-images/${OLD_STORED}`;
+  const removed = [];
+  const service = createDestinationService({
+    destinationRepository: {
+      findGalleryImage: async () => ({ DDHA_MA: "image-1", DDHA_URL: oldUrl }),
+      replaceGalleryImage: async () => oldUrl,
+      findById: async () => ({ DD_MA: "dd-1" }),
+      isImageUrlReferenced: async () => true,
+    },
+    transaction: async (work) => work({}),
+    imageStorage: { save: async () => ({ storedName: STORED }), remove: async (name) => removed.push(name) },
+  });
+  await service.replaceGalleryImage("dd-1", "image-1", file(JPG), { publicBaseUrl: "https://images.example.test" });
+  assert.deepEqual(removed, []);
+});
+
+test("replaceGalleryImage removes only the new file when the database transaction fails", async () => {
+  const oldUrl = `http://localhost:3000/uploads/destination-images/${OLD_STORED}`;
+  const removed = [];
+  const service = createDestinationService({
+    destinationRepository: {
+      findGalleryImage: async () => ({ DDHA_MA: "image-1", DDHA_URL: oldUrl }),
+      replaceGalleryImage: async () => { throw new Error("database unavailable"); },
+    },
+    transaction: async (work) => work({}),
+    imageStorage: { save: async () => ({ storedName: STORED }), remove: async (name) => removed.push(name) },
+  });
+  await assert.rejects(
+    service.replaceGalleryImage("dd-1", "image-1", file(PNG), { publicBaseUrl: "https://images.example.test" }),
+    /database unavailable/,
+  );
+  assert.deepEqual(removed, [STORED]);
+});
+
+test("setPrimaryGalleryImage and reorderGalleryImages return refreshed API data", async () => {
+  const saved = { DD_MA: "dd-1", DD_HINH_ANH_URL: "primary.jpg" };
+  const calls = [];
+  const service = createDestinationService({
+    destinationRepository: {
+      setPrimaryGalleryImage: async (...args) => { calls.push(["primary", ...args]); return saved; },
+      reorderGalleryImages: async (...args) => { calls.push(["order", ...args]); return saved; },
+    },
+    transaction: async (work) => work({ transaction: true }),
+  });
+  assert.equal(await service.setPrimaryGalleryImage("dd-1", "image-2"), saved);
+  assert.equal(await service.reorderGalleryImages("dd-1", ["image-2", "image-1"]), saved);
+  assert.deepEqual(calls.map(([kind]) => kind), ["primary", "order"]);
+  assert.deepEqual(calls[1][2], ["image-2", "image-1"]);
+  assert.deepEqual(calls[1][3], { transaction: true });
+});
+
+test("reorderGalleryImages rejects IDs that do not exactly match the gallery", async () => {
+  const service = createDestinationService({
+    destinationRepository: { reorderGalleryImages: async () => false },
+    transaction: async (work) => work({}),
+  });
+  await assert.rejects(service.reorderGalleryImages("dd-1", ["other"]), { code: "DESTINATION_IMAGE_ORDER_INVALID" });
+});
+
 test("sửa địa điểm đổi URL ảnh thì dọn ảnh upload cũ", async () => {
   const oldUrl = `http://localhost:3000/uploads/destination-images/${OLD_STORED}`;
   const existing = { DD_MA: "dd-1", DD_TEN: "A", TT_MA: "p-1", LDD_MA: "t-1", DD_HINH_ANH_URL: oldUrl };
@@ -261,6 +384,7 @@ test("route upload ảnh kiểm tra quyền, tệp bắt buộc và giới hạn
   const server = await startServer();
   const url = `http://127.0.0.1:${server.address().port}/api/admin/destinations/${STORED.slice(0, 36)}/image`;
   const galleryUrl = `http://127.0.0.1:${server.address().port}/api/admin/destinations/${STORED.slice(0, 36)}/images`;
+  const imageUrl = `${galleryUrl}/image-1`;
   const send = async (body, headers = adminHeaders) => {
     const response = await fetch(url, { method: "POST", headers, body });
     return { status: response.status, body: await response.json() };
@@ -308,6 +432,20 @@ test("route upload ảnh kiểm tra quyền, tệp bắt buộc và giới hạn
     const invalidGallery = await sendGallery(wrongGalleryField);
     assert.equal(invalidGallery.status, 400);
     assert.equal(invalidGallery.body.error.code, "DESTINATION_IMAGE_UPLOAD_INVALID");
+
+    const userHeaders = {
+      authorization: `Bearer ${jwt.sign({ sub: "USER-1", role: "USER" }, process.env.JWT_SECRET, { algorithm: "HS256" })}`,
+    };
+    const userReplace = await fetch(imageUrl, { method: "PUT", headers: userHeaders, body: form() });
+    assert.equal(userReplace.status, 403);
+    const userPrimary = await fetch(`${imageUrl}/primary`, { method: "POST", headers: userHeaders });
+    assert.equal(userPrimary.status, 403);
+    const userOrder = await fetch(`${galleryUrl}/order`, {
+      method: "PUT",
+      headers: { ...userHeaders, "content-type": "application/json" },
+      body: JSON.stringify({ imageIds: [] }),
+    });
+    assert.equal(userOrder.status, 403);
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }

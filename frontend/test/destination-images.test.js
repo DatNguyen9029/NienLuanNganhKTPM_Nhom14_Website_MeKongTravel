@@ -7,7 +7,9 @@ import { fileURLToPath } from 'node:url'
 import {
   destinationImageCatalog,
   getDestinationCover,
+  getDestinationImageSummary,
   getDestinationImages,
+  isManageableDestinationImage,
   normalizeDestinationImageName,
 } from '../src/pages/destinations/destination-images.js'
 
@@ -70,20 +72,25 @@ test('Vietnamese normalization tolerates accents, case, separators and whitespac
   ]) assert.deepEqual(getDestinationImages(destination), [])
 })
 
-test('API cover/gallery remain first and unchanged; contributed gallery is appended without duplicates', () => {
-  const originalImage = Object.freeze({ DDHA_MA: 'uploaded', DDHA_URL: '/uploads/custom.jpg', DDHA_THU_TU: 1 })
+test('API cover/gallery take precedence over bundled fallback and remain deduplicated', () => {
+  const originalImage = Object.freeze({ DDHA_MA: 'uploaded', DDHA_URL: '/uploads/destination-images/custom.jpg', DDHA_THU_TU: 1 })
   const destination = Object.freeze({
     DD_MA: 'db-uuid', DD_TEN: 'Chợ nổi Cái Răng', TT_TEN: 'Cần Thơ',
-    DD_HINH_ANH_URL: '/uploads/cover.jpg',
+    DD_HINH_ANH_URL: '/uploads/destination-images/cover.jpg',
     DD_HINH_ANH_LIST: Object.freeze([
-      Object.freeze({ DDHA_URL: '/uploads/cover.jpg' }), originalImage,
+      Object.freeze({ DDHA_URL: '/uploads/destination-images/cover.jpg' }), originalImage,
       Object.freeze({ DDHA_URL: '/images/destinations/cho_noi_cai_rang/images.jpg' }),
     ]),
   })
   const images = getDestinationImages(destination)
-  assert.equal(getDestinationCover(destination), '/uploads/cover.jpg')
-  assert.equal(images.length, 4)
-  assert.equal(images[1], originalImage)
+  assert.equal(getDestinationCover(destination), '/uploads/destination-images/cover.jpg')
+  assert.equal(images.length, 2)
+  assert.equal(images[0].DDHA_SOURCE, 'uploaded')
+  assert.equal(images[0].DDHA_PRIMARY, true)
+  assert.equal(images[1].DDHA_MA, originalImage.DDHA_MA)
+  assert.equal(images[1].DDHA_SOURCE, 'uploaded')
+  assert.equal(isManageableDestinationImage(images[1]), true)
+  assert.equal(isManageableDestinationImage(images[0]), true)
   assert.equal(destination.DD_HINH_ANH_LIST.length, 3)
 })
 
@@ -93,8 +100,97 @@ test('raw and encoded local paths deduplicate; gallery-only and unknown destinat
     DD_HINH_ANH_URL: '/images/destinations/ben ninh kieu/images.jpg',
   })
   assert.equal(images.length, 3)
-  assert.equal(images[0].DDHA_MA, 'cover')
+  assert.match(images[0].DDHA_MA, /^local:/)
   assert.equal(getDestinationCover({ DD_HINH_ANH_LIST: [{ DDHA_URL: '/custom.jpg' }] }), '/custom.jpg')
   assert.deepEqual(getDestinationImages({ DD_HINH_ANH_LIST: [null, {}, { DDHA_URL: '' }] }), [])
   assert.equal(getDestinationCover({}), undefined)
+})
+
+test('null destination input safely resolves to an empty image list', () => {
+  assert.deepEqual(getDestinationImages(null), [])
+  assert.equal(getDestinationCover(null), undefined)
+  assert.deepEqual(getDestinationImageSummary(null), { primary: null, total: 0, images: [] })
+})
+
+test('bundled catalog is read-only fallback and image summary uses the same public resolution rules', () => {
+  const destination = { DD_TEN: 'Bến Ninh Kiều', TT_TEN: 'Cần Thơ' }
+  const summary = getDestinationImageSummary(destination)
+  assert.equal(summary.total, 3)
+  assert.equal(summary.primary, summary.images[0])
+  assert.equal(summary.primary.DDHA_PRIMARY, true)
+  assert.ok(summary.images.every((image) => image.DDHA_SOURCE === 'bundled'))
+  assert.ok(summary.images.every((image) => !isManageableDestinationImage(image)))
+})
+
+test('API primary covers are manageable; remote API images are not mislabeled as bundled', () => {
+  const images = getDestinationImages({
+    DD_HINH_ANH_URL: 'https://example.com/cover.jpg',
+    DD_HINH_ANH_LIST: [
+      { DDHA_MA: null, DDHA_URL: 'https://example.com/cover.jpg', DDHA_THU_TU: 0 },
+      { DDHA_MA: 'gallery-1', DDHA_URL: '/uploads/destination-images/one.webp', DDHA_THU_TU: 1 },
+    ],
+  })
+  assert.deepEqual(images.map((image) => image.DDHA_SOURCE), ['api', 'uploaded'])
+  assert.deepEqual(images.map(isManageableDestinationImage), [true, true])
+})
+
+test('first ordered API gallery image is the public primary when no cover is set and remains deletable by its API ID', () => {
+  const images = getDestinationImages({
+    DD_HINH_ANH_LIST: [
+      { DDHA_MA: 'gallery-1', DDHA_URL: '/uploads/destination-images/one.webp', DDHA_THU_TU: 1 },
+      { DDHA_MA: 'gallery-2', DDHA_URL: '/uploads/destination-images/two.webp', DDHA_THU_TU: 2 },
+    ],
+  })
+  assert.deepEqual(images.map((image) => image.DDHA_PRIMARY), [true, false])
+  assert.deepEqual(images.map(isManageableDestinationImage), [true, true])
+  assert.equal(getDestinationCover({ DD_HINH_ANH_LIST: images }), images[0].DDHA_URL)
+})
+
+test('primary cover and matching API gallery row resolve once while preserving the manageable row ID', () => {
+  const images = getDestinationImages({
+    DD_HINH_ANH_URL: '/uploads/destination-images/primary.webp',
+    DD_HINH_ANH_LIST: [
+      { DDHA_MA: null, DDHA_URL: '/uploads/destination-images/primary.webp', DDHA_THU_TU: 0 },
+      { DDHA_MA: 'primary-row', DDHA_URL: '/uploads/destination-images/primary.webp', DDHA_THU_TU: 1 },
+      { DDHA_MA: 'other-row', DDHA_URL: '/uploads/destination-images/other.webp', DDHA_THU_TU: 2 },
+    ],
+  })
+  assert.equal(images.length, 2)
+  assert.equal(images[0].DDHA_MA, 'primary-row')
+  assert.equal(images[0].DDHA_PRIMARY, true)
+  assert.equal(isManageableDestinationImage(images[0]), true)
+})
+
+test('catalog-imported managed images are distinct from Admin uploads and remain manageable', () => {
+  const image = getDestinationImages({
+    DD_HINH_ANH_LIST: [{
+      DDHA_MA: 'catalog-imported-row',
+      DDHA_URL: '/uploads/destination-images/3f2b8c1e-5a4d-4e6f-9a7b-1c2d3e4f5a6b--Ảnh gốc.jpg',
+      DDHA_THU_TU: 1,
+    }],
+  })[0]
+  assert.equal(image.DDHA_SOURCE, 'imported')
+  assert.equal(isManageableDestinationImage(image), true)
+})
+
+test('a refreshed public list switches to uploaded API gallery images, then falls back to bundled images after deletion', () => {
+  const base = { DD_TEN: 'Bến Ninh Kiều', TT_TEN: 'Cần Thơ', DD_HINH_ANH_URL: null }
+  const initial = getDestinationImageSummary(base)
+  assert.equal(initial.primary.DDHA_SOURCE, 'bundled')
+
+  const refreshedAfterUpload = getDestinationImageSummary({
+    ...base,
+    DD_HINH_ANH_LIST: [{
+      DDHA_MA: 'uploaded-1',
+      DDHA_URL: 'http://localhost:3001/uploads/destination-images/new.jpg',
+      DDHA_THU_TU: 1,
+    }],
+  })
+  assert.equal(refreshedAfterUpload.total, 1)
+  assert.equal(refreshedAfterUpload.primary.DDHA_SOURCE, 'uploaded')
+  assert.equal(refreshedAfterUpload.primary.DDHA_URL, 'http://localhost:3001/uploads/destination-images/new.jpg')
+
+  const refreshedAfterDelete = getDestinationImageSummary({ ...base, DD_HINH_ANH_LIST: [] })
+  assert.equal(refreshedAfterDelete.primary.DDHA_SOURCE, 'bundled')
+  assert.equal(refreshedAfterDelete.total, initial.total)
 })

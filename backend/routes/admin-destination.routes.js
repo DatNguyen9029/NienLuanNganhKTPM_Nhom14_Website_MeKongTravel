@@ -7,6 +7,7 @@ const { uploadDestinationImage, uploadDestinationImages } = require("../middlewa
 const {
   idParamSchema,
   destinationImageParamSchema,
+  destinationImageOrderSchema,
   createDestinationSchema,
   updateDestinationSchema,
 } = require("../validators/destination.validator");
@@ -38,6 +39,23 @@ router.delete(
   "/:id/images/:imageId",
   validate(destinationImageParamSchema, "params"),
   asyncHandler(controller.deleteDestinationImage),
+);
+router.put(
+  "/:id/images/order",
+  validate(idParamSchema, "params"),
+  validate(destinationImageOrderSchema),
+  asyncHandler(controller.reorderDestinationImages),
+);
+router.put(
+  "/:id/images/:imageId",
+  validate(destinationImageParamSchema, "params"),
+  uploadDestinationImage,
+  asyncHandler(controller.replaceDestinationImage),
+);
+router.post(
+  "/:id/images/:imageId/primary",
+  validate(destinationImageParamSchema, "params"),
+  asyncHandler(controller.setPrimaryDestinationImage),
 );
 router.delete("/:id", validate(idParamSchema, "params"), asyncHandler(controller.hideDestination));
 
