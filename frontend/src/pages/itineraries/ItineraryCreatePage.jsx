@@ -265,6 +265,7 @@ export default function ItineraryCreatePage() {
                 { type: 'array', min: 1, message: 'Chọn ít nhất một tỉnh/thành.' },
                 { type: 'array', max: 3, message: 'Chọn tối đa 3 tỉnh/thành.' },
               ]}
+              extra="Muốn ghé điểm tham quan tại nơi đi hoặc nơi về, hãy chọn tỉnh/thành đó ở đây. Ví dụ: đi từ Cần Thơ, ghé Cần Thơ và Sóc Trăng, rồi về Cần Thơ thì chọn cả hai tỉnh."
             >
               <Select
                 mode="multiple"
@@ -410,8 +411,8 @@ export default function ItineraryCreatePage() {
             className="itinerary-result-alert"
             type="warning"
             showIcon
-            message="Đã tự điều chỉnh lịch để đủ thời gian di chuyển"
-            description="AI đã xếp lịch chưa đủ khoảng đi xe và chuẩn bị, nên hệ thống đã dời giờ hoặc giảm điểm trong ngày để lịch thực tế hơn."
+            message="Đã tự điều chỉnh lịch để phù hợp các ràng buộc"
+            description="Hệ thống đã dời giờ, điều chỉnh thời lượng hoặc giảm điểm để cân bằng giờ mở cửa, thời gian di chuyển và nghỉ ngơi."
           />}
           {generating && <Alert className="itinerary-result-alert" type="info" showIcon message={<Space><Spin size="small" />AI đang lập và kiểm tra lịch trình…</Space>} />}
           {error && !suggestion && <Alert

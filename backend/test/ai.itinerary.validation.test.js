@@ -325,6 +325,7 @@ describe("AI Itinerary Validation", () => {
     assert.match(prompt, /Nơi xuất phát: Cần Thơ, khởi hành lúc 05:00/);
     assert.match(prompt, /Nơi kết thúc: Cần Thơ, phải về muộn nhất lúc 21:30/);
     assert.match(prompt, /Thứ tự tỉnh\/thành được ưu tiên theo ước lượng đường đi/);
+    assert.match(prompt, /hãy xem đây là chuyến đi khứ hồi/);
     assert.deepStrictEqual(result.loTrinhTinhThanh, ["Cần Thơ", "An Giang", "Cà Mau", "Cần Thơ"]);
   });
 
@@ -464,6 +465,7 @@ describe("AI Itinerary Validation", () => {
     });
 
     assert.deepStrictEqual(result.loTrinhTinhThanh, ["Cần Thơ", "Sóc Trăng", "Cần Thơ"]);
+    assert.deepStrictEqual(result.tinhThanhBoQua, []);
     assert.equal(result.lichTrinh[1].diaDiem[0].maDiaDiem, "dd-ct-2");
   });
 
@@ -855,7 +857,13 @@ describe("AI Itinerary Validation", () => {
             },
           ],
         },
-        validOutput.lichTrinh[1],
+        {
+          ...validOutput.lichTrinh[1],
+          diaDiem: [{
+            ...validOutput.lichTrinh[1].diaDiem[0],
+            maDiaDiem: "dd-3",
+          }],
+        },
       ],
     };
     const service = makeService(
@@ -869,12 +877,13 @@ describe("AI Itinerary Validation", () => {
     );
   });
 
-  it("should reject visits outside a destination's opening hours", async () => {
+  it("should move visits into a destination's opening hours when the schedule allows it", async () => {
     const output = {
       ...validOutput,
       lichTrinh: [
         {
           thuTu: 1,
+          nhanXet: validOutput.lichTrinh[0].nhanXet,
           diaDiem: [{
             maDiaDiem: "dd-1",
             gioBatDau: "04:30",
@@ -890,21 +899,20 @@ describe("AI Itinerary Validation", () => {
       makeDestinationRepository(),
     );
 
-    await assert.rejects(
-      service.createItinerarySuggestion(validInput),
-      (error) =>
-        error.statusCode === 400 &&
-        error.code === "VALIDATION_ERROR" &&
-        error.details.some((detail) => detail.message.includes("giờ mở cửa 05:00-09:00")),
-    );
+    const result = await service.createItinerarySuggestion(validInput);
+
+    assert.equal(result.lichTrinh[0].diaDiem[0].gioBatDau, "05:45");
+    assert.equal(result.lichTrinh[0].diaDiem[0].gioKetThuc, "07:15");
+    assert.equal(result.dieuChinhTuDong?.daDieuChinh, true);
   });
 
-  it("should reject visits longer than a destination's reference duration", async () => {
+  it("should shorten an overlong visit to the destination reference duration", async () => {
     const output = {
       ...validOutput,
       lichTrinh: [
         {
           thuTu: 1,
+          nhanXet: validOutput.lichTrinh[0].nhanXet,
           diaDiem: [{
             ...validOutput.lichTrinh[0].diaDiem[0],
             gioKetThuc: "08:30",
@@ -918,16 +926,90 @@ describe("AI Itinerary Validation", () => {
       makeDestinationRepository(),
     );
 
-    await assert.rejects(
-      service.createItinerarySuggestion(validInput),
-      (error) =>
-        error.statusCode === 400 &&
-        error.code === "VALIDATION_ERROR" &&
-        error.details.some((detail) => (
-          detail.field === "lichTrinh[0].diaDiem[0].gioKetThuc" &&
-          detail.message.includes("2.5 giờ")
-        )),
+    const result = await service.createItinerarySuggestion(validInput);
+
+    assert.equal(result.lichTrinh[0].diaDiem[0].gioBatDau, "05:45");
+    assert.equal(result.lichTrinh[0].diaDiem[0].gioKetThuc, "08:15");
+    assert.equal(result.dieuChinhTuDong?.daDieuChinh, true);
+  });
+
+  it("should remove the infeasible spot instead of a later valid spot during repair", async () => {
+    const output = {
+      ...validOutput,
+      lichTrinh: [
+        {
+          thuTu: 1,
+          nhanXet: validOutput.lichTrinh[0].nhanXet,
+          diaDiem: [
+            {
+              maDiaDiem: "dd-1",
+              gioBatDau: "08:00",
+              gioKetThuc: "10:30",
+              lyDo: "Thời lượng vượt quá giờ mở cửa",
+            },
+            {
+              maDiaDiem: "dd-2",
+              gioBatDau: "11:15",
+              gioKetThuc: "12:15",
+              lyDo: "Điểm phù hợp trong ngày",
+            },
+          ],
+        },
+        {
+          ...validOutput.lichTrinh[1],
+          diaDiem: [{
+            ...validOutput.lichTrinh[1].diaDiem[0],
+            maDiaDiem: "dd-3",
+          }],
+        },
+      ],
+    };
+    const service = makeService(
+      makeClient(async () => ({ text: JSON.stringify(output) })),
+      makeDestinationRepository(),
     );
+
+    const result = await service.createItinerarySuggestion(validInput);
+
+    assert.deepStrictEqual(
+      result.lichTrinh[0].diaDiem.map((spot) => spot.maDiaDiem),
+      ["dd-2"],
+    );
+    assert.equal(result.dieuChinhTuDong?.daDieuChinh, true);
+  });
+
+  it("should delay the next day's first visit to preserve overnight rest", async () => {
+    const destinations = [
+      { DD_MA: "dd-a", DD_TEN: "Điểm tối", TT_TEN: "Cần Thơ", DD_GIO_MO: null, DD_GIO_DONG: null, DD_THOI_GIAN_THAM_QUAN: 1 },
+      { DD_MA: "dd-b", DD_TEN: "Điểm sáng", TT_TEN: "Cần Thơ", DD_GIO_MO: null, DD_GIO_DONG: null, DD_THOI_GIAN_THAM_QUAN: 1 },
+    ];
+    const output = {
+      ...validOutput,
+      lichTrinh: [
+        {
+          thuTu: 1,
+          nhanXet: validOutput.lichTrinh[0].nhanXet,
+          diaDiem: [{ maDiaDiem: "dd-a", gioBatDau: "19:00", gioKetThuc: "20:00", lyDo: "Điểm cuối ngày" }],
+        },
+        {
+          thuTu: 2,
+          nhanXet: validOutput.lichTrinh[1].nhanXet,
+          diaDiem: [{ maDiaDiem: "dd-b", gioBatDau: "05:00", gioKetThuc: "06:00", lyDo: "Điểm đầu ngày" }],
+        },
+      ],
+    };
+    const repository = makeDestinationRepository({
+      findDestinationIdsByProvinces: async () => destinations.map((destination) => destination.DD_MA),
+      findDestinationsByProvinces: async () => destinations,
+    });
+    const result = await makeService(
+      makeClient(async () => ({ text: JSON.stringify(output) })),
+      repository,
+    ).createItinerarySuggestion(validInput);
+
+    assert.equal(result.lichTrinh[1].diaDiem[0].gioBatDau, "06:00");
+    assert.equal(result.lichTrinh[1].diaDiem[0].gioKetThuc, "07:00");
+    assert.equal(result.dieuChinhTuDong?.daDieuChinh, true);
   });
 
   it("should accept destination schedules without known opening hours", async () => {

@@ -296,6 +296,7 @@ Nguyên tắc lập lịch thực tế:
 - Nếu lịch kéo dài qua buổi tối, phải chừa ít nhất 60 phút trong khoảng 17:30-20:00 cho ăn tối; nếu không thể chừa khoảng này thì kết thúc tham quan trước giờ ăn tối.
 - Kết thúc tham quan trước 21:30 và không xếp hoạt động từ 22:00 đến 05:00. Giữa ngày trước và ngày sau phải có ít nhất 10 giờ nghỉ qua đêm; không xếp hai ngày liên tiếp đều bắt đầu quá sớm.
 - Ngày 1 phải bắt đầu từ nơi xuất phát lúc ${gioKhoiHanh}; chỉ xếp điểm đầu tiên sau đủ thời gian đi xe và chuẩn bị. Ngày cuối phải kết thúc điểm cuối đủ sớm để về nơi kết thúc trước ${gioVeMuonNhat}; không giả định đi xe tức thời.
+- Nếu nơi xuất phát và nơi kết thúc cùng một tỉnh/thành, hãy xem đây là chuyến đi khứ hồi. Nếu tỉnh/thành đó cũng nằm trong danh sách đã chọn, ưu tiên xếp điểm tham quan tại đây trước khi đi tỉnh khác hoặc sau khi quay về, thay vì chỉ coi nơi này là điểm trung chuyển.
 - Đi theo thứ tự tỉnh/thành ưu tiên ${preferredProvinceRoute.join(" → ")}. Nếu bỏ qua tỉnh, các tỉnh còn lại vẫn phải giữ thứ tự này; tuyệt đối không quay lại tỉnh đã đi qua.
 - Chỉ bắt đầu trước 06:00 khi địa điểm có giờ mở cửa phù hợp và hoạt động đó thực sự cần đi sớm (ví dụ chợ nổi); không dùng giờ sớm để nhồi thêm điểm.
 - Gom các điểm gần nhau theo từng ngày, sắp xếp theo hướng di chuyển hợp lý và dành phần còn lại cho ăn uống, nghỉ trưa, nghỉ ngắn và di chuyển.
@@ -834,6 +835,21 @@ const getErrorDayIndex = (error) => {
   return match ? Number(match[1]) : null;
 };
 
+const getErrorSpotIndex = (error) => {
+  const match = String(error?.field || "").match(/lichTrinh\[\d+\]\.diaDiem\[(\d+)\]/);
+  return match ? Number(match[1]) : null;
+};
+
+const removeScheduleSpot = (lichTrinh, dayIndex, spotIndex = null) => {
+  const day = lichTrinh[dayIndex];
+  if (!day || day.diaDiem.length <= 1) return false;
+  const index = Number.isInteger(spotIndex) && spotIndex >= 0 && spotIndex < day.diaDiem.length
+    ? spotIndex
+    : day.diaDiem.length - 1;
+  day.diaDiem.splice(index, 1);
+  return true;
+};
+
 const isRepairableScheduleError = (error) => {
   const message = String(error?.message || "");
   return (
@@ -844,6 +860,7 @@ const isRepairableScheduleError = (error) => {
     || message.includes("ăn uống và nghỉ")
     || message.includes("ăn tối")
     || message.includes("giờ mở cửa")
+    || message.includes("Thời lượng tham quan")
     || message.includes("Hoạt động du lịch nên nằm")
     || message.includes("Tổng thời gian tham quan")
     || message.includes("không nên có quá")
@@ -873,12 +890,27 @@ const getSpotDurationMinutes = (spot) => {
   return duration > 0 ? duration : null;
 };
 
+const getDestinationReferenceDurationMinutes = (destination) => {
+  const durationHours = Number(destination?.DD_THOI_GIAN_THAM_QUAN);
+  if (
+    destination?.DD_THOI_GIAN_THAM_QUAN === null
+    || destination?.DD_THOI_GIAN_THAM_QUAN === undefined
+    || !Number.isFinite(durationHours)
+    || durationHours <= 0
+  ) {
+    return null;
+  }
+  return Math.max(1, Math.round(durationHours * 60));
+};
+
 const shiftScheduleTimes = (lichTrinh, destinations, routeContext) => {
   const destinationsById = new Map(
     destinations.map((destination) => [destination.DD_MA, destination]),
   );
   const shifted = cloneItineraryDays(lichTrinh);
   let changedCount = 0;
+  let previousDayLastEnd = null;
+  let previousDayLastDestination = null;
 
   for (let dayIndex = 0; dayIndex < shifted.length; dayIndex += 1) {
     const day = shifted[dayIndex];
@@ -886,8 +918,14 @@ const shiftScheduleTimes = (lichTrinh, destinations, routeContext) => {
 
     for (let spotIndex = 0; spotIndex < day.diaDiem.length; spotIndex += 1) {
       const spot = day.diaDiem[spotIndex];
-      const duration = getSpotDurationMinutes(spot);
       const destination = destinationsById.get(spot.maDiaDiem);
+      const requestedDuration = getSpotDurationMinutes(spot);
+      const referenceDuration = getDestinationReferenceDurationMinutes(destination);
+      const duration = requestedDuration === null
+        ? null
+        : referenceDuration === null
+          ? requestedDuration
+          : Math.min(requestedDuration, referenceDuration);
       if (duration === null || !destination) {
         return { schedule: null, failedDayIndex: dayIndex, failedSpotIndex: spotIndex };
       }
@@ -913,6 +951,22 @@ const shiftScheduleTimes = (lichTrinh, destinations, routeContext) => {
           earliestStart,
           formatTimeToMinutes(routeContext.gioKhoiHanh)
             + getMinimumProvinceTransferMinutes(routeContext.startProvinceName, destination.TT_TEN),
+        );
+      }
+
+      if (dayIndex > 0 && spotIndex === 0 && previousDayLastEnd !== null) {
+        const provinceChanged = previousDayLastDestination?.TT_TEN
+          && destination.TT_TEN
+          && previousDayLastDestination.TT_TEN !== destination.TT_TEN;
+        const transferMinutes = provinceChanged
+          ? getMinimumTransferMinutes(previousDayLastDestination, destination)
+          : 0;
+        earliestStart = Math.max(
+          earliestStart,
+          previousDayLastEnd
+            + transferMinutes
+            + MIN_OVERNIGHT_REST_MINUTES
+            - 24 * 60,
         );
       }
 
@@ -943,6 +997,10 @@ const shiftScheduleTimes = (lichTrinh, destinations, routeContext) => {
       spot.gioKetThuc = nextEnd;
       previousEnd = end;
     }
+    previousDayLastEnd = previousEnd;
+    previousDayLastDestination = destinationsById.get(
+      day.diaDiem[day.diaDiem.length - 1]?.maDiaDiem,
+    ) ?? null;
   }
 
   return { schedule: shifted, failedDayIndex: null, failedSpotIndex: null, changedCount };
@@ -1035,19 +1093,17 @@ const repairItinerarySchedule = async ({
         };
       }
       if (!canUseDeterministicRepair(validation.errors)) return null;
-      const errorDayIndex = validation.errors
-        .map(getErrorDayIndex)
-        .find((dayIndex) => dayIndex !== null);
+      const error = validation.errors.find((item) => getErrorDayIndex(item) !== null);
+      const errorDayIndex = getErrorDayIndex(error);
       const dayIndex = errorDayIndex ?? (working.length - 1);
-      if (!working[dayIndex] || working[dayIndex].diaDiem.length <= 1) return null;
-      working[dayIndex].diaDiem.pop();
+      const errorInDay = validation.errors.find((item) => getErrorDayIndex(item) === dayIndex);
+      if (!removeScheduleSpot(working, dayIndex, getErrorSpotIndex(errorInDay))) return null;
       adjustmentCount += 1;
       continue;
     }
 
     const failedDayIndex = shifted.failedDayIndex ?? working.length - 1;
-    if (!working[failedDayIndex] || working[failedDayIndex].diaDiem.length <= 1) return null;
-    working[failedDayIndex].diaDiem.pop();
+    if (!removeScheduleSpot(working, failedDayIndex, shifted.failedSpotIndex)) return null;
     adjustmentCount += 1;
   }
 

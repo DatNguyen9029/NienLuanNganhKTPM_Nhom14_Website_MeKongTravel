@@ -433,6 +433,14 @@ test('lỗi tạo lịch trình đưa ra hướng chỉnh sửa cụ thể', () 
     code: 'VALIDATION_ERROR',
     message: 'Không có địa điểm nào cho các tỉnh/thành đã chọn',
   }), /chọn tỉnh khác|giảm số tỉnh/i)
+  assert.match(getSuggestionErrorMessage({
+    code: 'VALIDATION_ERROR',
+    details: [{ message: 'Thời gian tham quan phải nằm trong giờ mở cửa 05:00-09:00' }],
+  }), /giờ mở cửa.*05:00-09:00/)
+  assert.match(getSuggestionErrorMessage({
+    code: 'VALIDATION_ERROR',
+    details: [{ message: 'Thời lượng tham quan không được vượt quá 2.5 giờ' }],
+  }), /thời lượng tham quan.*2.5 giờ/)
 })
 
 test('lỗi chặng đầu hiển thị địa điểm, giờ thực tế và số phút còn thiếu', () => {

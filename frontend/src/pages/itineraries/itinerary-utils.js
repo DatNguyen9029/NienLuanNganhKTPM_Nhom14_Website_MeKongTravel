@@ -53,8 +53,13 @@ export function getSuggestionErrorMessage(error) {
     if (detailText.includes('ăn uống và nghỉ') || detailText.includes('ăn tối')) {
       return 'Lịch chưa chừa đủ thời gian ăn uống và nghỉ. Hãy tăng số ngày hoặc giảm số điểm tham quan.'
     }
-    if (detailText.includes('giờ mở cửa') || detailText.includes('Thời lượng tham quan')) {
-      return 'Một điểm không phù hợp giờ mở cửa hoặc thời lượng tham quan. Hãy thử tạo lại hoặc tăng số ngày.'
+    const openingHoursDetail = details.find((message) => message.includes('giờ mở cửa'))
+    if (openingHoursDetail) {
+      return `Lịch chưa thể xếp một địa điểm trong giờ mở cửa (${openingHoursDetail}). Hãy thử tạo lại, chọn điểm khác hoặc tăng số ngày.`
+    }
+    const visitDurationDetail = details.find((message) => message.includes('Thời lượng tham quan'))
+    if (visitDurationDetail) {
+      return `Lịch chưa thể xếp thời lượng tham quan phù hợp (${visitDurationDetail}). Hãy thử tạo lại, chọn điểm khác hoặc tăng số ngày.`
     }
     return 'Chưa thể tạo lịch trình với các điều kiện hiện tại. Hãy thử tăng số ngày, giảm số tỉnh hoặc nới thời gian đi/về.'
   }
