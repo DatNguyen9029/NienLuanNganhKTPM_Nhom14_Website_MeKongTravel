@@ -76,8 +76,8 @@ export default function DestinationListPage() {
             enterButton={<Button type="primary" icon={<SearchOutlined />}>Tìm</Button>}
           />
           <Select
-            aria-label="Tỉnh/thành"
-            placeholder="Tất cả tỉnh/thành"
+            aria-label="Khu vực"
+            placeholder="Tất cả khu vực"
             allowClear
             showSearch={{ optionFilterProp: 'label' }}
             loading={lookups.loading}
@@ -103,7 +103,7 @@ export default function DestinationListPage() {
         </div>
         {lookups.error && (
           <p className="destination-filter-warning">
-            Không tải được danh mục tỉnh/thành hoặc loại địa điểm.{' '}
+            Không tải được danh mục khu vực hoặc loại địa điểm.{' '}
             <Button type="link" size="small" onClick={lookups.reload}>Thử lại</Button>
           </p>
         )}

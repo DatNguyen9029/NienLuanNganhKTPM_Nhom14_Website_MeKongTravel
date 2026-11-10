@@ -94,12 +94,13 @@ Chạy kiểm tra T45 cùng toàn bộ Frontend trong thư mục `frontend` bằ
 
 ## Khám phá địa điểm (T31–T33)
 
-- `/destinations`: lưới 12 card/trang (ảnh, tên, tỉnh/thành, loại, chi phí tham khảo), chỉ hiện địa điểm đang hoạt động. Tìm theo tên/địa chỉ (tối đa 100 ký tự), lọc tỉnh/thành và loại, sắp xếp Tên A–Z / Chi phí tăng dần / Mới cập nhật qua `GET /api/destinations` (`keyword`, `provinceId`, `typeId`, `sort`, `page`, `pageSize=12`).
+- `/destinations`: lưới 12 card/trang (ảnh, tên, khu vực, loại, chi phí tham khảo), chỉ hiện địa điểm đang hoạt động. Tìm theo tên/địa chỉ (tối đa 100 ký tự), lọc khu vực và loại, sắp xếp Tên A–Z / Chi phí tăng dần / Mới cập nhật qua `GET /api/destinations` (`keyword`, `provinceId`, `typeId`, `sort`, `page`, `pageSize=12`).
 - Bộ lọc và trang hiện tại lưu trên URL nên đổi filter không tải lại trang, F5 hoặc quay lại vẫn giữ kết quả. CSDL trống hiện "Chưa có địa điểm du lịch", tra cứu 0 kết quả hiện "Không tìm thấy địa điểm phù hợp".
 - `/destinations/:id`: thư viện ảnh 4:3 có thể kéo/swipe, nút điều hướng và thumbnail; thiếu ảnh thì dùng ảnh mặc định. Trường thiếu hiện "Đang cập nhật"; ID sai hoặc địa điểm ngừng sử dụng hiện trang không tìm thấy; nút Quay lại về đúng danh sách/bộ lọc trước đó.
 
 ## Quản trị địa điểm và loại địa điểm (T42–T43)
 
+- Khu vực là 13 tỉnh ĐBSCL cũ (bảng `TINH_THANH`). Ô lọc, form Admin và trang chi tiết hiện kèm tỉnh/thành sau sắp xếp 1/7/2025, ví dụ "Kiên Giang (nay thuộc An Giang)" (`formatAreaLabel` trong `destination-utils.js`).
 - `/admin/destinations`: bảng 20 dòng/trang, tìm theo tên/địa chỉ, lọc tỉnh/loại/trạng thái (Admin thấy cả địa điểm ngừng sử dụng). Form thêm/sửa bắt buộc tên, loại, tỉnh/thành, địa chỉ, mô tả; chi phí ≥ 0; thời gian tham quan > 0; giờ HH:mm và giờ đóng sau giờ mở. Ảnh bìa: chọn tệp JPG/PNG/WebP tối đa 2 MB hoặc dán đường dẫn http/https. Có thể tải nhiều ảnh phụ (tối đa 10 ảnh/lượt, 2 MB/ảnh), xem trước và xóa ảnh trong thư viện. Ảnh được tải lên qua `/api/admin/destinations/:id/image` và `/api/admin/destinations/:id/images`.
 - Ngừng sử dụng gọi `DELETE /api/admin/destinations/:id` (không xóa vật lý); hộp thoại xác nhận nêu số lịch trình đang dùng địa điểm (`itineraryCount` từ `GET /api/destinations/:id` với token Admin). Có thể kích hoạt lại bằng PATCH `trangThai`.
 - `/admin/destination-types`: bảng loại sắp theo tên, cột số địa điểm (tính cả địa điểm ngừng sử dụng). Tên bắt buộc 2–100 ký tự, không trùng (không phân biệt hoa thường); mô tả tối đa 254 ký tự. Không cho xóa loại còn địa điểm tham chiếu.

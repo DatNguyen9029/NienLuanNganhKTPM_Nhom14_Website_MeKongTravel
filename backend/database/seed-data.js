@@ -2,22 +2,25 @@
 // chỉ mang tính tham khảo, cần cập nhật lại theo thực tế trước khi đưa vào sử dụng.
 // Chi phí 0 là miễn phí tham quan cơ bản; null là chưa xác minh, không phải miễn phí.
 // Giá không mặc định gồm ăn uống, di chuyển, gửi xe hay dịch vụ tùy chọn.
-// Tỉnh/thành theo 13 đơn vị hành chính ĐBSCL quen thuộc trong du lịch, mã hành chính cũ.
+// Bảng TINH_THANH giữ 13 tỉnh ĐBSCL cũ làm "khu vực du lịch" (tên và mã hành chính cũ).
+// Từ 1/7/2025 (Nghị quyết 202/2025/QH15) các tỉnh này được sắp xếp lại; mô tả ghi rõ khu vực nay thuộc tỉnh/thành nào.
+// Không đổi TT_TEN vì du khách vẫn quen gọi theo tỉnh cũ, và phần AI ước tính đường đi theo đúng 13 tên này
+// (PROVINCE_TRAVEL_POINTS trong services/ai.itinerary.service.js). TT_MA_HC là UNIQUE nên giữ mã cũ.
 
 const provinces = [
-  { ten: "An Giang", maHc: "89", moTa: "Vùng Bảy Núi, Châu Đốc và rừng tràm Trà Sư" },
-  { ten: "Bạc Liêu", maHc: "95", moTa: "Quê hương đờn ca tài tử, cánh đồng điện gió ven biển" },
-  { ten: "Bến Tre", maHc: "83", moTa: "Xứ dừa với các cồn và miệt vườn ven sông Tiền" },
-  { ten: "Cà Mau", maHc: "96", moTa: "Cực Nam Tổ quốc, rừng đước và rừng tràm U Minh" },
-  { ten: "Cần Thơ", maHc: "92", moTa: "Thành phố trung tâm vùng, chợ nổi Cái Răng và bến Ninh Kiều" },
-  { ten: "Đồng Tháp", maHc: "87", moTa: "Đất sen hồng, Tràm Chim và làng hoa Sa Đéc" },
-  { ten: "Hậu Giang", maHc: "93", moTa: "Chợ nổi Ngã Bảy và khu bảo tồn Lung Ngọc Hoàng" },
-  { ten: "Kiên Giang", maHc: "91", moTa: "Đảo ngọc Phú Quốc, Hà Tiên và biển đảo phía Tây Nam" },
-  { ten: "Long An", maHc: "80", moTa: "Cửa ngõ miền Tây, vùng Đồng Tháp Mười" },
-  { ten: "Sóc Trăng", maHc: "94", moTa: "Văn hóa Kinh, Hoa, Khmer với nhiều ngôi chùa đặc sắc" },
-  { ten: "Tiền Giang", maHc: "82", moTa: "Chợ nổi Cái Bè, cù lao Thới Sơn và chùa Vĩnh Tràng" },
-  { ten: "Trà Vinh", maHc: "84", moTa: "Vùng đất của hơn một trăm ngôi chùa Khmer" },
-  { ten: "Vĩnh Long", maHc: "86", moTa: "Cù lao An Bình, làng gốm Mang Thít" },
+  { ten: "An Giang", maHc: "89", moTa: "Vùng Bảy Núi, Châu Đốc và rừng tràm Trà Sư. Từ 1/7/2025 thuộc tỉnh An Giang mới (hợp nhất với Kiên Giang)" },
+  { ten: "Bạc Liêu", maHc: "95", moTa: "Quê hương đờn ca tài tử, cánh đồng điện gió ven biển. Từ 1/7/2025 thuộc tỉnh Cà Mau" },
+  { ten: "Bến Tre", maHc: "83", moTa: "Xứ dừa với các cồn và miệt vườn ven sông Tiền. Từ 1/7/2025 thuộc tỉnh Vĩnh Long" },
+  { ten: "Cà Mau", maHc: "96", moTa: "Cực Nam Tổ quốc, rừng đước và rừng tràm U Minh. Từ 1/7/2025 thuộc tỉnh Cà Mau mới (hợp nhất với Bạc Liêu)" },
+  { ten: "Cần Thơ", maHc: "92", moTa: "Thành phố trung tâm vùng, chợ nổi Cái Răng và bến Ninh Kiều. Từ 1/7/2025 thuộc TP. Cần Thơ mới (hợp nhất với Sóc Trăng, Hậu Giang)" },
+  { ten: "Đồng Tháp", maHc: "87", moTa: "Đất sen hồng, Tràm Chim và làng hoa Sa Đéc. Từ 1/7/2025 thuộc tỉnh Đồng Tháp mới (hợp nhất với Tiền Giang)" },
+  { ten: "Hậu Giang", maHc: "93", moTa: "Chợ nổi Ngã Bảy và khu bảo tồn Lung Ngọc Hoàng. Từ 1/7/2025 thuộc TP. Cần Thơ" },
+  { ten: "Kiên Giang", maHc: "91", moTa: "Đảo ngọc Phú Quốc, Hà Tiên và biển đảo phía Tây Nam. Từ 1/7/2025 thuộc tỉnh An Giang (Phú Quốc là đặc khu)" },
+  { ten: "Long An", maHc: "80", moTa: "Cửa ngõ miền Tây, vùng Đồng Tháp Mười. Từ 1/7/2025 thuộc tỉnh Tây Ninh" },
+  { ten: "Sóc Trăng", maHc: "94", moTa: "Văn hóa Kinh, Hoa, Khmer với nhiều ngôi chùa đặc sắc. Từ 1/7/2025 thuộc TP. Cần Thơ" },
+  { ten: "Tiền Giang", maHc: "82", moTa: "Chợ nổi Cái Bè, cù lao Thới Sơn và chùa Vĩnh Tràng. Từ 1/7/2025 thuộc tỉnh Đồng Tháp" },
+  { ten: "Trà Vinh", maHc: "84", moTa: "Vùng đất của hơn một trăm ngôi chùa Khmer. Từ 1/7/2025 thuộc tỉnh Vĩnh Long" },
+  { ten: "Vĩnh Long", maHc: "86", moTa: "Cù lao An Bình, làng gốm Mang Thít. Từ 1/7/2025 thuộc tỉnh Vĩnh Long mới (hợp nhất với Bến Tre, Trà Vinh)" },
 ];
 
 const destinationTypes = [

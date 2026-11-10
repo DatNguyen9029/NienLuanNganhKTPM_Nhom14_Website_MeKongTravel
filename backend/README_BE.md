@@ -85,7 +85,7 @@ Các mã thường gặp: `VALIDATION_ERROR`, `AUTH_TOKEN_MISSING`, `AUTH_TOKEN_
 
 ## Database và kiểm thử
 
-`database/schema.sql` định nghĩa các bảng nghiệp vụ, bao gồm thư viện ảnh phụ địa điểm. `npm run db:init` tạo database theo `DB_NAME` và khởi tạo/cập nhật schema; `npm run db:seed` nạp dữ liệu demo (13 tỉnh/thành, 7 loại, 37 địa điểm; có thể chạy lại).
+`database/schema.sql` định nghĩa các bảng nghiệp vụ, bao gồm thư viện ảnh phụ địa điểm. `npm run db:init` tạo database theo `DB_NAME` và khởi tạo/cập nhật schema; `npm run db:seed` nạp dữ liệu demo (13 khu vực theo tỉnh cũ, 7 loại, 37 địa điểm; có thể chạy lại). Bảng `TINH_THANH` cố ý giữ 13 tỉnh ĐBSCL trước sắp xếp 1/7/2025 làm khu vực du lịch: du khách vẫn quen gọi theo tỉnh cũ, và AI ước tính đường đi theo đơn vị nhỏ này chính xác hơn 5 tỉnh mới. `TT_MO_TA` ghi rõ mỗi khu vực nay thuộc tỉnh/thành nào.
 
 ```powershell
 npm test

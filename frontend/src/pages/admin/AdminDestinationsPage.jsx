@@ -27,11 +27,13 @@ import useAsyncData from '../destinations/useAsyncData'
 import useDestinationLookups from '../destinations/useDestinationLookups'
 import {
   ADMIN_PAGE_SIZE,
+  AREA_LABEL,
   DESTINATION_STATUS,
   IMAGE_ACCEPT,
   KEYWORD_MAX_LENGTH,
   STATUS_LABELS,
   TIME_PATTERN,
+  formatAreaLabel,
   formatCost,
   formatDateTime,
   getDestinationErrorMessage,
@@ -210,11 +212,11 @@ function DestinationFormModal({ open, editing, lookups, onClose, onSaved }) {
           <Form.Item label="Loại địa điểm" name="loaiMa" rules={[{ required: true, message: 'Vui lòng chọn loại địa điểm' }]}>
             <Select options={lookups.typeOptions} loading={lookups.loading} placeholder="Chọn loại" />
           </Form.Item>
-          <Form.Item label="Tỉnh/thành" name="tinhThanhMa" rules={[{ required: true, message: 'Vui lòng chọn tỉnh/thành' }]}>
+          <Form.Item label={AREA_LABEL} name="tinhThanhMa" rules={[{ required: true, message: 'Vui lòng chọn khu vực' }]}>
             <Select
               options={lookups.provinceOptions}
               loading={lookups.loading}
-              placeholder="Chọn tỉnh/thành"
+              placeholder="Chọn khu vực"
               showSearch={{ optionFilterProp: 'label' }}
             />
           </Form.Item>
@@ -737,7 +739,7 @@ export default function AdminDestinationsPage() {
           : name
       ),
     },
-    { title: 'Tỉnh/thành', dataIndex: 'TT_TEN', responsive: ['sm'] },
+    { title: 'Khu vực', dataIndex: 'TT_TEN', responsive: ['sm'], render: formatAreaLabel },
     { title: 'Loại', dataIndex: 'LDD_TEN', responsive: ['lg'] },
     {
       title: 'Chi phí',
@@ -821,8 +823,8 @@ export default function AdminDestinationsPage() {
             onSearch={(value) => applyFilters({ keyword: value.trim() })}
           />
           <Select
-            aria-label="Tỉnh/thành"
-            placeholder="Tất cả tỉnh/thành"
+            aria-label="Khu vực"
+            placeholder="Tất cả khu vực"
             allowClear
             showSearch={{ optionFilterProp: 'label' }}
             options={lookups.provinceOptions}

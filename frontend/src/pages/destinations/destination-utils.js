@@ -5,6 +5,33 @@ export const ADMIN_PAGE_SIZE = 20
 export const KEYWORD_MAX_LENGTH = 100
 export const MISSING_TEXT = 'Đang cập nhật'
 
+// Bảng TINH_THANH giữ 13 tỉnh ĐBSCL cũ làm khu vực du lịch. Từ 1/7/2025 (Nghị quyết 202/2025/QH15)
+// các tỉnh này được sắp xếp lại; giao diện hiện thêm tỉnh/thành hiện nay để người dùng không hiểu nhầm.
+export const AREA_LABEL = 'Khu vực (tỉnh cũ)'
+export const CURRENT_PROVINCE_BY_AREA = {
+  'An Giang': 'An Giang',
+  'Kiên Giang': 'An Giang',
+  'Bạc Liêu': 'Cà Mau',
+  'Cà Mau': 'Cà Mau',
+  'Cần Thơ': 'TP. Cần Thơ',
+  'Hậu Giang': 'TP. Cần Thơ',
+  'Sóc Trăng': 'TP. Cần Thơ',
+  'Bến Tre': 'Vĩnh Long',
+  'Trà Vinh': 'Vĩnh Long',
+  'Vĩnh Long': 'Vĩnh Long',
+  'Tiền Giang': 'Đồng Tháp',
+  'Đồng Tháp': 'Đồng Tháp',
+  'Long An': 'Tây Ninh',
+}
+
+// "Kiên Giang" -> "Kiên Giang (nay thuộc An Giang)"; khu vực trùng tên tỉnh mới hoặc chưa có trong bảng thì giữ nguyên.
+export function formatAreaLabel(areaName) {
+  if (!areaName) return MISSING_TEXT
+  const current = CURRENT_PROVINCE_BY_AREA[areaName]
+  if (!current || current.replace(/^TP\. /, '') === areaName) return areaName
+  return `${areaName} (nay thuộc ${current})`
+}
+
 export const DESTINATION_STATUS = {
   ACTIVE: 'HOAT_DONG',
   HIDDEN: 'NGUNG_SU_DUNG',
@@ -216,7 +243,7 @@ export function getDestinationErrorMessage(error, fallback = 'Không thể xử 
   if (!error) return fallback
   switch (error.code) {
     case 'DESTINATION_EXISTS':
-      return error.message || 'Tỉnh/thành này đã có địa điểm cùng tên.'
+      return error.message || 'Khu vực này đã có địa điểm cùng tên.'
     case 'DESTINATION_TYPE_EXISTS':
       return 'Tên loại địa điểm đã tồn tại.'
     case 'DESTINATION_TYPE_IN_USE':

@@ -4,6 +4,8 @@ import {
   ADMIN_PAGE_SIZE,
   MISSING_TEXT,
   PUBLIC_PAGE_SIZE,
+  CURRENT_PROVINCE_BY_AREA,
+  formatAreaLabel,
   formatCost,
   formatDuration,
   formatOpeningHours,
@@ -157,4 +159,15 @@ test('T42: kiểm tra ảnh trước khi upload (JPG/PNG/WebP, tối đa 2 MB)',
   assert.equal(validateImageFile({ name: 'a.png', type: 'image/png', size: 2 * MB + 1 }), 'Ảnh không được vượt quá 2 MB')
   assert.equal(validateImageFile(null), 'Vui lòng chọn ảnh')
   assert.equal(getDestinationErrorMessage({ code: 'DESTINATION_IMAGE_TOO_LARGE' }), 'Ảnh không được vượt quá 2 MB.')
+})
+
+test('Khu vực tỉnh cũ hiện kèm tỉnh/thành sau sắp xếp 1/7/2025', () => {
+  assert.equal(Object.keys(CURRENT_PROVINCE_BY_AREA).length, 13)
+  assert.equal(formatAreaLabel('Kiên Giang'), 'Kiên Giang (nay thuộc An Giang)')
+  assert.equal(formatAreaLabel('Sóc Trăng'), 'Sóc Trăng (nay thuộc TP. Cần Thơ)')
+  assert.equal(formatAreaLabel('Long An'), 'Long An (nay thuộc Tây Ninh)')
+  assert.equal(formatAreaLabel('Cần Thơ'), 'Cần Thơ')
+  assert.equal(formatAreaLabel('An Giang'), 'An Giang')
+  assert.equal(formatAreaLabel('Khu vực mới do Admin thêm'), 'Khu vực mới do Admin thêm')
+  assert.equal(formatAreaLabel(null), MISSING_TEXT)
 })
