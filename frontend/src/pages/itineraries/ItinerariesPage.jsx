@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Alert, Button, Card, Col, Empty, Input, Popconfirm, Row, Space, Spin, Tag, Typography } from 'antd'
+import { Alert, Button, Card, Col, Empty, Input, Popconfirm, Row, Space, Tag, Typography } from 'antd'
 import { ErrorState } from '../../components/AsyncState'
+import Reveal from '../../components/Reveal'
 import LinkButton from '../../components/LinkButton'
 import { deleteItinerary, fetchItineraries } from '../../lib/itinerary-api'
 import { formatItineraryBudget, formatItineraryDate } from './itinerary-utils'
@@ -64,7 +65,17 @@ export default function ItinerariesPage() {
       {error ? (
         <ErrorState title="Không tải được lịch trình" description={error.message} onRetry={load} />
       ) : loading ? (
-        <div className="itinerary-progress"><Spin description="Đang tải lịch trình..." /></div>
+        <Row gutter={[16, 16]}>
+          {[0, 1, 2].map((i) => (
+            <Col key={i} xs={24} md={12} xl={8}>
+              <Card className="page-card">
+                <div className="skeleton" style={{ height: 20, width: '60%', marginBottom: 12 }} />
+                <div className="skeleton" style={{ height: 14, width: '80%', marginBottom: 8 }} />
+                <div className="skeleton" style={{ height: 14, width: '40%' }} />
+              </Card>
+            </Col>
+          ))}
+        </Row>
       ) : items.length === 0 ? (
         <Card className="page-card"><Empty description="Bạn chưa lưu lịch trình nào."><LinkButton to="/itineraries/new" type="primary">Tạo lịch trình đầu tiên</LinkButton></Empty></Card>
       ) : (
@@ -81,9 +92,10 @@ export default function ItinerariesPage() {
           <Card className="page-card"><Empty description="Không tìm thấy lịch trình phù hợp." /></Card>
         ) : (
         <Row gutter={[16, 16]}>
-          {filteredItems.map((itinerary) => (
+          {filteredItems.map((itinerary, index) => (
             <Col key={itinerary.LT_MA} xs={24} md={12} xl={8}>
-              <Card className="page-card itinerary-list-card" title={itinerary.LT_TEN}>
+              <Reveal delay={index * 70}>
+                <Card className="page-card itinerary-list-card" title={itinerary.LT_TEN}>
                 <Space wrap>
                   <Tag color="blue">{itinerary.LT_SO_NGAY} ngày</Tag>
                   {(itinerary.tinhThanh ?? []).map((province) => <Tag key={province.TT_MA}>{province.TT_TEN}</Tag>)}
@@ -105,6 +117,7 @@ export default function ItinerariesPage() {
                   </Popconfirm>
                 </Space>
               </Card>
+              </Reveal>
             </Col>
           ))}
         </Row>
