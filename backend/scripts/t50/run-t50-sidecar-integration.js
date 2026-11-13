@@ -1,14 +1,14 @@
 const http = require("node:http");
 const path = require("node:path");
 const mysql = require("mysql2/promise");
-require("dotenv").config({ path: path.resolve(__dirname, "../.env") });
+require("dotenv").config({ path: path.resolve(__dirname, "../../.env") });
 
 const {
   TEST_DATABASE_NAME,
   assertT50Environment,
   assertT50DatabaseConnection,
   assertT50UploadPathSafety,
-} = require("../config/test-safety");
+} = require("../../config/test-safety");
 const { readJson, decryptLocalCredentials } = require("./t50-run-files");
 const { getSidecarPaths } = require("./manage-t50-extension");
 
@@ -31,7 +31,7 @@ const run = async () => {
 
   await assertT50DatabaseConnection(connection);
 
-  const app = require("../app");
+  const app = require("../../app");
   const testPort = 3105;
   const server = http.createServer(app);
 

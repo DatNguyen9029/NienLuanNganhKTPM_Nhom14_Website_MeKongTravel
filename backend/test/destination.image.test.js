@@ -370,9 +370,9 @@ const startServer = () =>
     server.listen(0, () => resolve(server));
   });
 
-const adminHeaders = {
+const adminHeaders = () => ({
   authorization: `Bearer ${jwt.sign({ sub: "ADMIN-1", role: "ADMIN" }, process.env.JWT_SECRET, { algorithm: "HS256" })}`,
-};
+});
 
 // Các lỗi dưới đây bị chặn ở middleware nên không cần MySQL.
 test("route upload ảnh kiểm tra quyền, tệp bắt buộc và giới hạn 2 MB", async (t) => {
@@ -385,11 +385,11 @@ test("route upload ảnh kiểm tra quyền, tệp bắt buộc và giới hạn
   const url = `http://127.0.0.1:${server.address().port}/api/admin/destinations/${STORED.slice(0, 36)}/image`;
   const galleryUrl = `http://127.0.0.1:${server.address().port}/api/admin/destinations/${STORED.slice(0, 36)}/images`;
   const imageUrl = `${galleryUrl}/image-1`;
-  const send = async (body, headers = adminHeaders) => {
+  const send = async (body, headers = adminHeaders()) => {
     const response = await fetch(url, { method: "POST", headers, body });
     return { status: response.status, body: await response.json() };
   };
-  const sendGallery = async (body, headers = adminHeaders) => {
+  const sendGallery = async (body, headers = adminHeaders()) => {
     const response = await fetch(galleryUrl, { method: "POST", headers, body });
     return { status: response.status, body: await response.json() };
   };

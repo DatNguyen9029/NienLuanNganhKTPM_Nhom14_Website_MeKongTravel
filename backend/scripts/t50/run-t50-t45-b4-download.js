@@ -3,14 +3,14 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 require("dotenv").config();
 
-const db = require("../config/db");
-const { createAuthService } = require("../services/auth.service");
-const attachmentStorage = require("../utils/attachment-storage");
+const db = require("../../config/db");
+const { createAuthService } = require("../../services/auth.service");
+const attachmentStorage = require("../../utils/attachment-storage");
 const {
   assertT50Environment,
   assertT50DatabaseConnection,
   assertT50UploadPathSafety,
-} = require("../config/test-safety");
+} = require("../../config/test-safety");
 const {
   assertRunId,
   getRunPaths,

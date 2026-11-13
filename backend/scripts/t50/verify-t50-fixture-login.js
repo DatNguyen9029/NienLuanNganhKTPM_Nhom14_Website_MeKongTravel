@@ -1,10 +1,10 @@
 require("dotenv").config();
 
-const db = require("../config/db");
+const db = require("../../config/db");
 const {
   assertT50Environment,
   assertT50DatabaseConnection,
-} = require("../config/test-safety");
+} = require("../../config/test-safety");
 const {
   assertRunId,
   getRunPaths,

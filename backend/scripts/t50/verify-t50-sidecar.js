@@ -6,7 +6,7 @@ const {
   TEST_DATABASE_NAME,
   assertT50Environment,
   assertT50DatabaseConnection,
-} = require("../config/test-safety");
+} = require("../../config/test-safety");
 const { readJson, decryptLocalCredentials } = require("./t50-run-files");
 const { getSidecarPaths } = require("./manage-t50-extension");
 const { placeholders } = require("./t50-fixture-accounts");

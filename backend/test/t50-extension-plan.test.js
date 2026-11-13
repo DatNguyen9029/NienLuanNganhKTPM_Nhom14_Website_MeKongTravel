@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
-const { proposeExtension, validateSidecar, previewCleanup } = require('../scripts/t50-extension-plan');
+const { proposeExtension, validateSidecar, previewCleanup } = require('../scripts/t50/t50-extension-plan');
 const runId = 't50-20261103t065352z-e392ef26';
 const parent = {
   runId, databaseName: 'dulich_t50_test', cleanup: { status: 'ACTIVE' },

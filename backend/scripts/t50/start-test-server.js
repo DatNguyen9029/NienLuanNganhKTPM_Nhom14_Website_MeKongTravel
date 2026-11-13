@@ -4,15 +4,15 @@ const {
   assertT50Environment,
   assertT50DatabaseConnection,
   assertT50UploadPathSafety,
-} = require("../config/test-safety");
+} = require("../../config/test-safety");
 
 const startTestServer = async () => {
   assertT50Environment();
   await assertT50UploadPathSafety();
 
   // Import app and pool only after the environment and upload path pass the guard.
-  const app = require("../app");
-  const db = require("../config/db");
+  const app = require("../../app");
+  const db = require("../../config/db");
   try {
     await assertT50DatabaseConnection(db);
 

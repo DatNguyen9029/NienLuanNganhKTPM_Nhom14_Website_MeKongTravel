@@ -2,7 +2,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const crypto = require("node:crypto");
 
-const backendRoot = path.resolve(__dirname, "..");
+const backendRoot = path.resolve(__dirname, "../..");
 const runDirectory = path.join(backendRoot, ".t50");
 const runIdPattern = /^t50-[0-9]{8}t[0-9]{6}z-[0-9a-f]{8}$/;
 
