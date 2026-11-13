@@ -1,7 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 
-const { destinations } = require("../database/seed-data");
+const { provinces, destinations } = require("../database/seed-data");
 
 test("mỗi địa điểm seed có tên duy nhất và mô tả chi tiết", () => {
   const names = destinations.map(({ ten }) => ten);
@@ -32,5 +32,19 @@ test("mỗi địa điểm seed có tên duy nhất và mô tả chi tiết", ()
         ),
       `${destination.ten} cần có cặp giờ mở/đóng hợp lệ hoặc để null`,
     );
+  }
+});
+
+test("13 khu vực theo tỉnh cũ đều ghi rõ tỉnh/thành sau sắp xếp 1/7/2025", () => {
+  assert.equal(provinces.length, 13);
+  assert.equal(new Set(provinces.map(({ ten }) => ten)).size, provinces.length);
+  assert.equal(new Set(provinces.map(({ maHc }) => maHc)).size, provinces.length);
+  for (const province of provinces) {
+    assert.ok(province.moTa.length <= 254, `${province.ten}: mô tả vượt 254 ký tự (TT_MO_TA)`);
+    assert.match(province.moTa, /Từ 1\/7\/2025 thuộc (tỉnh|TP\.) /, `${province.ten}: thiếu ghi chú tỉnh/thành mới`);
+  }
+  const names = new Set(provinces.map(({ ten }) => ten));
+  for (const destination of destinations) {
+    assert.ok(names.has(destination.tinhThanh), `${destination.ten}: khu vực ${destination.tinhThanh} không có trong seed`);
   }
 });

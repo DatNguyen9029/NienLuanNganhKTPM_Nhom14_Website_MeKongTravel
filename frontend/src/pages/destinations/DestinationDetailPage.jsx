@@ -9,9 +9,11 @@ import DestinationCard from './DestinationCard'
 import DestinationGallery from './DestinationGallery'
 import useAsyncData from './useAsyncData'
 import {
+  AREA_LABEL,
   MISSING_TEXT,
   formatCost,
   formatDateTime,
+  formatAreaLabel,
   formatDuration,
   formatOpeningHours,
   getDestinationErrorMessage,
@@ -109,7 +111,7 @@ export default function DestinationDetailPage() {
               size="small"
               items={[
                 { key: 'address', label: 'Địa chỉ', children: textOrMissing(destination.DD_DIA_CHI) },
-                { key: 'province', label: 'Tỉnh/thành', children: textOrMissing(destination.TT_TEN) },
+                { key: 'province', label: AREA_LABEL, children: formatAreaLabel(destination.TT_TEN) },
                 { key: 'type', label: 'Loại địa điểm', children: textOrMissing(destination.LDD_TEN) },
                 {
                   key: 'hours',
