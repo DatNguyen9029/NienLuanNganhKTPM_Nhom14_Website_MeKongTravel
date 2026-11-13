@@ -42,10 +42,11 @@ test("PATCH chỉ cập nhật tên lịch trình không yêu cầu tinhThanhIds
   const updatedFields = [];
   const notifications = [];
   const repository = {
+    existsNameByUser: async () => false,
     findByIdAndUser: async () => ({ LT_MA: "itinerary-1", LT_SO_NGAY: 1 }),
     findById: async () => ({ LT_MA: "itinerary-1", LT_TEN: "Tên mới", LT_SO_NGAY: 1 }),
     findTinhThanhByLtMa: async () => [],
-    findNgayLichTrinhByLtMa: async () => [],
+    findDaysAndSpotsByItineraryId: async () => [],
     updateLichTrinh: async (ltMa, fields) => updatedFields.push({ ltMa, fields }),
   };
   const service = createItineraryService({
@@ -68,10 +69,11 @@ test("PATCH lưu đủ bốn trường tuyến đường khi thay đổi nơi đ
     findById: async (id) => ({ TT_MA: id, TT_TEN: id === "province-start" ? "Cần Thơ" : "Cà Mau", TT_TRANG_THAI: "HOAT_DONG" }),
   };
   const repository = {
+    existsNameByUser: async () => false,
     findByIdAndUser: async () => ({ LT_MA: "itinerary-1", LT_SO_NGAY: 1 }),
     findById: async () => ({ LT_MA: "itinerary-1", LT_TEN: "Tuyến mới", LT_SO_NGAY: 1 }),
     findTinhThanhByLtMa: async () => [],
-    findNgayLichTrinhByLtMa: async () => [],
+    findDaysAndSpotsByItineraryId: async () => [],
     updateLichTrinh: async (ltMa, fields) => updates.push({ ltMa, fields }),
   };
   const service = createItineraryService({
@@ -106,6 +108,7 @@ test("PATCH lưu đủ bốn trường tuyến đường khi thay đổi nơi đ
 test("PATCH thay thế toàn bộ tỉnh, ngày và điểm khi gửi các mảng đầy đủ", async () => {
   const mutations = [];
   const repository = {
+    existsNameByUser: async () => false,
     findByIdAndUser: async () => ({ LT_MA: "itinerary-1", LT_SO_NGAY: 3 }),
     findById: async () => ({ LT_MA: "itinerary-1", LT_TEN: "Cần Thơ 2 ngày", LT_SO_NGAY: 2 }),
     findDiaDiemTrangThai: async () => ({ DD_TRANG_THAI: "HOAT_DONG" }),
@@ -116,7 +119,7 @@ test("PATCH thay thế toàn bộ tỉnh, ngày và điểm khi gửi các mản
     createNgayLichTrinh: async (...args) => mutations.push(["createDay", ...args]),
     createDiemThamQuan: async (...args) => mutations.push(["createStop", ...args]),
     findTinhThanhByLtMa: async () => [],
-    findNgayLichTrinhByLtMa: async () => [],
+    findDaysAndSpotsByItineraryId: async () => [],
   };
   const service = createItineraryService({
     itineraryRepository: repository,
@@ -170,6 +173,7 @@ test("PATCH thay thế toàn bộ tỉnh, ngày và điểm khi gửi các mản
 
 test("không cho thêm địa điểm đã ngừng hoạt động vào lịch trình", async () => {
   const repository = {
+    existsNameByUser: async () => false,
     findDiaDiemTrangThai: async () => ({ DD_TRANG_THAI: "NGUNG_SU_DUNG" }),
   };
   const service = createItineraryService({

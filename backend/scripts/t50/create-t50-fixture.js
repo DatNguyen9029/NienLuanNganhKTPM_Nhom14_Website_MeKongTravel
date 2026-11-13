@@ -3,15 +3,15 @@ const fs = require("node:fs/promises");
 const bcrypt = require("bcryptjs");
 require("dotenv").config();
 
-const db = require("../config/db");
-const { createUserRepository } = require("../repositories/user.repository");
-const { registerSchema } = require("../validators/auth.validator");
+const db = require("../../config/db");
+const { createUserRepository } = require("../../repositories/user.repository");
+const { registerSchema } = require("../../validators/auth.validator");
 const {
   TEST_DATABASE_NAME,
   assertT50Environment,
   assertT50DatabaseConnection,
   assertT50UploadPathSafety,
-} = require("../config/test-safety");
+} = require("../../config/test-safety");
 const {
   getRunPaths,
   ensureRunDirectory,

@@ -223,39 +223,32 @@ const createAIService = ({
 
       while (attempt < maxAttempts) {
         attempt++;
-        try {
-          const output = await callGemini(
-            prompt,
-            _createAIClient,
-            { timeoutMs }
-          );
-          const normalized = output.toUpperCase();
+        const output = await callGemini(
+          prompt,
+          _createAIClient,
+          { timeoutMs }
+        );
+        const normalized = output.toUpperCase();
 
-          if (validateOutput(normalized)) {
-            logger.info("Phân loại thành công", {
-              inputLength: prompt.length,
-              outputLength: output.length,
-              category: normalized,
-            });
-            return { category: normalized, rawOutput: output };
-          }
-
-          if (attempt < maxAttempts) {
-            logger.info("Output không hợp lệ, đang thử lại", {
-              inputLength: prompt.length,
-              rawOutput: output,
-              attempt,
-            });
-            continue;
-          }
-
-          throw new AIParseError();
-        } catch (error) {
-          if (error instanceof AITimeoutError || error instanceof AIRateLimitError) {
-            throw error;
-          }
-          throw error;
+        if (validateOutput(normalized)) {
+          logger.info("Phân loại thành công", {
+            inputLength: prompt.length,
+            outputLength: output.length,
+            category: normalized,
+          });
+          return { category: normalized, rawOutput: output };
         }
+
+        if (attempt < maxAttempts) {
+          logger.info("Output không hợp lệ, đang thử lại", {
+            inputLength: prompt.length,
+            rawOutput: output,
+            attempt,
+          });
+          continue;
+        }
+
+        throw new AIParseError();
       }
 
       throw new AIParseError();
@@ -263,41 +256,12 @@ const createAIService = ({
 
     async draftReply(tieuDe, noiDung) {
       const prompt = draftReplyPrompt(tieuDe.trim(), noiDung.trim());
-      let attempt = 0;
-      const maxAttempts = 2;
-
-      while (attempt < maxAttempts) {
-        attempt++;
-        try {
-          const output = await callGemini(
-            prompt,
-            _createAIClient,
-            { timeoutMs }
-          );
-
-          if (output && typeof output === "string" && output.trim().length > 0) {
-            logger.info("Soạn trả lời thành công", {
-              inputLength: prompt.length,
-              outputLength: output.length,
-            });
-            return { reply: output.trim() };
-          }
-
-          if (attempt < maxAttempts) {
-            logger.info("Output không hợp lệ, đang thử lại", { attempt });
-            continue;
-          }
-
-          throw new AIParseError();
-        } catch (error) {
-          if (error instanceof AITimeoutError || error instanceof AIRateLimitError) {
-            throw error;
-          }
-          throw error;
-        }
-      }
-
-      throw new AIParseError();
+      const output = await callGemini(prompt, _createAIClient, { timeoutMs });
+      logger.info("Soạn trả lời thành công", {
+        inputLength: prompt.length,
+        outputLength: output.length,
+      });
+      return { reply: output };
     },
   };
 };

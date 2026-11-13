@@ -172,28 +172,34 @@ const createItineraryService = ({
           }
         : null,
     };
-    const ngayList = await itineraryRepository.findNgayLichTrinhByLtMa(ltMa, executor);
-    const ngayLichTrinh = [];
-    for (const nl of ngayList) {
-      const diemList = await itineraryRepository.findDiemThamQuanByNltMa(nl.NLT_MA, executor);
-      ngayLichTrinh.push({
-        NLT_MA: nl.NLT_MA,
-        NLT_SO_THU_TU: nl.NLT_SO_THU_TU,
-        diemThamQuan: diemList.map((d) => ({
-          DTQ_MA: d.DTQ_MA,
-          DTQ_THU_TU: d.DTQ_THU_TU,
-          DTQ_GIO_BAT_DAU: d.DTQ_GIO_BAT_DAU,
-          DTQ_GIO_KET_THUC: d.DTQ_GIO_KET_THUC,
-          DTQ_LY_DO: d.DTQ_LY_DO,
+    const dayAndSpotRows = await itineraryRepository.findDaysAndSpotsByItineraryId(ltMa, executor);
+    const daysById = new Map();
+    for (const row of dayAndSpotRows) {
+      if (!daysById.has(row.NLT_MA)) {
+        daysById.set(row.NLT_MA, {
+          NLT_MA: row.NLT_MA,
+          NLT_SO_THU_TU: row.NLT_SO_THU_TU,
+          diemThamQuan: [],
+        });
+      }
+
+      if (row.DTQ_MA) {
+        daysById.get(row.NLT_MA).diemThamQuan.push({
+          DTQ_MA: row.DTQ_MA,
+          DTQ_THU_TU: row.DTQ_THU_TU,
+          DTQ_GIO_BAT_DAU: row.DTQ_GIO_BAT_DAU,
+          DTQ_GIO_KET_THUC: row.DTQ_GIO_KET_THUC,
+          DTQ_LY_DO: row.DTQ_LY_DO,
           diaDiem: {
-            DD_MA: d.DD_MA,
-            DD_TEN: d.DD_TEN,
-            DD_DIA_CHI: d.DD_DIA_CHI,
-            DD_TRANG_THAI: d.DD_TRANG_THAI,
+            DD_MA: row.DD_MA,
+            DD_TEN: row.DD_TEN,
+            DD_DIA_CHI: row.DD_DIA_CHI,
+            DD_TRANG_THAI: row.DD_TRANG_THAI,
           },
-        })),
-      });
+        });
+      }
     }
+    const ngayLichTrinh = [...daysById.values()];
     return { ...lichTrinh, tinhThanh, route, ngayLichTrinh };
   };
   return {
@@ -291,12 +297,23 @@ const createItineraryService = ({
 
     async getItineraries(ndMa) {
       const items = await itineraryRepository.listByUser(ndMa);
-      const result = [];
-      for (const item of items) {
-        const tinhThanh = await itineraryRepository.findTinhThanhByLtMa(item.LT_MA);
-        result.push({ ...item, tinhThanh });
+      if (items.length === 0) return [];
+
+      const provinces = await itineraryRepository.findTinhThanhByLtMas(
+        items.map((item) => item.LT_MA),
+      );
+      const provincesByItineraryId = new Map(items.map((item) => [item.LT_MA, []]));
+      for (const province of provinces) {
+        provincesByItineraryId.get(province.LT_MA)?.push({
+          TT_MA: province.TT_MA,
+          TT_TEN: province.TT_TEN,
+        });
       }
-      return result;
+
+      return items.map((item) => ({
+        ...item,
+        tinhThanh: provincesByItineraryId.get(item.LT_MA) ?? [],
+      }));
     },
 
     async getItinerary(ndMa, ltMa) {

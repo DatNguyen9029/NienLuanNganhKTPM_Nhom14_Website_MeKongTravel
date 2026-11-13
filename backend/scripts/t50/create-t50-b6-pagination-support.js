@@ -1,13 +1,13 @@
 const fs = require("node:fs/promises");
 require("dotenv").config();
 
-const db = require("../config/db");
-const { createAuthService } = require("../services/auth.service");
+const db = require("../../config/db");
+const { createAuthService } = require("../../services/auth.service");
 const {
   assertT50Environment,
   assertT50DatabaseConnection,
   assertT50UploadPathSafety,
-} = require("../config/test-safety");
+} = require("../../config/test-safety");
 const {
   assertRunId,
   getRunPaths,

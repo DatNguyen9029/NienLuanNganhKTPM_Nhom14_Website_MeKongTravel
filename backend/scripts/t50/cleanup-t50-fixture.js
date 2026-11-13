@@ -1,14 +1,14 @@
 const fs = require("node:fs/promises");
 require("dotenv").config();
 
-const db = require("../config/db");
-const attachmentStorage = require("../utils/attachment-storage");
+const db = require("../../config/db");
+const attachmentStorage = require("../../utils/attachment-storage");
 const {
   TEST_DATABASE_NAME,
   assertT50Environment,
   assertT50DatabaseConnection,
   assertT50UploadPathSafety,
-} = require("../config/test-safety");
+} = require("../../config/test-safety");
 const {
   assertRunId,
   getRunPaths,

@@ -89,27 +89,32 @@ const findTinhThanhByLtMa = async (ltMa, executor = db) => {
   return rows;
 };
 
-const findNgayLichTrinhByLtMa = async (ltMa, executor = db) => {
+const findTinhThanhByLtMas = async (ltMas, executor = db) => {
+  if (!Array.isArray(ltMas) || ltMas.length === 0) return [];
+
+  const placeholders = ltMas.map(() => "?").join(", ");
   const [rows] = await executor.execute(
-    `SELECT NLT_MA, NLT_SO_THU_TU, LT_MA
-     FROM NGAY_LICH_TRINH
-     WHERE LT_MA = ?
-     ORDER BY NLT_SO_THU_TU ASC`,
-    [ltMa],
+    `SELECT lttt.LT_MA, tt.TT_MA, tt.TT_TEN
+     FROM LICH_TRINH_TINH_THANH lttt
+     JOIN TINH_THANH tt ON tt.TT_MA = lttt.TT_MA
+     WHERE lttt.LT_MA IN (${placeholders})
+     ORDER BY lttt.LT_MA ASC, tt.TT_TEN ASC`,
+    ltMas,
   );
   return rows;
 };
 
-const findDiemThamQuanByNltMa = async (nltMa, executor = db) => {
+const findDaysAndSpotsByItineraryId = async (ltMa, executor = db) => {
   const [rows] = await executor.execute(
-    `SELECT dtq.DTQ_MA, dtq.DTQ_THU_TU, dtq.DTQ_GIO_BAT_DAU, dtq.DTQ_GIO_KET_THUC, dtq.DTQ_LY_DO,
-            dtq.NLT_MA, dtq.DD_MA,
-            dd.DD_TEN, dd.DD_DIA_CHI, dd.DD_TRANG_THAI
-     FROM DIEM_THAM_QUAN dtq
-     JOIN DIA_DIEM dd ON dd.DD_MA = dtq.DD_MA
-     WHERE dtq.NLT_MA = ?
-     ORDER BY dtq.DTQ_THU_TU ASC`,
-    [nltMa],
+    `SELECT nl.NLT_MA, nl.NLT_SO_THU_TU,
+            dtq.DTQ_MA, dtq.DTQ_THU_TU, dtq.DTQ_GIO_BAT_DAU, dtq.DTQ_GIO_KET_THUC, dtq.DTQ_LY_DO,
+            dtq.DD_MA, dd.DD_TEN, dd.DD_DIA_CHI, dd.DD_TRANG_THAI
+     FROM NGAY_LICH_TRINH nl
+     LEFT JOIN DIEM_THAM_QUAN dtq ON dtq.NLT_MA = nl.NLT_MA
+     LEFT JOIN DIA_DIEM dd ON dd.DD_MA = dtq.DD_MA
+     WHERE nl.LT_MA = ?
+     ORDER BY nl.NLT_SO_THU_TU ASC, dtq.DTQ_THU_TU ASC`,
+    [ltMa],
   );
   return rows;
 };
@@ -237,8 +242,8 @@ module.exports = {
   existsDeXuatMa,
   existsNameByUser,
   findTinhThanhByLtMa,
-  findNgayLichTrinhByLtMa,
-  findDiemThamQuanByNltMa,
+  findTinhThanhByLtMas,
+  findDaysAndSpotsByItineraryId,
   findDiaDiemTrangThai,
   createLichTrinh,
   createLichTrinhTinhThanh,

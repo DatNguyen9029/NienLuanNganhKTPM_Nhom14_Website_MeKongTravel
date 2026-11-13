@@ -5,7 +5,7 @@ const {
   getManagedAccounts,
   assertManagedCredentials,
   placeholders,
-} = require("../scripts/t50-fixture-accounts");
+} = require("../scripts/t50/t50-fixture-accounts");
 
 const RUN_ID = "t50-20261103t065352z-e392ef26";
 const USER_ID = "b2ff88d0-d11a-4e9c-8492-15369f66cfa4";

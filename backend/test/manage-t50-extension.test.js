@@ -1,9 +1,9 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { randomUUID } = require("node:crypto");
-const { proposeExtension, validateSidecar } = require("../scripts/t50-extension-plan");
-const { SIDECAR_EXTENSION_ID, getSidecarPaths } = require("../scripts/manage-t50-extension");
-const { CREATE_GALLERY_TABLE_SQL } = require("../scripts/migrate-t50-gallery-schema");
+const { proposeExtension, validateSidecar } = require("../scripts/t50/t50-extension-plan");
+const { SIDECAR_EXTENSION_ID, getSidecarPaths } = require("../scripts/t50/manage-t50-extension");
+const { CREATE_GALLERY_TABLE_SQL } = require("../scripts/t50/migrate-t50-gallery-schema");
 
 test("sidecar extension constants and paths are well-formed", () => {
   assert.equal(SIDECAR_EXTENSION_ID, "completion-20261105");

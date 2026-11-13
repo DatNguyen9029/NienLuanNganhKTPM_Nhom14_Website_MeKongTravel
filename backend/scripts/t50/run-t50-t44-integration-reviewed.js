@@ -32,7 +32,7 @@ const crypto = require("node:crypto");
 const mysql = require("mysql2/promise");
 
 require("dotenv").config({
-  path: path.resolve(__dirname, "../.env"),
+  path: path.resolve(__dirname, "../../.env"),
 });
 
 const {
@@ -40,7 +40,7 @@ const {
   assertT50Environment,
   assertT50DatabaseConnection,
   assertT50UploadPathSafety,
-} = require("../config/test-safety");
+} = require("../../config/test-safety");
 
 const {
   runDirectory,
@@ -684,7 +684,7 @@ const run = async () => {
   // 5. Verify backup file exists.
   const backupPath = path.join(
     __dirname,
-    "../.t50/backup-pre-migration-dulich_t50_test.sql"
+    "../../.t50/backup-pre-migration-dulich_t50_test.sql"
   );
 
   const backupStat = await fs.stat(
@@ -943,7 +943,7 @@ const run = async () => {
     await saveJournal(journal);
 
     // 14. Start local backend only in execute mode.
-    const app = require("../app");
+    const app = require("../../app");
 
     const server = http.createServer(app);
 

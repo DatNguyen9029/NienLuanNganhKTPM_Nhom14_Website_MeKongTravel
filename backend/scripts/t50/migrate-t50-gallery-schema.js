@@ -5,7 +5,7 @@ const {
   TEST_DATABASE_NAME,
   assertT50Environment,
   assertT50DatabaseConnection,
-} = require("../config/test-safety");
+} = require("../../config/test-safety");
 
 const CREATE_GALLERY_TABLE_SQL = `
 CREATE TABLE IF NOT EXISTS DIA_DIEM_HINH_ANH (

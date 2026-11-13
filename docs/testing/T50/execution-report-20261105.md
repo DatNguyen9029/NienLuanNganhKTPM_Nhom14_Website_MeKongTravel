@@ -178,12 +178,12 @@ Working tree cuối vẫn gồm tám tracked modified và ba file source/test/do
 Để chuẩn bị gỡ các nhóm `Not Run` và `Blocked` mà không vi phạm nguyên tắc bảo toàn dữ liệu, Antigravity đã hoàn thiện các kịch bản thực thi và kiểm thử an toàn ở chế độ `--dry-run`:
 
 1. **Di trú schema thư viện ảnh (`DIA_DIEM_HINH_ANH`)**:
-   - File: `backend/scripts/migrate-t50-gallery-schema.js`.
+   - File: `backend/scripts/t50/migrate-t50-gallery-schema.js`.
    - Mục đích: Bổ sung bảng `DIA_DIEM_HINH_ANH` vào DB `dulich_t50_test` để khớp với 12 bảng trong `schema.sql` (sau PR #12).
    - Kiểm tra an toàn: Có strict guard `assertT50DatabaseConnection`, chỉ chạy DDL khi có cờ `--execute`. Mặc định chạy `--dry-run` kiểm tra sự tồn tại trong `INFORMATION_SCHEMA`.
 
 2. **Kịch bản thực thi và dọn dẹp Sidecar Extension**:
-   - File: `backend/scripts/manage-t50-extension.js`.
+   - File: `backend/scripts/t50/manage-t50-extension.js`.
    - Mục đích: Hiện thực hóa kế hoạch mở rộng `completion-20261105` do Codex khởi thảo. Quản lý 8 tài khoản (bao gồm `admin`, `user`, `outsider`, 5 tài khoản phục vụ phân trang với 1 tài khoản `DA_KHOA` cho T50-41-05), 2 tỉnh thành (`HOAT_DONG`, `NGUNG_SU_DUNG`), 2 loại địa điểm (`used`, `empty`), và 21 địa điểm (1 `NGUNG_SU_DUNG`, 20 `HOAT_DONG`).
    - Tính độc lập: Không làm thay đổi manifest cha `t50-20261103t065352z-e392ef26` (vẫn giữ trạng thái `ACTIVE`). Sử dụng tiền tố marker `[T50 completion t50-20261103t065352z-e392ef26]`.
    - Cơ chế mật khẩu & credential: Sinh mật khẩu ngẫu nhiên an toàn cho 8 tài khoản, băm bcrypt 12 rounds và mã hóa lưu file `credentials-sidecar-completion-20261105.json` bằng chính `JWT_SECRET` hiện hành.
@@ -214,11 +214,11 @@ Sau khi nhận được sự phê duyệt duy nhất cho việc di trú bảng `
    - Đúng 11 bảng gốc và số lượng bản ghi chính xác: `NGUOI_DUNG` (3), `YEU_CAU_HT` (14), `TEP_DINH_KEM` (8), `LICH_SU_HT` (5), 7 bảng còn lại (0).
 
 3. **Thực thi di trú duy nhất**:
-   - Lệnh: `node --env-file=backend/.env.test.local backend/scripts/migrate-t50-gallery-schema.js --execute`.
+   - Lệnh: `node --env-file=backend/.env.test.local backend/scripts/t50/migrate-t50-gallery-schema.js --execute`.
    - Kết quả: `{"databaseName": "dulich_t50_test", "table": "DIA_DIEM_HINH_ANH", "created": true, "action": "migrated"}`.
 
 4. **Xác minh sau di trú (Post-migration Verification)**:
-   - Kịch bản xác minh: `backend/scripts/verify-t50-post-migration.js`.
+   - Kịch bản xác minh: `backend/scripts/t50/verify-t50-post-migration.js`.
    - Tổng số bảng trong `dulich_t50_test`: Đạt **12 bảng** (khớp 100% với `schema.sql` sau PR #12).
    - Bảng mới `DIA_DIEM_HINH_ANH`: Có 0 bản ghi, 5 cột (`DDHA_MA`, `DDHA_URL`, `DDHA_THU_TU`, `DDHA_NGAY_TAO`, `DD_MA`), khóa chính và unique key đúng thiết kế.
    - 11 bảng gốc và fixture T50: Toàn bộ 11 bảng ban đầu giữ nguyên số lượng bản ghi (3 tài khoản, 14 hỗ trợ, 8 tệp đính kèm, 5 lịch sử, các bảng khác 0). 3 tài khoản fixture gốc (`USER`, `ADMIN`, `OUTSIDER`) hoàn toàn nguyên vẹn về ID, email và trạng thái `HOAT_DONG`.
@@ -229,7 +229,7 @@ Sau khi nhận được sự phê duyệt duy nhất cho việc di trú bảng `
 Sau khi nhận được sự phê duyệt cho Sidecar Extension `completion-20261105`, các bước thực thi và kiểm thử đã hoàn thành xuất sắc:
 
 1. **Khởi tạo Sidecar Extension**:
-   - Lệnh: `node --env-file=backend/.env.test.local backend/scripts/manage-t50-extension.js --execute --confirm-extension-id=completion-20261105`.
+   - Lệnh: `node --env-file=backend/.env.test.local backend/scripts/t50/manage-t50-extension.js --execute --confirm-extension-id=completion-20261105`.
    - Kết quả: Nạp thành công vào `dulich_t50_test`:
      + 8 tài khoản (ADMIN, USER, OUTSIDER, 5 tài khoản phân trang có 1 tài khoản `DA_KHOA`).
      + 2 tỉnh thành (`province-active` [HOAT_DONG], `province-inactive` [NGUNG_SU_DUNG]).
@@ -277,7 +277,7 @@ Sau khi nhận được sự phê duyệt cho Sidecar Extension `completion-2026
 
 ### 6.1. Kiểm thử Backend/MySQL thực tế
 
-Đã thực thi script `backend/scripts/run-t50-t44-integration-reviewed.js` trên database riêng `dulich_t50_test`, với strict safety guards và Sidecar `completion-20261105`.
+Đã thực thi script `backend/scripts/t50/run-t50-t44-integration-reviewed.js` trên database riêng `dulich_t50_test`, với strict safety guards và Sidecar `completion-20261105`.
 
 **Kết quả:**
 

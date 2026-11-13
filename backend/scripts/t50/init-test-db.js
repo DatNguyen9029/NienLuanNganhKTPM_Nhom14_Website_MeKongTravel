@@ -2,12 +2,12 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const mysql = require("mysql2/promise");
 require("dotenv").config();
-const { migrateItineraryRouteEndpoints } = require("./migrate-itinerary-route-endpoints");
+const { migrateItineraryRouteEndpoints } = require("../migrate-itinerary-route-endpoints");
 
 const {
   TEST_DATABASE_NAME,
   assertT50Environment,
-} = require("../config/test-safety");
+} = require("../../config/test-safety");
 
 const run = async () => {
   assertT50Environment();
@@ -34,7 +34,7 @@ const run = async () => {
     }
 
     const schema = await fs.readFile(
-      path.join(__dirname, "..", "database", "schema.sql"),
+      path.join(__dirname, "..", "..", "database", "schema.sql"),
       "utf8",
     );
     await connection.query(schema);

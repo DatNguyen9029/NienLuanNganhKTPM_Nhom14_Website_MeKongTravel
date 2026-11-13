@@ -9,7 +9,7 @@ const {
   TEST_DATABASE_NAME,
   assertT50Environment,
   assertT50DatabaseConnection,
-} = require("../config/test-safety");
+} = require("../../config/test-safety");
 const {
   getRunPaths,
   readJson,
@@ -265,7 +265,7 @@ const handleCleanup = async (connection, options, parentManifest) => {
     : [[]];
   const protectedStoredNames = parentAttachments.map((r) => r.storedName);
 
-  const { supportUploadDirectory } = require("../config/upload");
+  const { supportUploadDirectory } = require("../../config/upload");
   let physicalNames = [];
   try {
     const uploadEntries = await fs.readdir(supportUploadDirectory, { withFileTypes: true });
@@ -394,7 +394,7 @@ const handleCleanup = async (connection, options, parentManifest) => {
     transactionStarted = false;
 
     // Remove physical files belonging to sidecar
-    const attachmentStorage = require("../utils/attachment-storage");
+    const attachmentStorage = require("../../utils/attachment-storage");
     for (const att of sidecar.resources.attachments || []) {
       if (att.storedName && !protectedStoredNames.includes(att.storedName)) {
         await attachmentStorage.remove(att.storedName);

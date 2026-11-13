@@ -7,7 +7,7 @@ const {
   TEST_DATABASE_NAME,
   assertT50Environment,
   assertT50DatabaseConnection,
-} = require("../config/test-safety");
+} = require("../../config/test-safety");
 const { runDirectory } = require("./t50-run-files");
 
 const EXPECTED_INITIAL_TABLES = [
