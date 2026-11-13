@@ -42,11 +42,11 @@ test("PATCH chỉ cập nhật tên lịch trình không yêu cầu tinhThanhIds
   const updatedFields = [];
   const notifications = [];
   const repository = {
+    existsNameByUser: async () => false,
     findByIdAndUser: async () => ({ LT_MA: "itinerary-1", LT_SO_NGAY: 1 }),
     findById: async () => ({ LT_MA: "itinerary-1", LT_TEN: "Tên mới", LT_SO_NGAY: 1 }),
     findTinhThanhByLtMa: async () => [],
     findNgayLichTrinhByLtMa: async () => [],
-    existsNameByUser: async () => false,
     updateLichTrinh: async (ltMa, fields) => updatedFields.push({ ltMa, fields }),
   };
   const service = createItineraryService({
@@ -69,11 +69,11 @@ test("PATCH lưu đủ bốn trường tuyến đường khi thay đổi nơi đ
     findById: async (id) => ({ TT_MA: id, TT_TEN: id === "province-start" ? "Cần Thơ" : "Cà Mau", TT_TRANG_THAI: "HOAT_DONG" }),
   };
   const repository = {
+    existsNameByUser: async () => false,
     findByIdAndUser: async () => ({ LT_MA: "itinerary-1", LT_SO_NGAY: 1 }),
     findById: async () => ({ LT_MA: "itinerary-1", LT_TEN: "Tuyến mới", LT_SO_NGAY: 1 }),
     findTinhThanhByLtMa: async () => [],
     findNgayLichTrinhByLtMa: async () => [],
-    existsNameByUser: async () => false,
     updateLichTrinh: async (ltMa, fields) => updates.push({ ltMa, fields }),
   };
   const service = createItineraryService({
