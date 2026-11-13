@@ -46,6 +46,7 @@ test("PATCH chỉ cập nhật tên lịch trình không yêu cầu tinhThanhIds
     findById: async () => ({ LT_MA: "itinerary-1", LT_TEN: "Tên mới", LT_SO_NGAY: 1 }),
     findTinhThanhByLtMa: async () => [],
     findNgayLichTrinhByLtMa: async () => [],
+    existsNameByUser: async () => false,
     updateLichTrinh: async (ltMa, fields) => updatedFields.push({ ltMa, fields }),
   };
   const service = createItineraryService({
@@ -72,6 +73,7 @@ test("PATCH lưu đủ bốn trường tuyến đường khi thay đổi nơi đ
     findById: async () => ({ LT_MA: "itinerary-1", LT_TEN: "Tuyến mới", LT_SO_NGAY: 1 }),
     findTinhThanhByLtMa: async () => [],
     findNgayLichTrinhByLtMa: async () => [],
+    existsNameByUser: async () => false,
     updateLichTrinh: async (ltMa, fields) => updates.push({ ltMa, fields }),
   };
   const service = createItineraryService({
@@ -171,6 +173,7 @@ test("PATCH thay thế toàn bộ tỉnh, ngày và điểm khi gửi các mản
 test("không cho thêm địa điểm đã ngừng hoạt động vào lịch trình", async () => {
   const repository = {
     findDiaDiemTrangThai: async () => ({ DD_TRANG_THAI: "NGUNG_SU_DUNG" }),
+    existsNameByUser: async () => false,
   };
   const service = createItineraryService({
     itineraryRepository: repository,
