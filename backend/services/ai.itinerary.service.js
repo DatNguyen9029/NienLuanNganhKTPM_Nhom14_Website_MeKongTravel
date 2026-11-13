@@ -297,7 +297,7 @@ Nguyên tắc lập lịch thực tế:
 - Kết thúc tham quan trước 21:30 và không xếp hoạt động từ 22:00 đến 05:00. Giữa ngày trước và ngày sau phải có ít nhất 10 giờ nghỉ qua đêm; không xếp hai ngày liên tiếp đều bắt đầu quá sớm.
 - Ngày 1 phải bắt đầu từ nơi xuất phát lúc ${gioKhoiHanh}; chỉ xếp điểm đầu tiên sau đủ thời gian đi xe và chuẩn bị. Ngày cuối phải kết thúc điểm cuối đủ sớm để về nơi kết thúc trước ${gioVeMuonNhat}; không giả định đi xe tức thời.
 - Nếu nơi xuất phát và nơi kết thúc cùng một tỉnh/thành, hãy xem đây là chuyến đi khứ hồi. Nếu tỉnh/thành đó cũng nằm trong danh sách đã chọn, ưu tiên xếp điểm tham quan tại đây trước khi đi tỉnh khác hoặc sau khi quay về, thay vì chỉ coi nơi này là điểm trung chuyển.
-- Đi theo thứ tự tỉnh/thành ưu tiên ${preferredProvinceRoute.join(" → ")}. Nếu bỏ qua tỉnh, các tỉnh còn lại vẫn phải giữ thứ tự này; tuyệt đối không quay lại tỉnh đã đi qua.
+- Đi theo thứ tự tỉnh/thành ưu tiên ${preferredProvinceRoute.join(" → ")}. Nếu bỏ qua tỉnh, các tỉnh còn lại vẫn phải giữ thứ tự này; không quay lại tỉnh đã đi qua, trừ việc quay về tỉnh xuất phát/kết thúc ở cuối tuyến khứ hồi.
 - Chỉ bắt đầu trước 06:00 khi địa điểm có giờ mở cửa phù hợp và hoạt động đó thực sự cần đi sớm (ví dụ chợ nổi); không dùng giờ sớm để nhồi thêm điểm.
 - Gom các điểm gần nhau theo từng ngày, sắp xếp theo hướng di chuyển hợp lý và dành phần còn lại cho ăn uống, nghỉ trưa, nghỉ ngắn và di chuyển.
 
@@ -494,20 +494,29 @@ const validateDayAndSpots = (lichTrinh, allowedDestinationIds, destinations) => 
             message: "Giờ kết thúc phải sau giờ bắt đầu",
           });
         }
+        // Giờ mở và giờ đóng được kiểm tra độc lập vì dữ liệu địa điểm có thể chỉ biết một trong hai.
+        const hasKnownOpeningHours = typeof destination?.DD_GIO_MO === "string"
+          && TIME_PATTERN.test(destination.DD_GIO_MO);
+        const hasKnownClosingHours = typeof destination?.DD_GIO_DONG === "string"
+          && TIME_PATTERN.test(destination.DD_GIO_DONG);
         if (
           destination &&
-          typeof destination.DD_GIO_MO === "string" &&
-          typeof destination.DD_GIO_DONG === "string" &&
-          TIME_PATTERN.test(destination.DD_GIO_MO) &&
-          TIME_PATTERN.test(destination.DD_GIO_DONG) &&
-          (
-            formatTimeToMinutes(spot.gioBatDau) < formatTimeToMinutes(destination.DD_GIO_MO) ||
-            formatTimeToMinutes(spot.gioKetThuc) > formatTimeToMinutes(destination.DD_GIO_DONG)
-          )
+          hasKnownOpeningHours &&
+          formatTimeToMinutes(spot.gioBatDau) < formatTimeToMinutes(destination.DD_GIO_MO)
         ) {
           errors.push({
             field: `${spotPrefix}.gioBatDau`,
-            message: `Thời gian tham quan phải nằm trong giờ mở cửa ${destination.DD_GIO_MO}-${destination.DD_GIO_DONG}`,
+            message: `Thời gian tham quan phải nằm trong giờ mở cửa ${destination.DD_GIO_MO}-${destination.DD_GIO_DONG || "?"}`,
+          });
+        }
+        if (
+          destination &&
+          hasKnownClosingHours &&
+          formatTimeToMinutes(spot.gioKetThuc) > formatTimeToMinutes(destination.DD_GIO_DONG)
+        ) {
+          errors.push({
+            field: `${spotPrefix}.gioKetThuc`,
+            message: `Thời gian tham quan phải kết thúc trước giờ đóng cửa ${destination.DD_GIO_DONG}`,
           });
         }
         const referenceDurationHours = Number(destination?.DD_THOI_GIAN_THAM_QUAN);
@@ -608,6 +617,12 @@ const isOrderedSubsequence = (actual, expected) => {
   return true;
 };
 
+// Số phút nghỉ thực sự nằm trong khung giờ ăn, đã trừ thời gian di chuyển bắt buộc.
+const getMealBreakMinutes = (previousEnd, start, minimumTransfer, windowStart, windowEnd) => {
+  const freeStart = previousEnd + minimumTransfer;
+  return Math.min(start, windowEnd) - Math.max(freeStart, windowStart);
+};
+
 const validateHumanSchedule = (lichTrinh, destinations, routeContext = null) => {
   const errors = [];
   const destinationsById = new Map(
@@ -675,10 +690,26 @@ const validateHumanSchedule = (lichTrinh, destinations, routeContext = null) => 
             message: `Cần ít nhất ${minimumTransfer} phút giữa hai điểm để di chuyển và chuẩn bị`,
           });
         }
-        if (gap >= MIN_MEAL_BREAK_MINUTES && previousEnd < LUNCH_WINDOW_END && start > LUNCH_WINDOW_START) {
+        // Thời gian nghỉ ăn chỉ được tính khi đã trừ thời gian di chuyển bắt buộc
+        // và phần nghỉ đó nằm trong khung giờ ăn tương ứng.
+        const lunchBreakMinutes = getMealBreakMinutes(
+          previousEnd,
+          start,
+          minimumTransfer,
+          LUNCH_WINDOW_START,
+          LUNCH_WINDOW_END,
+        );
+        const dinnerBreakMinutes = getMealBreakMinutes(
+          previousEnd,
+          start,
+          minimumTransfer,
+          DINNER_WINDOW_START,
+          DINNER_WINDOW_END,
+        );
+        if (lunchBreakMinutes >= MIN_MEAL_BREAK_MINUTES) {
           hasLunchBreak = true;
         }
-        if (gap >= MIN_MEAL_BREAK_MINUTES && previousEnd < DINNER_WINDOW_END && start > DINNER_WINDOW_START) {
+        if (dinnerBreakMinutes >= MIN_MEAL_BREAK_MINUTES) {
           hasDinnerBreak = true;
         }
         const previousDestination = destinationsById.get(previousSpot.maDiaDiem);
@@ -860,6 +891,7 @@ const isRepairableScheduleError = (error) => {
     || message.includes("ăn uống và nghỉ")
     || message.includes("ăn tối")
     || message.includes("giờ mở cửa")
+    || message.includes("giờ đóng cửa")
     || message.includes("Thời lượng tham quan")
     || message.includes("Hoạt động du lịch nên nằm")
     || message.includes("Tổng thời gian tham quan")

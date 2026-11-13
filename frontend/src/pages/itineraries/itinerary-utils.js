@@ -57,6 +57,10 @@ export function getSuggestionErrorMessage(error) {
     if (openingHoursDetail) {
       return `Lịch chưa thể xếp một địa điểm trong giờ mở cửa (${openingHoursDetail}). Hãy thử tạo lại, chọn điểm khác hoặc tăng số ngày.`
     }
+    const closingHoursDetail = details.find((message) => message.includes('giờ đóng cửa'))
+    if (closingHoursDetail) {
+      return `Lịch chưa thể xếp một địa điểm kết thúc trước giờ đóng cửa (${closingHoursDetail}). Hãy thử tạo lại, chọn điểm khác hoặc tăng số ngày.`
+    }
     const visitDurationDetail = details.find((message) => message.includes('Thời lượng tham quan'))
     if (visitDurationDetail) {
       return `Lịch chưa thể xếp thời lượng tham quan phù hợp (${visitDurationDetail}). Hãy thử tạo lại, chọn điểm khác hoặc tăng số ngày.`

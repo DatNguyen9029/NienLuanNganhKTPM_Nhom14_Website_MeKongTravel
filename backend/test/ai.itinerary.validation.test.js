@@ -1211,4 +1211,371 @@ describe("AI Itinerary Validation", () => {
     assert.strictEqual(typeof repo.insert, "undefined");
   });
 
+  it("should move a visit into the opening hours when only the opening time is known", async () => {
+    const destinations = [
+      { DD_MA: "dd-open", DD_TEN: "Điểm chỉ có giờ mở", TT_TEN: "Cần Thơ", DD_GIO_MO: "08:00", DD_GIO_DONG: null, DD_THOI_GIAN_THAM_QUAN: 1 },
+      { DD_MA: "dd-other", DD_TEN: "Điểm không ràng buộc giờ", TT_TEN: "Cần Thơ", DD_GIO_MO: null, DD_GIO_DONG: null, DD_THOI_GIAN_THAM_QUAN: 1 },
+    ];
+    const output = {
+      ...validOutput,
+      lichTrinh: [
+        {
+          thuTu: 1,
+          nhanXet: validOutput.lichTrinh[0].nhanXet,
+          diaDiem: [{ maDiaDiem: "dd-open", gioBatDau: "07:00", gioKetThuc: "08:00", lyDo: "Ghé điểm buổi sớm" }],
+        },
+        {
+          thuTu: 2,
+          nhanXet: validOutput.lichTrinh[1].nhanXet,
+          diaDiem: [{ maDiaDiem: "dd-other", gioBatDau: "08:00", gioKetThuc: "09:00", lyDo: "Điểm ngày hai" }],
+        },
+      ],
+    };
+    const repository = makeDestinationRepository({
+      findDestinationIdsByProvinces: async () => destinations.map((destination) => destination.DD_MA),
+      findDestinationsByProvinces: async () => destinations,
+    });
+
+    const result = await makeService(
+      makeClient(async () => ({ text: JSON.stringify(output) })),
+      repository,
+    ).createItinerarySuggestion(validInput);
+
+    assert.equal(result.lichTrinh[0].diaDiem[0].gioBatDau, "08:00");
+    assert.equal(result.lichTrinh[0].diaDiem[0].gioKetThuc, "09:00");
+    assert.equal(result.dieuChinhTuDong?.daDieuChinh, true);
+  });
+
+  it("should reject a visit that ends after the known closing time", async () => {
+    const destinations = [
+      { DD_MA: "dd-close", DD_TEN: "Điểm chỉ có giờ đóng", TT_TEN: "Cần Thơ", DD_GIO_MO: null, DD_GIO_DONG: "17:00", DD_THOI_GIAN_THAM_QUAN: 1 },
+      { DD_MA: "dd-other", DD_TEN: "Điểm không ràng buộc giờ", TT_TEN: "Cần Thơ", DD_GIO_MO: null, DD_GIO_DONG: null, DD_THOI_GIAN_THAM_QUAN: 1 },
+    ];
+    const output = {
+      ...validOutput,
+      lichTrinh: [
+        {
+          thuTu: 1,
+          nhanXet: validOutput.lichTrinh[0].nhanXet,
+          diaDiem: [{ maDiaDiem: "dd-close", gioBatDau: "19:00", gioKetThuc: "20:00", lyDo: "Điểm buổi tối" }],
+        },
+        {
+          thuTu: 2,
+          nhanXet: validOutput.lichTrinh[1].nhanXet,
+          diaDiem: [{ maDiaDiem: "dd-other", gioBatDau: "08:00", gioKetThuc: "09:00", lyDo: "Điểm ngày hai" }],
+        },
+      ],
+    };
+    const repository = makeDestinationRepository({
+      findDestinationIdsByProvinces: async () => destinations.map((destination) => destination.DD_MA),
+      findDestinationsByProvinces: async () => destinations,
+    });
+
+    await assert.rejects(
+      makeService(
+        makeClient(async () => ({ text: JSON.stringify(output) })),
+        repository,
+      ).createItinerarySuggestion(validInput),
+      (error) => error.statusCode === 400
+        && error.code === "VALIDATION_ERROR"
+        && error.details.some((detail) => detail.message.includes("giờ đóng cửa")),
+    );
+  });
+
+  it("should remove the spot that violates the closing time during repair", async () => {
+    const destinations = [
+      { DD_MA: "dd-close-1", DD_TEN: "Điểm buổi sáng", TT_TEN: "Cần Thơ", DD_GIO_MO: null, DD_GIO_DONG: "17:00", DD_THOI_GIAN_THAM_QUAN: 1 },
+      { DD_MA: "dd-close-2", DD_TEN: "Điểm buổi tối", TT_TEN: "Cần Thơ", DD_GIO_MO: null, DD_GIO_DONG: "17:00", DD_THOI_GIAN_THAM_QUAN: 1 },
+      { DD_MA: "dd-other", DD_TEN: "Điểm ngày hai", TT_TEN: "Cần Thơ", DD_GIO_MO: null, DD_GIO_DONG: null, DD_THOI_GIAN_THAM_QUAN: 1 },
+    ];
+    const output = {
+      ...validOutput,
+      lichTrinh: [
+        {
+          thuTu: 1,
+          nhanXet: validOutput.lichTrinh[0].nhanXet,
+          diaDiem: [
+            { maDiaDiem: "dd-close-1", gioBatDau: "08:00", gioKetThuc: "09:00", lyDo: "Điểm buổi sáng" },
+            { maDiaDiem: "dd-close-2", gioBatDau: "19:00", gioKetThuc: "20:00", lyDo: "Điểm buổi tối" },
+          ],
+        },
+        {
+          thuTu: 2,
+          nhanXet: validOutput.lichTrinh[1].nhanXet,
+          diaDiem: [{ maDiaDiem: "dd-other", gioBatDau: "08:00", gioKetThuc: "09:00", lyDo: "Điểm ngày hai" }],
+        },
+      ],
+    };
+    const repository = makeDestinationRepository({
+      findDestinationIdsByProvinces: async () => destinations.map((destination) => destination.DD_MA),
+      findDestinationsByProvinces: async () => destinations,
+    });
+
+    const result = await makeService(
+      makeClient(async () => ({ text: JSON.stringify(output) })),
+      repository,
+    ).createItinerarySuggestion(validInput);
+
+    assert.deepStrictEqual(
+      result.lichTrinh[0].diaDiem.map((spot) => spot.maDiaDiem),
+      ["dd-close-1"],
+    );
+    assert.equal(result.lichTrinh[0].diaDiem[0].gioBatDau, "08:00");
+    assert.equal(result.dieuChinhTuDong?.daDieuChinh, true);
+  });
+
+  it("should not count travel time as a lunch break", async () => {
+    const destinations = [
+      { DD_MA: "dd-a", DD_TEN: "Điểm A", TT_TEN: "Cần Thơ", DD_GIO_MO: "07:00", DD_GIO_DONG: "18:00", DD_THOI_GIAN_THAM_QUAN: 3 },
+      { DD_MA: "dd-b", DD_TEN: "Điểm B", TT_TEN: "Cần Thơ", DD_GIO_MO: "07:00", DD_GIO_DONG: "18:00", DD_THOI_GIAN_THAM_QUAN: 3 },
+      { DD_MA: "dd-c", DD_TEN: "Điểm C", TT_TEN: "Cần Thơ", DD_GIO_MO: "07:00", DD_GIO_DONG: "18:00", DD_THOI_GIAN_THAM_QUAN: 1 },
+    ];
+    const output = {
+      ...validOutput,
+      lichTrinh: [
+        {
+          thuTu: 1,
+          nhanXet: validOutput.lichTrinh[0].nhanXet,
+          diaDiem: [
+            { maDiaDiem: "dd-a", gioBatDau: "08:00", gioKetThuc: "11:00", lyDo: "Điểm buổi sáng" },
+            { maDiaDiem: "dd-b", gioBatDau: "12:00", gioKetThuc: "15:00", lyDo: "Điểm buổi chiều" },
+          ],
+        },
+        {
+          thuTu: 2,
+          nhanXet: validOutput.lichTrinh[1].nhanXet,
+          diaDiem: [{ maDiaDiem: "dd-c", gioBatDau: "08:00", gioKetThuc: "09:00", lyDo: "Điểm ngày hai" }],
+        },
+      ],
+    };
+    const repository = makeDestinationRepository({
+      findDestinationIdsByProvinces: async () => destinations.map((destination) => destination.DD_MA),
+      findDestinationsByProvinces: async () => destinations,
+    });
+
+    const result = await makeService(
+      makeClient(async () => ({ text: JSON.stringify(output) })),
+      repository,
+    ).createItinerarySuggestion(validInput);
+
+    assert.deepStrictEqual(
+      result.lichTrinh[0].diaDiem.map((spot) => spot.maDiaDiem),
+      ["dd-a"],
+    );
+    assert.equal(result.dieuChinhTuDong?.daDieuChinh, true);
+  });
+
+  it("should reject a lunch break that is one minute short after travel time", async () => {
+    const destinations = [
+      { DD_MA: "dd-a", DD_TEN: "Điểm A", TT_TEN: "Cần Thơ", DD_GIO_MO: "07:00", DD_GIO_DONG: "18:00", DD_THOI_GIAN_THAM_QUAN: 3 },
+      { DD_MA: "dd-b", DD_TEN: "Điểm B", TT_TEN: "Cần Thơ", DD_GIO_MO: "07:00", DD_GIO_DONG: "18:00", DD_THOI_GIAN_THAM_QUAN: 3 },
+      { DD_MA: "dd-c", DD_TEN: "Điểm C", TT_TEN: "Cần Thơ", DD_GIO_MO: "07:00", DD_GIO_DONG: "18:00", DD_THOI_GIAN_THAM_QUAN: 1 },
+    ];
+    const output = {
+      ...validOutput,
+      lichTrinh: [
+        {
+          thuTu: 1,
+          nhanXet: validOutput.lichTrinh[0].nhanXet,
+          diaDiem: [
+            { maDiaDiem: "dd-a", gioBatDau: "08:00", gioKetThuc: "11:00", lyDo: "Điểm buổi sáng" },
+            { maDiaDiem: "dd-b", gioBatDau: "12:44", gioKetThuc: "15:44", lyDo: "Điểm buổi chiều" },
+          ],
+        },
+        {
+          thuTu: 2,
+          nhanXet: validOutput.lichTrinh[1].nhanXet,
+          diaDiem: [{ maDiaDiem: "dd-c", gioBatDau: "08:00", gioKetThuc: "09:00", lyDo: "Điểm ngày hai" }],
+        },
+      ],
+    };
+    const repository = makeDestinationRepository({
+      findDestinationIdsByProvinces: async () => destinations.map((destination) => destination.DD_MA),
+      findDestinationsByProvinces: async () => destinations,
+    });
+
+    const result = await makeService(
+      makeClient(async () => ({ text: JSON.stringify(output) })),
+      repository,
+    ).createItinerarySuggestion(validInput);
+
+    assert.deepStrictEqual(
+      result.lichTrinh[0].diaDiem.map((spot) => spot.maDiaDiem),
+      ["dd-a"],
+    );
+  });
+
+  it("should reject a dinner break that is one minute short after travel time", async () => {
+    const destinations = [
+      { DD_MA: "dd-a", DD_TEN: "Điểm A", TT_TEN: "Cần Thơ", DD_GIO_MO: "07:00", DD_GIO_DONG: "21:30", DD_THOI_GIAN_THAM_QUAN: 1 },
+      { DD_MA: "dd-b", DD_TEN: "Điểm B", TT_TEN: "Cần Thơ", DD_GIO_MO: "07:00", DD_GIO_DONG: "21:30", DD_THOI_GIAN_THAM_QUAN: 2 },
+      { DD_MA: "dd-c", DD_TEN: "Điểm C", TT_TEN: "Cần Thơ", DD_GIO_MO: "07:00", DD_GIO_DONG: "18:00", DD_THOI_GIAN_THAM_QUAN: 1 },
+    ];
+    const output = {
+      ...validOutput,
+      lichTrinh: [
+        {
+          thuTu: 1,
+          nhanXet: validOutput.lichTrinh[0].nhanXet,
+          diaDiem: [
+            { maDiaDiem: "dd-a", gioBatDau: "16:00", gioKetThuc: "17:00", lyDo: "Điểm chiều" },
+            { maDiaDiem: "dd-b", gioBatDau: "18:44", gioKetThuc: "20:44", lyDo: "Điểm tối" },
+          ],
+        },
+        {
+          thuTu: 2,
+          nhanXet: validOutput.lichTrinh[1].nhanXet,
+          diaDiem: [{ maDiaDiem: "dd-c", gioBatDau: "08:00", gioKetThuc: "09:00", lyDo: "Điểm ngày hai" }],
+        },
+      ],
+    };
+    const repository = makeDestinationRepository({
+      findDestinationIdsByProvinces: async () => destinations.map((destination) => destination.DD_MA),
+      findDestinationsByProvinces: async () => destinations,
+    });
+
+    const result = await makeService(
+      makeClient(async () => ({ text: JSON.stringify(output) })),
+      repository,
+    ).createItinerarySuggestion(validInput);
+
+    assert.deepStrictEqual(
+      result.lichTrinh[0].diaDiem.map((spot) => spot.maDiaDiem),
+      ["dd-a"],
+    );
+  });
+
+  it("should keep a schedule whose meal break still leaves a full hour after travel", async () => {
+    const destinations = [
+      { DD_MA: "dd-a", DD_TEN: "Điểm A", TT_TEN: "Cần Thơ", DD_GIO_MO: "07:00", DD_GIO_DONG: "18:00", DD_THOI_GIAN_THAM_QUAN: 3 },
+      { DD_MA: "dd-b", DD_TEN: "Điểm B", TT_TEN: "Cần Thơ", DD_GIO_MO: "07:00", DD_GIO_DONG: "18:00", DD_THOI_GIAN_THAM_QUAN: 3 },
+      { DD_MA: "dd-c", DD_TEN: "Điểm C", TT_TEN: "Cần Thơ", DD_GIO_MO: "07:00", DD_GIO_DONG: "18:00", DD_THOI_GIAN_THAM_QUAN: 1 },
+    ];
+    const output = {
+      ...validOutput,
+      lichTrinh: [
+        {
+          thuTu: 1,
+          nhanXet: validOutput.lichTrinh[0].nhanXet,
+          diaDiem: [
+            { maDiaDiem: "dd-a", gioBatDau: "08:00", gioKetThuc: "11:00", lyDo: "Điểm buổi sáng" },
+            { maDiaDiem: "dd-b", gioBatDau: "12:45", gioKetThuc: "15:45", lyDo: "Điểm buổi chiều" },
+          ],
+        },
+        {
+          thuTu: 2,
+          nhanXet: validOutput.lichTrinh[1].nhanXet,
+          diaDiem: [{ maDiaDiem: "dd-c", gioBatDau: "08:00", gioKetThuc: "09:00", lyDo: "Điểm ngày hai" }],
+        },
+      ],
+    };
+    const repository = makeDestinationRepository({
+      findDestinationIdsByProvinces: async () => destinations.map((destination) => destination.DD_MA),
+      findDestinationsByProvinces: async () => destinations,
+    });
+
+    const result = await makeService(
+      makeClient(async () => ({ text: JSON.stringify(output) })),
+      repository,
+    ).createItinerarySuggestion(validInput);
+
+    assert.deepStrictEqual(
+      result.lichTrinh[0].diaDiem.map((spot) => spot.maDiaDiem),
+      ["dd-a", "dd-b"],
+    );
+    assert.equal(result.lichTrinh[0].diaDiem[1].gioBatDau, "12:45");
+    assert.equal(result.dieuChinhTuDong, undefined);
+  });
+
+  it("should delay the next day after an inter-province trip to keep the overnight rest", async () => {
+    const destinations = [
+      { DD_MA: "dd-ag", DD_TEN: "Điểm An Giang", TT_MA: "tt-2", TT_TEN: "An Giang", DD_GIO_MO: "05:00", DD_GIO_DONG: "21:30", DD_THOI_GIAN_THAM_QUAN: 1 },
+      { DD_MA: "dd-ct", DD_TEN: "Điểm Cần Thơ", TT_MA: "tt-1", TT_TEN: "Cần Thơ", DD_GIO_MO: "05:00", DD_GIO_DONG: "21:30", DD_THOI_GIAN_THAM_QUAN: 1 },
+    ];
+    const output = {
+      ...validOutput,
+      lichTrinh: [
+        {
+          thuTu: 1,
+          nhanXet: validOutput.lichTrinh[0].nhanXet,
+          diaDiem: [{ maDiaDiem: "dd-ag", gioBatDau: "20:00", gioKetThuc: "21:00", lyDo: "Điểm cuối ngày ở An Giang" }],
+        },
+        {
+          thuTu: 2,
+          nhanXet: validOutput.lichTrinh[1].nhanXet,
+          diaDiem: [{ maDiaDiem: "dd-ct", gioBatDau: "05:00", gioKetThuc: "06:00", lyDo: "Điểm đầu ngày ở Cần Thơ" }],
+        },
+      ],
+    };
+    const repository = makeDestinationRepository({
+      findDestinationIdsByProvinces: async () => destinations.map((destination) => destination.DD_MA),
+      findDestinationsByProvinces: async () => destinations,
+    });
+
+    const result = await makeService(
+      makeClient(async () => ({ text: JSON.stringify(output) })),
+      repository,
+    ).createItinerarySuggestion({
+      ...validInput,
+      tinhThanhIds: ["tt-1", "tt-2"],
+    });
+
+    assert.equal(result.lichTrinh[1].diaDiem[0].gioBatDau, "11:30");
+    assert.equal(result.lichTrinh[1].diaDiem[0].gioKetThuc, "12:30");
+    assert.equal(result.dieuChinhTuDong?.daDieuChinh, true);
+  });
+
+  it("should keep visits that fit the known opening or closing hours", async () => {
+    const destinations = [
+      { DD_MA: "dd-open", DD_TEN: "Điểm chỉ có giờ mở", TT_TEN: "Cần Thơ", DD_GIO_MO: "08:00", DD_GIO_DONG: null, DD_THOI_GIAN_THAM_QUAN: 1 },
+      { DD_MA: "dd-close", DD_TEN: "Điểm chỉ có giờ đóng", TT_TEN: "Cần Thơ", DD_GIO_MO: null, DD_GIO_DONG: "17:00", DD_THOI_GIAN_THAM_QUAN: 1 },
+      { DD_MA: "dd-close-exact", DD_TEN: "Điểm kết thúc đúng giờ đóng", TT_TEN: "Cần Thơ", DD_GIO_MO: null, DD_GIO_DONG: "17:00", DD_THOI_GIAN_THAM_QUAN: 1 },
+    ];
+    const output = {
+      ...validOutput,
+      lichTrinh: [
+        {
+          thuTu: 1,
+          nhanXet: validOutput.lichTrinh[0].nhanXet,
+          diaDiem: [{ maDiaDiem: "dd-open", gioBatDau: "08:00", gioKetThuc: "09:00", lyDo: "Vào đúng giờ mở cửa" }],
+        },
+        {
+          thuTu: 2,
+          nhanXet: validOutput.lichTrinh[1].nhanXet,
+          diaDiem: [
+            { maDiaDiem: "dd-close", gioBatDau: "08:00", gioKetThuc: "09:00", lyDo: "Tham quan trong giờ mở" },
+            { maDiaDiem: "dd-close-exact", gioBatDau: "16:00", gioKetThuc: "17:00", lyDo: "Kết thúc đúng giờ đóng cửa" },
+          ],
+        },
+      ],
+    };
+    const repository = makeDestinationRepository({
+      findDestinationIdsByProvinces: async () => destinations.map((destination) => destination.DD_MA),
+      findDestinationsByProvinces: async () => destinations,
+    });
+
+    const result = await makeService(
+      makeClient(async () => ({ text: JSON.stringify(output) })),
+      repository,
+    ).createItinerarySuggestion(validInput);
+
+    assert.equal(result.lichTrinh[0].diaDiem[0].gioBatDau, "08:00");
+    assert.equal(result.lichTrinh[1].diaDiem[1].gioKetThuc, "17:00");
+    assert.equal(result.dieuChinhTuDong, undefined);
+  });
+
+  it("should let Gemini revisit the departure province at the end of a round trip", async () => {
+    let generationRequest;
+    const client = makeClient(async (request) => {
+      generationRequest = request;
+      return { text: JSON.stringify(validOutput) };
+    });
+
+    await makeService(client, makeDestinationRepository()).createItinerarySuggestion(validInput);
+
+    const prompt = generationRequest.contents[0].parts[0].text;
+    assert.match(prompt, /Đi theo thứ tự tỉnh\/thành ưu tiên/);
+    assert.match(prompt, /không quay lại tỉnh đã đi qua, trừ việc quay về tỉnh xuất phát\/kết thúc ở cuối tuyến khứ hồi/);
+  });
+
 });

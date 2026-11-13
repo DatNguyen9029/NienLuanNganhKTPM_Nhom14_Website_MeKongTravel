@@ -439,6 +439,10 @@ test('lỗi tạo lịch trình đưa ra hướng chỉnh sửa cụ thể', () 
   }), /giờ mở cửa.*05:00-09:00/)
   assert.match(getSuggestionErrorMessage({
     code: 'VALIDATION_ERROR',
+    details: [{ message: 'Thời gian tham quan phải kết thúc trước giờ đóng cửa 17:00' }],
+  }), /giờ đóng cửa.*17:00/)
+  assert.match(getSuggestionErrorMessage({
+    code: 'VALIDATION_ERROR',
     details: [{ message: 'Thời lượng tham quan không được vượt quá 2.5 giờ' }],
   }), /thời lượng tham quan.*2.5 giờ/)
 })
