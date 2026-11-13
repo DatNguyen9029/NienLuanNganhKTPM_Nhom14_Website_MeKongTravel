@@ -28,6 +28,7 @@ import {
 import { CSS } from '@dnd-kit/utilities'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ErrorState } from '../../components/AsyncState'
+import Reveal from '../../components/Reveal'
 import { fetchDestinationsForProvinces } from '../../lib/itinerary-api'
 import { fetchItinerary, updateItinerary } from '../../lib/itinerary-api'
 import {
@@ -413,7 +414,8 @@ export default function ItineraryDetailPage() {
       ) : (
         <section className="itinerary-suggestion">
           {(itinerary.ngayLichTrinh ?? []).map((day, index) => (
-            <Card className="page-card itinerary-day-card" key={day.NLT_MA} title={`Ngày ${day.NLT_SO_THU_TU ?? index + 1}`}>
+            <Reveal key={day.NLT_MA} delay={index * 80}>
+              <Card className="page-card itinerary-day-card" title={`Ngày ${day.NLT_SO_THU_TU ?? index + 1}`}>
               {day.diemThamQuan.map((spot) => (
                 <div
                   className={`itinerary-spot${spot.diaDiem.DD_TRANG_THAI === 'NGUNG_SU_DUNG' ? ' itinerary-spot-suspended' : ''}`}
@@ -444,6 +446,7 @@ export default function ItineraryDetailPage() {
                 </div>
               ))}
             </Card>
+            </Reveal>
           ))}
         </section>
       )}

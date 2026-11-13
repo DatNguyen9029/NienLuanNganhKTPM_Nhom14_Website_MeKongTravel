@@ -2,6 +2,7 @@ import { Card, Col, Row, Typography } from 'antd'
 import { EnvironmentOutlined, MessageOutlined, OrderedListOutlined } from '@ant-design/icons'
 import { Link } from 'react-router-dom'
 import LinkButton from '../components/LinkButton'
+import Reveal from '../components/Reveal'
 
 const shortcuts = [
   {
@@ -34,14 +35,16 @@ export default function HomePage() {
         <LinkButton to="/destinations" type="primary" size="large">Khám phá ngay</LinkButton>
       </Card>
       <Row gutter={[16, 16]} style={{ marginTop: 24 }}>
-        {shortcuts.map(({ title, description, href, icon }) => (
+        {shortcuts.map(({ title, description, href, icon }, index) => (
           <Col key={href} xs={24} md={8}>
-            <Card className="page-card shortcut-card" hoverable>
-              <span className="shortcut-icon">{icon}</span>
-              <h3>{title}</h3>
-              <p>{description}</p>
-              <Link to={href}>Đi đến trang <span aria-hidden="true">→</span></Link>
-            </Card>
+            <Reveal delay={index * 90}>
+              <Card className="page-card shortcut-card" hoverable>
+                <span className="shortcut-icon">{icon}</span>
+                <h3>{title}</h3>
+                <p>{description}</p>
+                <Link to={href}>Đi đến trang <span aria-hidden="true">→</span></Link>
+              </Card>
+            </Reveal>
           </Col>
         ))}
       </Row>

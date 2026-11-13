@@ -5,6 +5,7 @@ import { useSearchParams } from 'react-router-dom'
 import { EmptyState, ErrorState, LoadingState } from '../../components/AsyncState'
 import { fetchDestinations } from '../../lib/destination-api'
 import DestinationCard from './DestinationCard'
+import Reveal from '../../components/Reveal'
 import useAsyncData from './useAsyncData'
 import useDestinationLookups from './useDestinationLookups'
 import {
@@ -128,8 +129,10 @@ export default function DestinationListPage() {
             </Card>
           ) : (
             <div className="destination-grid">
-              {destinations.map((destination) => (
-                <DestinationCard key={destination.DD_MA} destination={destination} />
+              {destinations.map((destination, index) => (
+                <Reveal key={destination.DD_MA} delay={index * 60}>
+                  <DestinationCard destination={destination} />
+                </Reveal>
               ))}
             </div>
           )}

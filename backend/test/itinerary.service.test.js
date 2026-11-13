@@ -175,6 +175,7 @@ test("không cho thêm địa điểm đã ngừng hoạt động vào lịch tr
   const repository = {
     existsNameByUser: async () => false,
     findDiaDiemTrangThai: async () => ({ DD_TRANG_THAI: "NGUNG_SU_DUNG" }),
+    existsNameByUser: async () => false,
   };
   const service = createItineraryService({
     itineraryRepository: repository,

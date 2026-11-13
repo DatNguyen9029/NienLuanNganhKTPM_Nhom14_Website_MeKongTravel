@@ -1,10 +1,12 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Avatar, Button, Drawer, Dropdown, Layout, Menu } from 'antd'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { DownOutlined, MenuOutlined, UserOutlined } from '@ant-design/icons'
 import { useAuth } from '../auth/useAuth'
 import useLogout from '../auth/useLogout'
 import NotificationBell from '../components/NotificationBell'
+import ScrollProgress from '../components/ScrollProgress'
+import BackToTop from '../components/BackToTop'
 
 const baseItems = [
   { key: '/destinations', label: <Link to="/destinations">Địa điểm</Link> },
@@ -16,12 +18,27 @@ const baseItems = [
 export default function UserLayout() {
   const { user, role } = useAuth()
   const [drawerOpen, setDrawerOpen] = useState(false)
+  const [scrolled, setScrolled] = useState(false)
+  const [pageAnim, setPageAnim] = useState(true)
   const location = useLocation()
   const navigate = useNavigate()
   const confirmLogout = useLogout()
   const isAdmin = role?.toUpperCase() === 'ADMIN'
   const canSendSupport = role?.toUpperCase() === 'USER'
   const selectedMenuKey = location.pathname.startsWith('/support') ? '/support' : location.pathname
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 12)
+    onScroll()
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => window.removeEventListener('scroll', onScroll)
+  }, [])
+
+  useEffect(() => {
+    setPageAnim(false)
+    const id = requestAnimationFrame(() => setPageAnim(true))
+    return () => cancelAnimationFrame(id)
+  }, [location.pathname])
   const items = user
     ? baseItems.filter(({ key }) => key !== '/support' || canSendSupport)
     : baseItems.filter(({ key }) => key === '/destinations')
@@ -51,7 +68,8 @@ export default function UserLayout() {
 
   return (
     <Layout className="app-shell">
-      <header className="public-header">
+      <ScrollProgress />
+      <header className={`public-header ${scrolled ? 'is-scrolled' : ''}`}>
         <Link className="brand" to="/" aria-label="Mekong Travel - Trang chủ">
           <img className="brand-logo" src="/images/logo/mekong-travel-mark.png" alt="" />
           <span>Mekong Travel</span>
@@ -109,8 +127,11 @@ export default function UserLayout() {
         </div>
       </Drawer>
       <main className="public-content">
-        <Outlet />
+        <div className={pageAnim ? 'page-enter' : ''}>
+          <Outlet />
+        </div>
       </main>
+      <BackToTop />
       <footer className="site-footer">Mekong Travel · Khám phá vẻ đẹp miền Tây</footer>
     </Layout>
   )
