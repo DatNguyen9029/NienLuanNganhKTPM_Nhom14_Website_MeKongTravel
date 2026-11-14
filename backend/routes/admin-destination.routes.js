@@ -3,6 +3,7 @@ const express = require("express");
 const asyncHandler = require("../utils/async-handler");
 const validate = require("../middleware/validate.middleware");
 const { requireAuth, requireAdmin } = require("../middleware/auth.middleware");
+const { uploadLimiter } = require("../middleware/rate-limit.middleware");
 const { uploadDestinationImage, uploadDestinationImages } = require("../middleware/destination-image-upload.middleware");
 const {
   idParamSchema,
@@ -26,12 +27,14 @@ router.patch(
 router.post(
   "/:id/image",
   validate(idParamSchema, "params"),
+  uploadLimiter,
   uploadDestinationImage,
   asyncHandler(controller.uploadDestinationImage),
 );
 router.post(
   "/:id/images",
   validate(idParamSchema, "params"),
+  uploadLimiter,
   uploadDestinationImages,
   asyncHandler(controller.uploadDestinationImages),
 );
@@ -49,6 +52,7 @@ router.put(
 router.put(
   "/:id/images/:imageId",
   validate(destinationImageParamSchema, "params"),
+  uploadLimiter,
   uploadDestinationImage,
   asyncHandler(controller.replaceDestinationImage),
 );

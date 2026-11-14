@@ -23,6 +23,7 @@ const ItinerariesPage = lazy(() => import('./pages/itineraries/ItinerariesPage')
 const ItineraryDetailPage = lazy(() => import('./pages/itineraries/ItineraryDetailPage'))
 const AdminDestinationsPage = lazy(() => import('./pages/admin/AdminDestinationsPage'))
 const AdminDestinationTypesPage = lazy(() => import('./pages/admin/AdminDestinationTypesPage'))
+const AdminDashboardPage = lazy(() => import('./pages/admin/AdminDashboardPage'))
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage'))
 
 const pages = [
@@ -42,7 +43,7 @@ const pages = [
 ]
 
 const adminPages = [
-  { path: '/admin', title: 'Tổng quan quản trị', description: 'Tổng quan hoạt động hệ thống.' },
+  { path: '/admin', title: 'Tổng quan quản trị', description: 'Tổng quan hoạt động hệ thống.', element: <AdminDashboardPage /> },
   { path: '/admin/destinations', title: 'Quản lý địa điểm', description: 'Quản lý địa điểm và trạng thái hiển thị.', element: <AdminDestinationsPage /> },
   { path: '/admin/destination-types', title: 'Loại địa điểm', description: 'Quản lý loại địa điểm du lịch.', element: <AdminDestinationTypesPage /> },
   { path: '/admin/users', title: 'Quản lý người dùng', description: 'Tra cứu và quản lý tài khoản người dùng.' },

@@ -15,10 +15,12 @@ const {
 } = require("../validators/support.validator");
 const userController = require("../controllers/user.controller");
 const supportController = require("../controllers/support.controller");
+const adminStatsController = require("../controllers/admin-stats.controller");
 
 const router = express.Router();
 
 router.use(requireAdmin);
+router.get("/stats", asyncHandler(adminStatsController.getDashboardStats));
 router.get("/users", validate(listUsersQuerySchema, "query"), asyncHandler(userController.listUsers));
 router.patch(
   "/users/:id/status",

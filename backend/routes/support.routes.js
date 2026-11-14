@@ -4,6 +4,7 @@ const asyncHandler = require("../utils/async-handler");
 const validate = require("../middleware/validate.middleware");
 const { requireAuth } = require("../middleware/auth.middleware");
 const { requireUser } = require("../middleware/role.middleware");
+const { uploadLimiter } = require("../middleware/rate-limit.middleware");
 const { uploadSingleAttachment } = require("../middleware/attachment-upload.middleware");
 const {
   createSupportRequestSchema,
@@ -36,6 +37,7 @@ router.post(
   requireAuth,
   requireUser,
   validate(supportRequestParamsSchema, "params"),
+  uploadLimiter,
   uploadSingleAttachment,
   asyncHandler(controller.uploadAttachment),
 );

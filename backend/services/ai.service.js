@@ -1,6 +1,6 @@
 const { GoogleGenAI } = require("@google/genai");
 const AppError = require("../utils/app-error");
-const { GEMINI_API_KEY, GEMINI_MODEL, AI_TIMEOUT_MS } = require("../config/ai.config");
+const { GEMINI_API_KEY, GEMINI_MODEL, AI_TIMEOUT_MS, getAIConfigurationProblem } = require("../config/ai.config");
 
 const VALID_OUTPUTS = ["DU_LICH", "THANH_TOAN", "KHAC"];
 const GEMINI_HTTP_RETRY_OPTIONS = Object.freeze({
@@ -35,6 +35,23 @@ class AIParseError extends AIError {
     super("AI trả về dữ liệu không hợp lệ", 502, "AI_PARSE_ERROR");
   }
 }
+
+class AIConfigurationError extends AIError {
+  constructor(message) {
+    super(
+      message || "Tính năng AI chưa được cấu hình. Vui lòng kiểm tra GEMINI_API_KEY.",
+      503,
+      "AI_CONFIGURATION_ERROR",
+    );
+    // Lỗi cấu hình là lỗi vận hành đã biết, được phép trả message cụ thể cho client.
+    this.expose = true;
+  }
+}
+
+const assertAIConfiguration = (getConfigurationProblem = getAIConfigurationProblem) => {
+  const problem = getConfigurationProblem();
+  if (problem) throw new AIConfigurationError(problem.message);
+};
 
 const logger = {
   info(message, meta = {}) {
@@ -82,6 +99,9 @@ const getProviderErrorCode = (error) => {
 };
 
 const createAIClient = (timeoutMs = AI_TIMEOUT_MS) => {
+  // Phòng thủ nhiều lớp: service đã kiểm tra trước khi gọi, nhưng client cũng
+  // không được khởi tạo với API key rỗng.
+  assertAIConfiguration();
   return new GoogleGenAI({
     apiKey: GEMINI_API_KEY,
     httpOptions: {
@@ -212,11 +232,16 @@ const validateOutput = (output) => {
 const createAIService = ({
   createAIClient: customCreateAIClient,
   timeoutMs = AI_TIMEOUT_MS,
+  getConfigurationProblem = getAIConfigurationProblem,
 } = {}) => {
   const _createAIClient = customCreateAIClient || createAIClient;
+  const ensureConfigured = () => {
+    if (!customCreateAIClient) assertAIConfiguration(getConfigurationProblem);
+  };
 
   return {
     async classifyRequest(tieuDe, noiDung) {
+      ensureConfigured();
       const prompt = classifyPrompt(tieuDe.trim(), noiDung.trim());
       let attempt = 0;
       const maxAttempts = 2;
@@ -255,6 +280,7 @@ const createAIService = ({
     },
 
     async draftReply(tieuDe, noiDung) {
+      ensureConfigured();
       const prompt = draftReplyPrompt(tieuDe.trim(), noiDung.trim());
       const output = await callGemini(prompt, _createAIClient, { timeoutMs });
       logger.info("Soạn trả lời thành công", {
@@ -272,6 +298,8 @@ module.exports = {
   AITimeoutError,
   AIRateLimitError,
   AIParseError,
+  AIConfigurationError,
+  assertAIConfiguration,
   VALID_OUTPUTS,
   callGemini,
   createAIClient,

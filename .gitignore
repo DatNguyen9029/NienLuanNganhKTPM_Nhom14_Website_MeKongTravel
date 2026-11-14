@@ -11,6 +11,7 @@ jspm_packages/
 .env
 .env.*
 !.env.example
+!backend/.env.test.local.example
 .env.local
 .env.development.local
 .env.test.local

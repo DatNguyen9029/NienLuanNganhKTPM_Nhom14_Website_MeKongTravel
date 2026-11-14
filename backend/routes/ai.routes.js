@@ -4,10 +4,13 @@ const asyncHandler = require("../utils/async-handler");
 const validate = require("../middleware/validate.middleware");
 const { requireAuth } = require("../middleware/auth.middleware");
 const { requireUser } = require("../middleware/role.middleware");
+const { aiLimiter } = require("../middleware/rate-limit.middleware");
 const { classifySchema, draftReplySchema, itinerarySuggestionSchema } = require("../validators/ai.validator");
 const controller = require("../controllers/ai.controller");
 
 const router = express.Router();
+
+router.use(aiLimiter);
 
 router.post(
   "/classify",

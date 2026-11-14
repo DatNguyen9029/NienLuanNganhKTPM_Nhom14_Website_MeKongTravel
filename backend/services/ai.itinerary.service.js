@@ -2,10 +2,11 @@ const AppError = require("../utils/app-error");
 const {
   callGemini,
   createAIClient: defaultCreateAIClient,
+  assertAIConfiguration,
   AIParseError,
   logger,
 } = require("./ai.service");
-const { AI_TIMEOUT_MS } = require("../config/ai.config");
+const { AI_TIMEOUT_MS, getAIConfigurationProblem } = require("../config/ai.config");
 
 const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
 const MAX_DAYS = 7;
@@ -1168,11 +1169,16 @@ const createAIItineraryService = ({
   provinceRepository = require("../repositories/province.repository"),
   createAIClient: customCreateAIClient,
   timeoutMs = AI_TIMEOUT_MS,
+  getConfigurationProblem = getAIConfigurationProblem,
 } = {}) => {
   const _createAIClient = customCreateAIClient || defaultCreateAIClient;
+  const ensureConfigured = () => {
+    if (!customCreateAIClient) assertAIConfiguration(getConfigurationProblem);
+  };
 
   return {
     async createItinerarySuggestion(input) {
+      ensureConfigured();
       const {
         tinhThanhIds,
         soNgay,

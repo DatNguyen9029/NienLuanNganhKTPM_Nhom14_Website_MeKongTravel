@@ -27,6 +27,7 @@ Endpoint cần đăng nhập nhận JWT qua header `Authorization: Bearer <acces
 | Auth | `POST /api/auth/logout` | User | Xác nhận logout (stateless) |
 | User | `GET/PATCH /api/users/me` | User | Xem/cập nhật hồ sơ |
 | Admin | `GET /api/admin/users`, `PATCH /api/admin/users/:id/status` | Admin | Danh sách, khóa/mở khóa tài khoản |
+| Admin | `GET /api/admin/stats` | Admin | Thống kê tổng quan người dùng, địa điểm, lịch trình, yêu cầu hỗ trợ |
 | Địa điểm | `GET /api/destinations`, `GET /api/destinations/:id` | Công khai; token tùy chọn | Tìm kiếm, lọc, phân trang, xem chi tiết |
 | Địa điểm | `GET /api/provinces`, `GET /api/destination-types`, `GET /api/destination-types/:id` | Công khai | Tỉnh/thành và loại địa điểm |
 | Admin | `/api/admin/destinations`, `/api/admin/destination-types` | Admin | CRUD địa điểm và loại địa điểm, quản lý thư viện ảnh địa điểm |
@@ -65,7 +66,7 @@ Thời điểm trong các cột `DATETIME` được lưu theo UTC; kết nối M
 
 Request tạo lịch trình AI bắt buộc có `diemXuatPhatTinhThanhId`, `diemKetThucTinhThanhId`, `gioKhoiHanh` và `gioVeMuonNhat`. Hai điểm đầu/cuối có thể nằm ngoài các tỉnh tham quan; Backend tính thứ tự tỉnh ưu tiên theo tổng thời gian di chuyển ước tính, từ chối tuyến quay đầu, kiểm tra chặng đi ngày đầu/chặng về ngày cuối và trả thêm `tinhThanhBoQua`, `loTrinhTinhThanh`. Giờ tuyến phải nằm trong khoảng `05:00-21:30`; các lịch trình đã lưu trước đây không có thông tin tuyến vẫn được đọc bình thường. Nếu Gemini trả lịch vi phạm ràng buộc nội dung, Backend gửi feedback cụ thể để tạo lại tối đa một lần. Sau lần thứ hai, chỉ lỗi thuần thời gian mới được bộ sửa deterministic dời giờ hoặc giảm điểm cuối ngày rồi validate lại; không tự sửa lỗi dữ liệu, tuyến hoặc lỗi provider. Khi có sửa, response thành công thêm `dieuChinhTuDong: { daDieuChinh: true, soLan }`.
 
-Cấu hình `GEMINI_API_KEY`, `GEMINI_MODEL` (mặc định `gemini-3.8-flash`) và `AI_TIMEOUT_MS` (mặc định 30000 ms) trong `backend/.env`. Timeout áp dụng cho cả yêu cầu AI và kết nối SDK. SDK thử lại tối đa một lần cho lỗi mạng/HTTP 5xx tạm thời; lỗi 429 không tự thử lại để tránh tăng tiêu thụ hạn mức. Lỗi được phân loại bằng `AI_PROVIDER_ERROR`, `AI_CONFIGURATION_ERROR`, `AI_RATE_LIMIT` hoặc `AI_TIMEOUT`; không dùng lịch trình giả làm phương án thay thế.
+Cấu hình `GEMINI_API_KEY`, `GEMINI_MODEL` (mặc định `gemini-3.8-flash`) và `AI_TIMEOUT_MS` (mặc định 30000 ms) trong `backend/.env`. Timeout áp dụng cho cả yêu cầu AI và kết nối SDK. SDK thử lại tối đa một lần cho lỗi mạng/HTTP 5xx tạm thời; lỗi 429 không tự thử lại để tránh tăng tiêu thụ hạn mức. Lỗi được phân loại bằng `AI_PROVIDER_ERROR`, `AI_CONFIGURATION_ERROR`, `AI_RATE_LIMIT` hoặc `AI_TIMEOUT`; không dùng lịch trình giả làm phương án thay thế. Nếu thiếu `GEMINI_API_KEY` hoặc `AI_TIMEOUT_MS` không hợp lệ, backend vẫn khởi động bình thường và các API khác hoạt động; chỉ các endpoint AI trả `503 AI_CONFIGURATION_ERROR` trước khi gọi provider.
 
 ### JWT và phân quyền (T23)
 
@@ -81,7 +82,34 @@ Không dùng blacklist/session table. Logout chỉ xác nhận request; client c
 
 Thành công có dạng `{ "success": true, "data": ... }`; lỗi có dạng `{ "success": false, "error": { "code": "...", "message": "...", "details": [] } }`. Joi từ chối field ngoài contract; password hash, stack trace và thông tin kết nối không trả về client.
 
-Các mã thường gặp: `VALIDATION_ERROR`, `AUTH_TOKEN_MISSING`, `AUTH_TOKEN_INVALID`, `AUTH_TOKEN_EXPIRED`, `AUTH_ACCOUNT_NOT_FOUND`, `AUTH_ACCOUNT_LOCKED`, `AUTH_INVALID_CREDENTIALS`, `AUTH_ADMIN_REQUIRED`, `AUTH_USER_REQUIRED`, `RESOURCE_NOT_FOUND`, `ITINERARY_FORBIDDEN`, `DE_XUAT_DA_LUU`, `ACCOUNT_EXISTS`, `DESTINATION_EXISTS`, `DESTINATION_TYPE_EXISTS`, `DESTINATION_TYPE_IN_USE`.
+Các mã thường gặp: `VALIDATION_ERROR`, `AUTH_TOKEN_MISSING`, `AUTH_TOKEN_INVALID`, `AUTH_TOKEN_EXPIRED`, `AUTH_ACCOUNT_NOT_FOUND`, `AUTH_ACCOUNT_LOCKED`, `AUTH_INVALID_CREDENTIALS`, `AUTH_ADMIN_REQUIRED`, `AUTH_USER_REQUIRED`, `RESOURCE_NOT_FOUND`, `ITINERARY_FORBIDDEN`, `DE_XUAT_DA_LUU`, `ACCOUNT_EXISTS`, `DESTINATION_EXISTS`, `DESTINATION_TYPE_EXISTS`, `DESTINATION_TYPE_IN_USE`, `AI_CONFIGURATION_ERROR`, `AUTH_RATE_LIMITED`, `AI_RATE_LIMITED`, `UPLOAD_RATE_LIMITED`.
+
+### Thống kê Admin
+
+`GET /api/admin/stats` chỉ dành cho ADMIN và trả một lần gồm bốn nhóm:
+
+```json
+{
+  "success": true,
+  "data": {
+    "users": { "total": 10, "active": 8, "locked": 2, "admins": 1, "newLast30Days": 3 },
+    "destinations": { "total": 40, "active": 37, "suspended": 3 },
+    "itineraries": { "total": 12, "createdLast30Days": 5 },
+    "supportRequests": { "total": 7, "pending": 2, "inProgress": 1, "resolved": 3, "rejected": 1 },
+    "generatedAt": "2026-11-14T10:00:00.000Z"
+  }
+}
+```
+
+Mỗi bảng dùng một câu aggregate có điều kiện trên các cột trạng thái đã đánh index; không trả danh sách bản ghi hay dữ liệu cá nhân. Dashboard Admin gọi API thật này và có loading, error + thử lại, empty state.
+
+### CORS, security headers và rate limit
+
+- `CORS_ALLOWED_ORIGINS` là danh sách origin cách nhau bởi dấu phẩy. Development/test mặc định cho phép `http://localhost:5173`, `http://127.0.0.1:5173` (Vite) và cổng preview `4173`. Production không có biến này thì không origin trình duyệt nào được phép gọi API; phải khai báo rõ domain frontend.
+- Mọi response có `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`; production bật HSTS trừ khi `ENABLE_HSTS=false`.
+- Rate limit trong bộ nhớ theo IP: auth mặc định 20 request/15 phút, AI 30/15 phút, upload 60/15 phút. Chỉnh bằng `RATE_LIMIT_AUTH_MAX`, `RATE_LIMIT_AI_MAX`, `RATE_LIMIT_UPLOAD_MAX` và các biến `*_WINDOW_MS`. Khi vượt ngưỡng trả `429` kèm `Retry-After`. Đặt `RATE_LIMIT_DISABLED=true` chỉ khi vận hành có rate limit ở tầng gateway; `NODE_ENV=test` tự tắt để E2E không tích luỹ.
+- `TRUST_PROXY` nhận `false` (mặc định), `true` hoặc số hop để lấy đúng IP sau reverse proxy.
+- `GET /api/test-db` chỉ tồn tại khi `NODE_ENV != production` và `ENABLE_TEST_DB_ENDPOINT != false`; yêu cầu JWT ADMIN và chỉ trả `{ connected, serverTime }`, không trả dữ liệu bảng.
 
 ## Database và kiểm thử
 
@@ -89,8 +117,11 @@ Các mã thường gặp: `VALIDATION_ERROR`, `AUTH_TOKEN_MISSING`, `AUTH_TOKEN_
 
 ```powershell
 npm test
+npm run test:db:check
 npm run test:integration
 npm run test:integration:destinations
 ```
 
-`npm test` chạy unit/smoke tests. Integration tests cần MySQL tại `localhost:3307`; nếu không sẵn sàng chúng được skip. Không commit `.env`, mật khẩu, JWT secret hoặc API key.
+`npm test` chạy unit/smoke tests và không cần MySQL; các test cần DB thật được skip có chủ đích. Trước khi chạy integration, copy `backend/.env.test.local.example` thành `backend/.env.test.local`, trỏ tới MySQL local và database có hậu tố `_test` (mặc định `dulich_t50_test`), rồi chạy `npm run db:init:test`. `npm run test:db:check` kiểm tra file env, chặn database không phải `_test`, kiểm tra kết nối/schema và in hướng dẫn thay vì skip khi MySQL chưa chạy. `npm run test:integration` sẽ fail rõ ràng nếu môi trường chưa sẵn sàng.
+
+Với bộ T51 dùng database cách ly riêng: khai báo `T51_MYSQL=1` và `T51_DB_*` trong `.env.test.local`, chạy `npm run db:init:t51` (hoặc `npm run db:reset:t51` để xoá và tạo lại đúng database `t51_security_test*`), sau đó `npm run test:integration:t51`. `npm run db:reset:test` reset database T50 (`dulich_t50_test`) và chỉ chấp nhận tên DB cố định trong `config/test-safety.js`. Không commit `.env`, mật khẩu, JWT secret hoặc API key.

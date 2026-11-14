@@ -2,6 +2,10 @@ const express = require("express");
 const cors = require("cors");
 
 const db = require("./config/db");
+const { buildCorsOptions, isTestDbEndpointEnabled, parseTrustProxy } = require("./config/security.config");
+const asyncHandler = require("./utils/async-handler");
+const { securityHeaders } = require("./middleware/security.middleware");
+const { requireAdmin } = require("./middleware/auth.middleware");
 const { notFoundHandler, errorHandler } = require("./middleware/error.middleware");
 const authRoutes = require("./routes/auth.routes");
 const userRoutes = require("./routes/user.routes");
@@ -20,7 +24,11 @@ const { destinationImageDirectory, DESTINATION_IMAGE_PUBLIC_PATH } = require("./
 const app = express();
 
 app.disable("x-powered-by");
-app.use(cors());
+app.set("trust proxy", parseTrustProxy(process.env.TRUST_PROXY));
+app.use(securityHeaders);
+// CORS chỉ cho phép allowlist từ CORS_ALLOWED_ORIGINS; production không có
+// biến này thì không origin trình duyệt nào được phép gọi API.
+app.use(cors(buildCorsOptions()));
 app.use(express.json({ limit: "1mb" }));
 // Ảnh địa điểm là dữ liệu công khai (T42); tên tệp là UUID do server sinh.
 app.use(
@@ -55,19 +63,20 @@ app.get("/api/health", (req, res) => {
   });
 });
 
-// Giữ endpoint kiểm tra DB hiện có để frontend/nhóm có thể dùng khi tích hợp.
-app.get("/api/test-db", async (req, res, next) => {
-  try {
-    const [rows] = await db.query("SELECT * FROM TINH_THANH");
+// Endpoint kiểm tra kết nối DB chỉ tồn tại ngoài production và phải đăng nhập
+// bằng tài khoản ADMIN. Không trả dữ liệu bảng, chỉ trả trạng thái kết nối.
+if (isTestDbEndpointEnabled(process.env)) {
+  app.get("/api/test-db", requireAdmin, asyncHandler(async (req, res) => {
+    const [rows] = await db.query("SELECT NOW() AS serverTime");
     res.status(200).json({
       success: true,
-      message: "Lấy dữ liệu từ Database thành công!",
-      data: rows,
+      data: {
+        connected: true,
+        serverTime: rows[0]?.serverTime ?? null,
+      },
     });
-  } catch (error) {
-    next(error);
-  }
-});
+  }));
+}
 
 app.use(notFoundHandler);
 app.use(errorHandler);

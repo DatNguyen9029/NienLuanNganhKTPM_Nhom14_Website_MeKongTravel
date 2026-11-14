@@ -12,7 +12,9 @@ const errorHandler = (error, req, res, next) => {
   if (res.headersSent) return next(error);
 
   const statusCode = error.statusCode || 500;
-  const message = statusCode >= 500 ? "Đã xảy ra lỗi máy chủ" : error.message;
+  const message = statusCode >= 500 && !error.expose
+    ? "Đã xảy ra lỗi máy chủ"
+    : error.message;
 
   if (statusCode >= 500) {
     console.error(error);

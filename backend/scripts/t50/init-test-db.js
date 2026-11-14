@@ -9,6 +9,8 @@ const {
   assertT50Environment,
 } = require("../../config/test-safety");
 
+const shouldReset = process.argv.includes("--reset");
+
 const run = async () => {
   assertT50Environment();
 
@@ -21,6 +23,10 @@ const run = async () => {
   });
 
   try {
+    if (shouldReset) {
+      await connection.query(`DROP DATABASE IF EXISTS \`${TEST_DATABASE_NAME}\``);
+      console.log(`♻️ Đã xoá database test ${TEST_DATABASE_NAME}.`);
+    }
     await connection.query(
       `CREATE DATABASE IF NOT EXISTS \`${TEST_DATABASE_NAME}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`,
     );

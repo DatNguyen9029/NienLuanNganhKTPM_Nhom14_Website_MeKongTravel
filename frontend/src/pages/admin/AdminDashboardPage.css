@@ -1,0 +1,125 @@
+.admin-dashboard {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.admin-dashboard-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.admin-dashboard-header h1 {
+  margin: 0 0 4px;
+  color: #15375b;
+  font-size: 24px;
+  line-height: 1.25;
+}
+
+.admin-dashboard-header p {
+  margin: 0;
+  color: #64748b;
+}
+
+.admin-stat-card {
+  height: 100%;
+}
+
+.admin-stat-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: #475569;
+  font-weight: 600;
+}
+
+.admin-stat-icon {
+  display: inline-grid;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  border-radius: 10px;
+  background: linear-gradient(120deg, rgba(22, 119, 210, 0.12), rgba(20, 184, 166, 0.14));
+  color: #1677d2;
+  font-size: 18px;
+}
+
+.admin-stat-value {
+  margin: 14px 0 6px;
+  color: #15375b;
+  font-size: clamp(30px, 4vw, 40px);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+
+.admin-stat-suffix {
+  margin-left: 6px;
+  color: #64748b;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.admin-stat-description {
+  margin: 0 0 10px;
+  color: #64748b;
+  font-size: 13px;
+}
+
+.admin-stat-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  color: #475569;
+  font-size: 12px;
+}
+
+.admin-stat-tags > span {
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #f1f6fc;
+}
+
+.admin-dashboard-detail-row {
+  margin-top: 4px;
+}
+
+.admin-dashboard-metric {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  color: #475569;
+}
+
+.admin-dashboard-metric strong {
+  color: #15375b;
+  font-size: 18px;
+}
+
+.admin-dashboard-warning {
+  color: #d97706 !important;
+}
+
+.admin-dashboard-links a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #1677d2;
+  font-weight: 600;
+}
+
+.admin-dashboard-empty-actions {
+  justify-content: center;
+  margin-top: 8px;
+}
+
+@media (max-width: 575px) {
+  .admin-dashboard-header h1 {
+    font-size: 20px;
+  }
+}
