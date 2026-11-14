@@ -77,7 +77,7 @@ Nghiệm thu local đã chạy đăng ký/đăng nhập/đăng xuất và bảo 
 
 ## 5. Lưu ý và xử lý sự cố
 
-- **AI trả timeout/lỗi provider:** backend chờ tối đa 90 giây theo cấu hình mặc định và phân loại lỗi cấu hình, quota, timeout riêng. Kiểm tra `GEMINI_API_KEY`, `GEMINI_MODEL`, quyền truy cập model và kết nối Internet; nếu gặp lỗi provider hoặc quá tải, chờ rồi thử lại với ít ngày/tỉnh thành hơn. Không gửi liên tục vì request có thể tiêu thụ quota. Nên chạy thử Gemini trước buổi trình diễn; không giả định phản hồi AI live luôn sẵn sàng.
+- **AI trả timeout/lỗi provider:** backend chờ tối đa 30 giây mỗi yêu cầu theo `AI_TIMEOUT_MS` mặc định (30000 ms), dùng model `gemini-3.8-flash` nếu không đặt `GEMINI_MODEL`. Lỗi được phân loại riêng: thiếu/sai cấu hình trả `503 AI_CONFIGURATION_ERROR` trước khi gọi provider, provider lỗi trả `502 AI_PROVIDER_ERROR`, quá thời gian trả `504 AI_TIMEOUT`, provider báo hết hạn mức trả `429 AI_RATE_LIMIT`, gửi quá nhiều trả `429 AI_RATE_LIMITED` (mặc định 30 yêu cầu AI/15 phút mỗi IP, chỉnh bằng `RATE_LIMIT_AI_MAX`). Kiểm tra `GEMINI_API_KEY`, `GEMINI_MODEL`, quyền truy cập model và kết nối Internet; nếu gặp lỗi provider hoặc quá tải, chờ rồi thử lại với ít ngày/tỉnh thành hơn. Không gửi liên tục vì request có thể tiêu thụ quota. Nên chạy thử Gemini trước buổi trình diễn; không giả định phản hồi AI live luôn sẵn sàng.
 - **Không kết nối được MySQL:** kiểm tra `DB_HOST`, `DB_PORT`, thông tin đăng nhập và `DB_NAME` trong `backend/.env`, sau đó chạy lại `npm run db:init` và `npm run db:seed` nếu cần.
 - **Đăng nhập demo thất bại:** chạy lại `npm run db:seed:demo` với mật khẩu thỏa điều kiện; không ghi mật khẩu vào tài liệu hoặc commit.
 - **Không có dữ liệu địa điểm:** chạy `npm run db:seed` trong thư mục backend.
