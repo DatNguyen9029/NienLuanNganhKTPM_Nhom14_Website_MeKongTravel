@@ -1,12 +1,19 @@
+const { logger, serializeError } = require("../utils/logger");
+
 const notFoundHandler = (req, res) => {
+  const error = {
+    code: "RESOURCE_NOT_FOUND",
+    message: `Không tìm thấy endpoint ${req.method} ${req.originalUrl}`,
+  };
+  if (req.id) error.requestId = req.id;
+
   res.status(404).json({
     success: false,
-    error: {
-      code: "RESOURCE_NOT_FOUND",
-      message: `Không tìm thấy endpoint ${req.method} ${req.originalUrl}`,
-    },
+    error,
   });
 };
+
+const getPath = (req) => req.originalUrl?.split("?")[0] || req.path;
 
 const errorHandler = (error, req, res, next) => {
   if (res.headersSent) return next(error);
@@ -17,7 +24,13 @@ const errorHandler = (error, req, res, next) => {
     : error.message;
 
   if (statusCode >= 500) {
-    console.error(error);
+    logger.error("Xử lý request thất bại", {
+      requestId: req.id,
+      method: req.method,
+      path: getPath(req),
+      status: statusCode,
+      error: serializeError(error),
+    });
   }
 
   const response = {
@@ -27,6 +40,8 @@ const errorHandler = (error, req, res, next) => {
       message,
     },
   };
+
+  if (req.id) response.error.requestId = req.id;
 
   if (error.details && statusCode < 500) {
     response.error.details = error.details;

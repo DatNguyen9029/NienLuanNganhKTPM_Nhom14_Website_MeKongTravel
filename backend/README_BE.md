@@ -111,6 +111,12 @@ Mỗi bảng dùng một câu aggregate có điều kiện trên các cột tr�
 - `TRUST_PROXY` nhận `false` (mặc định), `true` hoặc số hop để lấy đúng IP sau reverse proxy.
 - `GET /api/test-db` chỉ tồn tại khi `NODE_ENV != production` và `ENABLE_TEST_DB_ENDPOINT != false`; yêu cầu JWT ADMIN và chỉ trả `{ connected, serverTime }`, không trả dữ liệu bảng.
 
+### Request ID, logging và tắt server
+
+- Mọi response có header `X-Request-ID`. Client/proxy có thể gửi `X-Request-ID` đúng định dạng `[A-Za-z0-9._-]{1,128}`; giá trị không hợp lệ bị thay bằng UUID mới. Response lỗi có thêm `error.requestId` để đối chiếu log.
+- Log là JSON một dòng ra stdout/stderr với `timestamp`, `level`, `message` và metadata an toàn (requestId, method, path không gồm query string, status, durationMs). Điều chỉnh bằng `LOG_LEVEL=debug|info|warn|error|silent`; tắt access log bằng `REQUEST_LOG_DISABLED=true` khi đã có gateway log.
+- Khi nhận `SIGTERM`/`SIGINT`, server ngừng nhận kết nối mới, đóng HTTP server, gọi `pool.end()` và thoát. `SHUTDOWN_TIMEOUT_MS` (mặc định 10000) là thời gian tối đa trước khi buộc thoát với mã lỗi 1.
+
 ## Database và kiểm thử
 
 `database/schema.sql` định nghĩa các bảng nghiệp vụ, bao gồm thư viện ảnh phụ địa điểm. `npm run db:init` tạo database theo `DB_NAME` và khởi tạo/cập nhật schema; `npm run db:seed` nạp dữ liệu demo (13 khu vực theo tỉnh cũ, 7 loại, 37 địa điểm; có thể chạy lại). Bảng `TINH_THANH` cố ý giữ 13 tỉnh ĐBSCL trước sắp xếp 1/7/2025 làm khu vực du lịch: du khách vẫn quen gọi theo tỉnh cũ, và AI ước tính đường đi theo đơn vị nhỏ này chính xác hơn 5 tỉnh mới. `TT_MO_TA` ghi rõ mỗi khu vực nay thuộc tỉnh/thành nào.

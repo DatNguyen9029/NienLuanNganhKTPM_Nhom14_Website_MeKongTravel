@@ -35,7 +35,14 @@ const buildCorsOptions = (env = process.env) => {
       callback(null, isOriginAllowed(origin, allowedOrigins));
     },
     methods: ["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
-    allowedHeaders: ["Content-Type", "Authorization"],
+    allowedHeaders: ["Content-Type", "Authorization", "X-Request-ID"],
+    exposedHeaders: [
+      "X-Request-ID",
+      "RateLimit-Limit",
+      "RateLimit-Remaining",
+      "RateLimit-Reset",
+      "Retry-After",
+    ],
     maxAge: 86400,
   };
 };

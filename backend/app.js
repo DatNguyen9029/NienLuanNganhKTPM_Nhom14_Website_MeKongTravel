@@ -5,6 +5,8 @@ const db = require("./config/db");
 const { buildCorsOptions, isTestDbEndpointEnabled, parseTrustProxy } = require("./config/security.config");
 const asyncHandler = require("./utils/async-handler");
 const { securityHeaders } = require("./middleware/security.middleware");
+const { requestId } = require("./middleware/request-id.middleware");
+const { createRequestLogger } = require("./middleware/request-logger.middleware");
 const { requireAdmin } = require("./middleware/auth.middleware");
 const { notFoundHandler, errorHandler } = require("./middleware/error.middleware");
 const authRoutes = require("./routes/auth.routes");
@@ -24,6 +26,9 @@ const { destinationImageDirectory, DESTINATION_IMAGE_PUBLIC_PATH } = require("./
 const app = express();
 
 app.disable("x-powered-by");
+// Request ID được gắn sớm nhất để mọi response (kể cả lỗi/CORS) đều truy vết được.
+app.use(requestId);
+app.use(createRequestLogger());
 app.set("trust proxy", parseTrustProxy(process.env.TRUST_PROXY));
 app.use(securityHeaders);
 // CORS chỉ cho phép allowlist từ CORS_ALLOWED_ORIGINS; production không có
