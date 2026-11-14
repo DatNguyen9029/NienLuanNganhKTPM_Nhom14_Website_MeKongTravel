@@ -1,23 +1,32 @@
 import { useEffect, useState } from 'react'
+import usePrefersReducedMotion from './usePrefersReducedMotion'
+
+const easeOutCubic = (progress) => 1 - Math.pow(1 - progress, 3)
 
 export default function useCountUp(target, duration = 700) {
-  const [value, setValue] = useState(0)
+  const prefersReducedMotion = usePrefersReducedMotion()
+  const [animatedValue, setAnimatedValue] = useState(0)
+
+  const numericTarget = Number(target)
+  // Giá trị giảm chuyển động được trả trực tiếp khi render thay vì setState
+  // đồng bộ trong effect.
+  const shouldAnimate = !prefersReducedMotion
+    && Number.isFinite(numericTarget)
+    && duration > 0
+
   useEffect(() => {
-    const reduced = typeof window !== 'undefined'
-      && window.matchMedia
-      && window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    if (reduced) { setValue(target); return undefined }
+    if (!shouldAnimate) return undefined
+
     let frame = 0
     const start = performance.now()
-    const from = 0
     const tick = (now) => {
-      const t = Math.min(1, (now - start) / duration)
-      const eased = 1 - Math.pow(1 - t, 3)
-      setValue(Math.round(from + (target - from) * eased))
-      if (t < 1) frame = requestAnimationFrame(tick)
+      const progress = Math.min(1, (now - start) / duration)
+      setAnimatedValue(Math.round(numericTarget * easeOutCubic(progress)))
+      if (progress < 1) frame = requestAnimationFrame(tick)
     }
     frame = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(frame)
-  }, [target, duration])
-  return value
+  }, [numericTarget, duration, shouldAnimate])
+
+  return shouldAnimate ? animatedValue : target
 }

@@ -7,6 +7,14 @@ export const MAX_INTERESTS = 5
 export const DEFAULT_DEPARTURE_TIME = '06:00'
 export const DEFAULT_RETURN_TIME = '21:30'
 
+// Lịch trình là tính năng của USER; ADMIN được đưa về khu quản trị.
+export function getItineraryRoleRedirect(role) {
+  const normalizedRole = String(role ?? '').toUpperCase()
+  if (normalizedRole === 'USER') return null
+  if (normalizedRole === 'ADMIN') return '/admin'
+  return '/'
+}
+
 const getValidationMessages = (error) => (error?.details ?? [])
   .map((detail) => detail?.message)
   .filter(Boolean)

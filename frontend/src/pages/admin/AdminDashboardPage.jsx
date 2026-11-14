@@ -97,9 +97,31 @@ export default function AdminDashboardPage() {
 
   useEffect(() => {
     const controller = new AbortController()
-    loadStats({ signal: controller.signal })
-    return () => controller.abort()
-  }, [loadStats])
+    let active = true
+
+    // Lần tải đầu tiên chờ qua await rồi mới setState, tránh setState đồng bộ
+    // trong effect; loading đã khởi tạo true nên skeleton vẫn hiển thị ngay.
+    const loadInitialStats = async () => {
+      try {
+        const nextStats = await fetchAdminStats(api, { signal: controller.signal })
+        if (!active) return
+        setStats(nextStats)
+        setError(null)
+      } catch (requestError) {
+        if (!active) return
+        if (requestError?.name === 'CanceledError' || requestError?.code === 'ERR_CANCELED') return
+        setError(requestError)
+      } finally {
+        if (active) setLoading(false)
+      }
+    }
+
+    loadInitialStats()
+    return () => {
+      active = false
+      controller.abort()
+    }
+  }, [])
 
   const data = stats || EMPTY_STATS
   const hasData = hasAdminStatsData(data)

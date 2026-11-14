@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Avatar, Button, Drawer, Dropdown, Layout, Menu } from 'antd'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { DownOutlined, MenuOutlined, UserOutlined } from '@ant-design/icons'
@@ -19,7 +19,7 @@ export default function UserLayout() {
   const { user, role } = useAuth()
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [scrolled, setScrolled] = useState(false)
-  const [pageAnim, setPageAnim] = useState(true)
+  const pageContentRef = useRef(null)
   const location = useLocation()
   const navigate = useNavigate()
   const confirmLogout = useLogout()
@@ -35,12 +35,20 @@ export default function UserLayout() {
   }, [])
 
   useEffect(() => {
-    setPageAnim(false)
-    const id = requestAnimationFrame(() => setPageAnim(true))
-    return () => cancelAnimationFrame(id)
+    const node = pageContentRef.current
+    if (!node) return undefined
+    // Gỡ class, đọc layout để reset animation rồi gắn lại: chạy lại hiệu ứng
+    // chuyển trang mà không cần setState đồng bộ trong effect.
+    node.classList.remove('page-enter')
+    node.getBoundingClientRect()
+    node.classList.add('page-enter')
+    return undefined
   }, [location.pathname])
   const items = user
-    ? baseItems.filter(({ key }) => key !== '/support' || canSendSupport)
+    ? baseItems.filter(({ key }) => (
+      (key !== '/support' || canSendSupport)
+      && (!isAdmin || !key.startsWith('/itineraries'))
+    ))
     : baseItems.filter(({ key }) => key === '/destinations')
   const accountItems = [
     ...(isAdmin ? [{ key: 'admin', label: 'Khu vực quản trị' }] : []),
@@ -127,7 +135,7 @@ export default function UserLayout() {
         </div>
       </Drawer>
       <main className="public-content">
-        <div className={pageAnim ? 'page-enter' : ''}>
+        <div ref={pageContentRef} className="page-enter">
           <Outlet />
         </div>
       </main>

@@ -7,6 +7,7 @@ import AdminLayout from './layouts/AdminLayout'
 import UserLayout from './layouts/UserLayout'
 import PagePlaceholder from './pages/PagePlaceholder'
 import { getSupportRoleRedirect } from './pages/support-request-utils'
+import { getItineraryRoleRedirect } from './pages/itineraries/itinerary-utils'
 
 const HomePage = lazy(() => import('./pages/HomePage'))
 const LoginPage = lazy(() => import('./pages/LoginPage'))
@@ -29,9 +30,9 @@ const NotFoundPage = lazy(() => import('./pages/NotFoundPage'))
 const pages = [
   { path: '/destinations', title: 'Địa điểm', description: 'Tìm kiếm và khám phá các địa điểm du lịch.', isPublic: true, element: <DestinationListPage /> },
   { path: '/destinations/:id', title: 'Chi tiết địa điểm', description: 'Thông tin chi tiết địa điểm du lịch.', isPublic: true, element: <DestinationDetailPage /> },
-  { path: '/itineraries/new', title: 'Tạo lịch trình AI', description: 'Tạo lịch trình du lịch phù hợp với nhu cầu của bạn.', element: <ItineraryCreatePage /> },
-  { path: '/itineraries', title: 'Lịch trình của tôi', description: 'Xem và quản lý các lịch trình đã lưu.', element: <ItinerariesPage /> },
-  { path: '/itineraries/:id', title: 'Chi tiết lịch trình', description: 'Xem và chỉnh sửa lịch trình đã lưu.', element: <ItineraryDetailPage /> },
+  { path: '/itineraries/new', title: 'Tạo lịch trình AI', description: 'Tạo lịch trình du lịch phù hợp với nhu cầu của bạn.', element: <RequireItineraryUser><ItineraryCreatePage /></RequireItineraryUser> },
+  { path: '/itineraries', title: 'Lịch trình của tôi', description: 'Xem và quản lý các lịch trình đã lưu.', element: <RequireItineraryUser><ItinerariesPage /></RequireItineraryUser> },
+  { path: '/itineraries/:id', title: 'Chi tiết lịch trình', description: 'Xem và chỉnh sửa lịch trình đã lưu.', element: <RequireItineraryUser><ItineraryDetailPage /></RequireItineraryUser> },
   { path: '/support', title: 'Hỗ trợ', description: 'Gửi yêu cầu và theo dõi hỗ trợ từ đội ngũ.' },
   {
     path: '/support/requests',
@@ -60,6 +61,13 @@ function RequireUser({ children }) {
 function RequireSupportUser({ children }) {
   const { role } = useAuth()
   const redirectTo = getSupportRoleRedirect(role)
+  return redirectTo ? <Navigate to={redirectTo} replace /> : children
+}
+
+function RequireItineraryUser({ children }) {
+  const { role, logoutRedirectPending } = useAuth()
+  if (!role) return <Navigate to={logoutRedirectPending ? '/' : '/login'} replace />
+  const redirectTo = getItineraryRoleRedirect(role)
   return redirectTo ? <Navigate to={redirectTo} replace /> : children
 }
 
