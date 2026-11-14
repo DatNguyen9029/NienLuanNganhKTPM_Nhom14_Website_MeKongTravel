@@ -4,6 +4,7 @@ const defaultStorage = require("../utils/attachment-storage");
 const AppError = require("../utils/app-error");
 const { getRoles } = require("../middleware/role.middleware");
 const { detectAttachmentType, sanitizeOriginalName } = require("../utils/attachment-file");
+const { attachmentConfig } = require("../config/upload");
 
 const toSafeAttachment = (attachment) => ({
   TEP_MA: attachment.TEP_MA,
@@ -14,7 +15,7 @@ const toSafeAttachment = (attachment) => ({
   YCHT_MA: attachment.YCHT_MA,
 });
 
-const throwRepositoryReason = (reason) => {
+const throwRepositoryReason = (reason, maxAttachmentsPerRequest) => {
   if (reason === "not_found") {
     throw new AppError("Không tìm thấy yêu cầu hỗ trợ", 404, "RESOURCE_NOT_FOUND");
   }
@@ -22,7 +23,11 @@ const throwRepositoryReason = (reason) => {
     throw new AppError("Bạn không có quyền truy cập yêu cầu hỗ trợ này", 403, "SUPPORT_REQUEST_FORBIDDEN");
   }
   if (reason === "limit") {
-    throw new AppError("Mỗi yêu cầu hỗ trợ chỉ được có tối đa 3 tệp", 409, "ATTACHMENT_LIMIT_EXCEEDED");
+    throw new AppError(
+      `Mỗi yêu cầu hỗ trợ chỉ được có tối đa ${maxAttachmentsPerRequest} tệp`,
+      409,
+      "ATTACHMENT_LIMIT_EXCEEDED",
+    );
   }
 };
 
@@ -30,6 +35,7 @@ const createAttachmentService = ({
   attachmentRepository = defaultAttachmentRepository,
   supportRepository = defaultSupportRepository,
   storage = defaultStorage,
+  maxAttachmentsPerRequest = attachmentConfig.maxAttachmentsPerRequest,
 } = {}) => ({
   async upload(userId, supportRequestId, file) {
     const supportRequest = await supportRepository.findById(supportRequestId);
@@ -41,8 +47,12 @@ const createAttachmentService = ({
     }
 
     const currentCount = await attachmentRepository.countBySupportRequestId(supportRequestId);
-    if (currentCount >= 3) {
-      throw new AppError("Mỗi yêu cầu hỗ trợ chỉ được có tối đa 3 tệp", 409, "ATTACHMENT_LIMIT_EXCEEDED");
+    if (currentCount >= maxAttachmentsPerRequest) {
+      throw new AppError(
+        `Mỗi yêu cầu hỗ trợ chỉ được có tối đa ${maxAttachmentsPerRequest} tệp`,
+        409,
+        "ATTACHMENT_LIMIT_EXCEEDED",
+      );
     }
 
     const detectedType = detectAttachmentType(file.buffer);
@@ -61,7 +71,7 @@ const createAttachmentService = ({
         size: file.buffer.length,
       });
 
-      if (result.reason) throwRepositoryReason(result.reason);
+      if (result.reason) throwRepositoryReason(result.reason, maxAttachmentsPerRequest);
       if (!result.attachment) throw new Error("Không thể đọc metadata tệp vừa tạo");
       return toSafeAttachment(result.attachment);
     } catch (error) {

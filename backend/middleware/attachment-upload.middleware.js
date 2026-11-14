@@ -1,8 +1,11 @@
 const multer = require("multer");
 
 const AppError = require("../utils/app-error");
+const { attachmentConfig } = require("../config/upload");
 
-const MAX_ATTACHMENT_SIZE = 5 * 1024 * 1024;
+const MAX_ATTACHMENT_SIZE = attachmentConfig.maxFileSizeBytes;
+
+// Multer giữ tệp trong bộ nhớ để kiểm tra magic bytes trước khi ghi xuống đĩa.
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: {
@@ -16,7 +19,11 @@ const uploadSingleAttachment = (req, res, next) => {
   upload.single("file")(req, res, (error) => {
     if (error instanceof multer.MulterError) {
       if (error.code === "LIMIT_FILE_SIZE") {
-        return next(new AppError("Tệp đính kèm không được vượt quá 5 MB", 413, "ATTACHMENT_TOO_LARGE"));
+        return next(new AppError(
+          `Tệp đính kèm không được vượt quá ${attachmentConfig.maxFileSizeMb} MB`,
+          413,
+          "ATTACHMENT_TOO_LARGE",
+        ));
       }
 
       return next(new AppError("Dữ liệu upload không hợp lệ", 400, "ATTACHMENT_UPLOAD_INVALID"));

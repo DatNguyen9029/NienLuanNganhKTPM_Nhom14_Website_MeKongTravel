@@ -105,6 +105,12 @@ Các mã thường gặp: `VALIDATION_ERROR`, `AUTH_TOKEN_MISSING`, `AUTH_TOKEN_
 
 Mỗi bảng dùng một câu aggregate có điều kiện trên các cột trạng thái đã đánh index; không trả danh sách bản ghi hay dữ liệu cá nhân. Dashboard Admin gọi API thật này và có loading, error + thử lại, empty state.
 
+### Tệp đính kèm hỗ trợ
+
+- `POST /api/support/:id/attachments` (User, chủ yêu cầu) nhận field `file`; hỗ trợ `jpg`, `png`, `pdf` và kiểm tra magic bytes trước khi ghi. Mặc định tối đa 5 MB/tệp và 3 tệp/yêu cầu; chỉnh bằng `MAX_ATTACHMENT_SIZE_MB` (tối đa 25) và `MAX_ATTACHMENTS_PER_REQUEST` (tối đa 20). Vượt dung lượng trả `413 ATTACHMENT_TOO_LARGE`, vượt số tệp trả `409 ATTACHMENT_LIMIT_EXCEEDED`.
+- Tệp được lưu với tên UUID trong `SUPPORT_UPLOAD_DIR` (quyền thư mục `0700`) và chỉ tải xuống qua route có kiểm tra quyền.
+- Dọn tệp mồ côi (tệp còn trên đĩa nhưng không còn dòng `TEP_DINH_KEM`): `npm run attachments:cleanup` chỉ báo cáo; thêm `--apply` để xóa, `--older-than-hours=24` để đổi ngưỡng tuổi tệp. Chỉ xét tên đúng định dạng UUID do hệ thống sinh, bỏ qua thư mục và tệp lạ.
+
 ### CORS, security headers và rate limit
 
 - `CORS_ALLOWED_ORIGINS` là danh sách origin cách nhau bởi dấu phẩy. Development/test mặc định cho phép `http://localhost:5173`, `http://127.0.0.1:5173` (Vite) và cổng preview `4173`. Production không có biến này thì không origin trình duyệt nào được phép gọi API; phải khai báo rõ domain frontend.

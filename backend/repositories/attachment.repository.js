@@ -1,6 +1,7 @@
 const crypto = require("node:crypto");
 
 const db = require("../config/db");
+const { attachmentConfig } = require("../config/upload");
 
 const attachmentColumns = `
   TEP_MA,
@@ -12,7 +13,10 @@ const attachmentColumns = `
   YCHT_MA
 `;
 
-const createAttachmentRepository = (database = db) => {
+const createAttachmentRepository = (
+  database = db,
+  { maxAttachmentsPerRequest = attachmentConfig.maxAttachmentsPerRequest } = {},
+) => {
   const countBySupportRequestId = async (supportRequestId) => {
     const [rows] = await database.execute(
       "SELECT COUNT(*) AS total FROM TEP_DINH_KEM WHERE YCHT_MA = ?",
@@ -79,7 +83,7 @@ const createAttachmentRepository = (database = db) => {
         "SELECT COUNT(*) AS total FROM TEP_DINH_KEM WHERE YCHT_MA = ?",
         [supportRequestId],
       );
-      if (Number(countRows[0]?.total || 0) >= 3) {
+      if (Number(countRows[0]?.total || 0) >= maxAttachmentsPerRequest) {
         await connection.rollback();
         transactionSettled = true;
         return { reason: "limit" };

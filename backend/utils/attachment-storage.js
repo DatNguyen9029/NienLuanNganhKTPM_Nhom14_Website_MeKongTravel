@@ -2,7 +2,7 @@ const crypto = require("node:crypto");
 const fs = require("node:fs/promises");
 const path = require("node:path");
 
-const { supportUploadDirectory } = require("../config/upload");
+const { attachmentConfig } = require("../config/upload");
 const {
   assertT50UploadPathSafety,
   isT50StrictMode,
@@ -10,12 +10,12 @@ const {
 
 const storedNamePattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.(jpg|png|pdf)$/i;
 
-const createAttachmentStorage = (uploadDirectory = supportUploadDirectory) => {
+const createAttachmentStorage = (uploadDirectory = attachmentConfig.uploadDirectory) => {
   const save = async (buffer, extension) => {
     if (isT50StrictMode()) {
       await assertT50UploadPathSafety({ uploadDirectory });
     }
-    await fs.mkdir(uploadDirectory, { recursive: true });
+    await fs.mkdir(uploadDirectory, { recursive: true, mode: 0o700 });
     if (isT50StrictMode()) {
       await assertT50UploadPathSafety({ uploadDirectory, requireLeaf: true });
     }
@@ -72,4 +72,8 @@ const createAttachmentStorage = (uploadDirectory = supportUploadDirectory) => {
   return { save, remove, read };
 };
 
-module.exports = { ...createAttachmentStorage(), createAttachmentStorage };
+module.exports = {
+  ...createAttachmentStorage(),
+  createAttachmentStorage,
+  storedNamePattern,
+};

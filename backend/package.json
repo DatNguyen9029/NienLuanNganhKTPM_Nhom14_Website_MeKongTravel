@@ -16,6 +16,7 @@
     "db:migrate:status": "node scripts/migrate-db.js --status",
     "db:migrate:dry-run": "node scripts/migrate-db.js --dry-run",
     "db:migrate:itinerary-route": "node scripts/migrate-itinerary-route-endpoints.js",
+    "attachments:cleanup": "node scripts/cleanup-orphan-attachments.js",
     "db:verify:test": "node --env-file=.env.test.local scripts/t50/verify-test-environment.js",
     "fixture:t50:create": "node --env-file=.env.test.local scripts/t50/create-t50-fixture.js",
     "fixture:t50:add-outsider": "node --env-file=.env.test.local scripts/t50/add-t50-outsider.js",
