@@ -95,6 +95,16 @@ npm test
 
 Một số integration test backend cần MySQL. Chi tiết thiết lập và kịch bản trình diễn được mô tả trong [`DEMO_GUIDE.md`](./DEMO_GUIDE.md); hướng dẫn riêng nằm tại [`backend/README_BE.md`](./backend/README_BE.md) và [`frontend/README_FE.md`](./frontend/README_FE.md).
 
+### CI
+
+Workflow [`.github/workflows/ci.yml`](./.github/workflows/ci.yml) chạy khi push/PR vào `main` hoặc `develop`:
+
+- **Frontend**: `npm ci`, lint với `--deny-warnings` (cảnh báo cũng làm fail), unit test và build production.
+- **Backend**: `npm ci` và unit test, không cần MySQL.
+- **Integration**: dựng MySQL 8.4 service, tạo `backend/.env.test.local` từ `.env.test.local.example`, chạy `db:init:t51` (bao gồm migration có version) rồi toàn bộ test T51.
+
+Có thể chạy lại workflow thủ công bằng `workflow_dispatch`. Trên máy local không có MySQL, chỉ cần chạy frontend và backend unit test như trên; integration sẽ tự chạy trong CI.
+
 ## Bảo mật
 
 - Không commit `.env`, mật khẩu, JWT secret hoặc Gemini API key.

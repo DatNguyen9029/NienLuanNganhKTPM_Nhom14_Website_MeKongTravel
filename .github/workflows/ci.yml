@@ -1,0 +1,98 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  frontend:
+    name: Frontend (lint, test, build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Cài dependency
+        run: npm ci
+      - name: Lint (cảnh báo cũng làm fail)
+        run: npm run lint -- --deny-warnings
+      - name: Unit test
+        run: npm test
+      - name: Build production
+        run: npm run build
+
+  backend:
+    name: Backend (unit test)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - name: Cài dependency
+        run: npm ci
+      - name: Unit test (không cần MySQL)
+        run: npm test
+
+  integration:
+    name: Backend (MySQL integration)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: backend
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: dulich_t50_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - name: Cài dependency
+        run: npm ci
+      - name: Tạo .env.test.local từ file mẫu
+        run: |
+          cp .env.test.local.example .env.test.local
+          sed -i 's/^DB_PASSWORD=$/DB_PASSWORD=root/' .env.test.local
+          sed -i 's/^T51_DB_PASSWORD=$/T51_DB_PASSWORD=root/' .env.test.local
+      - name: Khởi tạo database T51 và chạy migration
+        run: npm run db:init:t51
+      - name: Integration test T51 (bảo mật, phân quyền, MySQL)
+        run: npm run test:integration:t51
