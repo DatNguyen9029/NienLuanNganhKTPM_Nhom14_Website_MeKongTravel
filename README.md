@@ -56,7 +56,7 @@ npm run db:seed
 npm start
 ```
 
-Khi chạy `npm start`, backend cũng tự kiểm tra và bổ sung các cột tuyến đường còn thiếu cho database cũ. Vì vậy thành viên đã có database từ phiên bản trước chỉ cần `git pull`, cập nhật dependency nếu cần và khởi động lại backend. Với máy mới vẫn cần chạy `npm run db:init` để tạo database và các bảng ban đầu.
+Server **không** tự chạy migration lúc khởi động để tránh sửa schema ngoài ý muốn. Sau khi `git pull` có thay đổi database, chạy `npm run db:migrate` trong thư mục `backend` (xem `npm run db:migrate:status` và `npm run db:migrate:dry-run`). Với máy mới vẫn cần chạy `npm run db:init` để tạo database, bảng ban đầu và áp dụng toàn bộ migration.
 
 Backend mặc định chạy tại `http://localhost:3000`. Có thể kiểm tra trạng thái bằng `http://localhost:3000/api/health`.
 
@@ -88,10 +88,16 @@ npm test
 npm run lint
 npm run build
 
+# E2E trình duyệt (Playwright + Chromium)
+npx playwright install chromium   # lần đầu
+npm run test:e2e:t50
+
 # Backend (terminal mới)
 Set-Location backend
 npm test
 ```
+
+Bộ E2E hiện có 21 kịch bản chạy trên Chromium với API mock nội bộ, gồm Admin Users/Support/Destinations/Destination Types, Dashboard thật (loading, số liệu, làm mới, lỗi/retry, empty state) và luồng tạo lịch trình AI từ form đến khi hiển thị đề xuất. Không cần MySQL cho bộ này.
 
 Một số integration test backend cần MySQL. Chi tiết thiết lập và kịch bản trình diễn được mô tả trong [`DEMO_GUIDE.md`](./DEMO_GUIDE.md); hướng dẫn riêng nằm tại [`backend/README_BE.md`](./backend/README_BE.md) và [`frontend/README_FE.md`](./frontend/README_FE.md).
 

@@ -113,7 +113,7 @@ Chạy kiểm tra T45 cùng toàn bộ Frontend trong thư mục `frontend` bằ
 - Người dùng chủ động chọn lưu; lịch trình được tạo qua `POST /api/itineraries`. `/itineraries` và `/itineraries/:id` chỉ hiển thị dữ liệu thuộc tài khoản đang đăng nhập.
 - Trang chi tiết cho phép thêm/xóa ngày và điểm, đổi ngày, kéo-thả sắp thứ tự trong ngày, sửa thời gian/lý do; khi lưu gửi đầy đủ `ngayLichTrinh` theo semantics replace-all của T24.
 - Mỗi ngày phải có ít nhất một địa điểm hợp lệ; giờ kết thúc phải sau giờ bắt đầu. Địa điểm đã ngừng hoạt động phải được thay bằng địa điểm đang hoạt động trước khi lưu.
-- Chạy `npm test`, `npm run lint`, `npm run build` tại `frontend`.
+- Chạy `npm test`, `npm run lint`, `npm run build` tại `frontend`. Luồng tạo đề xuất có E2E Playwright tại `e2e/t50-browser.spec.js` (mock API nội bộ): `npx playwright install chromium` rồi `npm run test:e2e:t50`.
 
 ## Đăng nhập và phiên người dùng (T23)
 

@@ -882,3 +882,220 @@ test('FINAL T43-01: dữ liệu loại, empty, error và retry UI mock', async (
   await page.getByRole('button', { name: 'Thử lại' }).click()
   await expect(page.getByText('FINAL loại địa điểm', { exact: true })).toBeVisible()
 })
+
+const dashboardStats = (usersTotal = 128) => ({
+  users: { total: usersTotal, active: 120, locked: 8, admins: 2, newLast30Days: 5 },
+  destinations: { total: 42, active: 40, suspended: 2 },
+  itineraries: { total: 17, createdLast30Days: 4 },
+  supportRequests: { total: 9, pending: 2, inProgress: 3, resolved: 3, rejected: 1 },
+  generatedAt: '2026-01-02T03:04:05.000Z',
+})
+
+const emptyDashboardStats = {
+  users: { total: 0, active: 0, locked: 0, admins: 0, newLast30Days: 0 },
+  destinations: { total: 0, active: 0, suspended: 0 },
+  itineraries: { total: 0, createdLast30Days: 0 },
+  supportRequests: { total: 0, pending: 0, inProgress: 0, resolved: 0, rejected: 0 },
+  generatedAt: '2026-01-02T03:04:05.000Z',
+}
+
+test('FINAL Dashboard: skeleton, số liệu thật, làm mới và empty state', async ({ page }, testInfo) => {
+  await setSession(page, 'ADMIN')
+  let statsCalls = 0
+  let releaseFirst
+  const firstRequestGate = new Promise((resolve) => { releaseFirst = resolve })
+  let mode = 'data'
+
+  await page.route('**/api/admin/stats', async (route) => {
+    statsCalls += 1
+    if (statsCalls === 1) await firstRequestGate
+    const data = mode === 'empty' ? emptyDashboardStats : dashboardStats(statsCalls > 1 ? 129 : 128)
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ success: true, data }),
+    })
+  })
+
+  await page.goto('/admin')
+  await expect(page.getByLabel('Đang tải thống kê quản trị')).toBeVisible()
+  releaseFirst()
+  await expect(page.getByRole('heading', { name: 'Tổng quan quản trị' })).toBeVisible()
+  await expect(page.getByText('128', { exact: true })).toBeVisible()
+  await expect(page.getByText('120 đang hoạt động · 8 đã khóa')).toBeVisible()
+  await expect(page.getByText('40 đang hiển thị · 2 ngừng sử dụng')).toBeVisible()
+  await expect(page.getByText('4 lịch trình tạo trong 30 ngày')).toBeVisible()
+  await expect(page.getByText('2 chờ xử lý · 3 đang xử lý')).toBeVisible()
+  await page.screenshot({ path: testInfo.outputPath('admin-dashboard-data.png'), fullPage: true })
+
+  await page.getByRole('button', { name: 'Làm mới' }).click()
+  await expect.poll(() => statsCalls).toBe(2)
+  await expect(page.getByText('129', { exact: true })).toBeVisible()
+  await expect(page.getByText('Đã cập nhật số liệu mới nhất.')).toBeVisible()
+
+  mode = 'empty'
+  await page.reload()
+  await expect(page.getByText('Hệ thống chưa có dữ liệu để thống kê.', { exact: true })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Quản lý người dùng' })).toBeVisible()
+})
+
+test('FINAL Dashboard: lỗi tải, thử lại và giữ dữ liệu sau khi retry', async ({ page }, testInfo) => {
+  await setSession(page, 'ADMIN')
+  let mode = 'error'
+  let statsCalls = 0
+
+  await page.route('**/api/admin/stats', async (route) => {
+    statsCalls += 1
+    if (mode === 'error') {
+      return route.fulfill({
+        status: 500,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          success: false,
+          error: { code: 'INTERNAL_ERROR', message: 'FINAL dashboard failed' },
+        }),
+      })
+    }
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ success: true, data: dashboardStats() }),
+    })
+  })
+
+  await page.goto('/admin')
+  await expect(page.getByText('Không thể tải thống kê quản trị', { exact: true })).toBeVisible()
+  await expect(page.getByText('FINAL dashboard failed')).toBeVisible()
+  await page.screenshot({ path: testInfo.outputPath('admin-dashboard-error.png'), fullPage: true })
+
+  mode = 'data'
+  await page.getByRole('button', { name: 'Thử lại' }).click()
+  await expect.poll(() => statsCalls).toBe(2)
+  await expect(page.getByText('128', { exact: true })).toBeVisible()
+  await expect(page.getByText('Không thể tải thống kê quản trị', { exact: true })).toHaveCount(0)
+})
+
+const e2eProvinces = [
+  { TT_MA: 'CT', TT_TEN: 'Cần Thơ' },
+  { TT_MA: 'ST', TT_TEN: 'Sóc Trăng' },
+]
+
+const e2eDestinations = {
+  CT: {
+    DD_MA: 'DD-CT',
+    DD_TEN: 'Chợ nổi Cái Răng',
+    DD_DIA_CHI: 'Ninh Kiều, Cần Thơ',
+    TT_TEN: 'Cần Thơ',
+    LDD_TEN: 'Chợ',
+    DD_CHI_PHI_THAM_KHAO: 10000,
+  },
+  ST: {
+    DD_MA: 'DD-ST',
+    DD_TEN: 'Chùa Dơi',
+    DD_DIA_CHI: 'Mỹ Xuyên, Sóc Trăng',
+    TT_TEN: 'Sóc Trăng',
+    LDD_TEN: 'Tâm linh',
+    DD_CHI_PHI_THAM_KHAO: 15000,
+  },
+}
+
+const e2eSuggestion = {
+  soNgay: 2,
+  nhanXet: 'Lịch trình cân bằng giữa khám phá và nghỉ ngơi, phù hợp nhóm hai người.',
+  loTrinhTinhThanh: ['Cần Thơ', 'Sóc Trăng', 'Cần Thơ'],
+  lichTrinh: [
+    {
+      thuTu: 1,
+      nhanXet: 'Ngày đầu khám phá chợ nổi và ẩm thực địa phương.',
+      diaDiem: [{
+        maDiaDiem: 'DD-CT',
+        gioBatDau: '07:00',
+        gioKetThuc: '09:00',
+        lyDo: 'Buổi sáng mát mẻ, thuận đường.',
+      }],
+    },
+    {
+      thuTu: 2,
+      nhanXet: 'Ngày hai tham quan chùa Dơi và mua đặc sản địa phương.',
+      diaDiem: [{
+        maDiaDiem: 'DD-ST',
+        gioBatDau: '08:00',
+        gioKetThuc: '10:00',
+        lyDo: 'Thuận tuyến trở về Cần Thơ.',
+      }],
+    },
+  ],
+}
+
+const chooseProvince = async (page, fieldLabel, optionLabel) => {
+  const combobox = page.getByRole('combobox', { name: fieldLabel })
+  await combobox.click()
+  await combobox.fill(optionLabel)
+  await page.keyboard.press('Enter')
+}
+
+test('FINAL AI itinerary: tạo đề xuất từ form thật và hiển thị lịch trình', async ({ page }, testInfo) => {
+  await setSession(page, 'USER')
+  const suggestionBodies = []
+  const destinationCalls = []
+
+  await page.route('**/api/provinces', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ success: true, data: { provinces: e2eProvinces } }),
+  }))
+  await page.route('**/api/destinations?**', (route) => {
+    const url = new URL(route.request().url())
+    const provinceId = url.searchParams.get('provinceId')
+    destinationCalls.push(provinceId)
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        success: true,
+        data: {
+          destinations: e2eDestinations[provinceId] ? [e2eDestinations[provinceId]] : [],
+          pagination: { page: 1, pageSize: 100, totalItems: 1, totalPages: 1 },
+        },
+      }),
+    })
+  })
+  await page.route('**/api/ai/itineraries/suggestions', async (route) => {
+    suggestionBodies.push(route.request().postDataJSON())
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ success: true, data: e2eSuggestion }),
+    })
+  })
+
+  await page.goto('/itineraries/new')
+  await expect(page.getByRole('heading', { name: 'Tạo lịch trình cùng AI', level: 1 })).toBeVisible()
+  await page.getByRole('textbox', { name: 'Tên lịch trình' }).fill('FINAL E2E miền Tây')
+
+  await chooseProvince(page, 'Điểm đến', 'Cần Thơ')
+  await chooseProvince(page, 'Điểm đến', 'Sóc Trăng')
+  await page.keyboard.press('Escape')
+  await chooseProvince(page, 'Điểm đi', 'Cần Thơ')
+  await chooseProvince(page, 'Điểm về', 'Cần Thơ')
+
+  await page.getByRole('button', { name: 'Tạo lịch trình', exact: true }).click()
+  await expect(page.getByText('Ngày 1', { exact: true }).first()).toBeVisible()
+  await expect(page.getByText('Ngày 2', { exact: true }).first()).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Chợ nổi Cái Răng' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Chùa Dơi' })).toBeVisible()
+  await expect(page.getByText('Nhận xét về trải nghiệm', { exact: true })).toBeVisible()
+  await expect(page.getByText('Phí tham quan đã biết: 50.000 đ')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Lưu lịch trình' })).toBeVisible()
+  await page.screenshot({ path: testInfo.outputPath('ai-itinerary-suggestion.png'), fullPage: true })
+
+  expect(suggestionBodies).toHaveLength(1)
+  expect(suggestionBodies[0]).toMatchObject({
+    tinhThanhIds: ['CT', 'ST'],
+    diemXuatPhatTinhThanhId: 'CT',
+    diemKetThucTinhThanhId: 'CT',
+    soNgay: 2,
+    soNguoi: 2,
+  })
+  expect(destinationCalls.sort()).toEqual(['CT', 'ST'])
+})

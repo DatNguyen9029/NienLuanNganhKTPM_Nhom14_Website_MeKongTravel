@@ -63,7 +63,11 @@ Từ thư mục `frontend`:
 npm test
 npm run lint
 npm run build
+npx playwright install chromium   # lần đầu
+npm run test:e2e:t50
 ```
+
+E2E chạy 21 kịch bản trên Chromium với API mock nội bộ, gồm Dashboard Admin (loading, số liệu thật, làm mới, lỗi/retry, empty state) và tạo lịch trình AI từ form; không cần MySQL hay backend thật.
 
 Từ thư mục `backend`:
 
