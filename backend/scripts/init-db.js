@@ -2,7 +2,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const mysql = require("mysql2/promise");
 require("dotenv").config();
-const { migrateItineraryRouteEndpoints } = require("./migrate-itinerary-route-endpoints");
+const { runMigrations } = require("./migrate-db");
 
 const dbName = process.env.DB_NAME || "dulich_dbsc";
 
@@ -27,7 +27,7 @@ const run = async () => {
 
     const schema = await fs.readFile(path.join(__dirname, "..", "database", "schema.sql"), "utf8");
     await connection.query(schema);
-    await migrateItineraryRouteEndpoints(connection);
+    await runMigrations(connection);
     console.log(`✅ Đã khởi tạo/cập nhật schema cho database ${dbName}`);
   } finally {
     await connection.end();

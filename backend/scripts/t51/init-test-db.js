@@ -7,7 +7,7 @@ const envPath = path.join(backendRoot, ".env.test.local");
 
 require("dotenv").config({ path: envPath });
 
-const { migrateItineraryRouteEndpoints } = require("../migrate-itinerary-route-endpoints");
+const { runMigrations } = require("../migrate-db");
 
 const shouldReset = process.argv.includes("--reset");
 const databaseName = process.env.T51_DB_NAME || "";
@@ -68,7 +68,7 @@ const run = async () => {
 
     const schema = await fs.readFile(path.join(backendRoot, "database", "schema.sql"), "utf8");
     await connection.query(schema);
-    await migrateItineraryRouteEndpoints(connection);
+    await runMigrations(connection);
 
     console.log(`✅ Schema T51 sẵn sàng trong ${databaseName}.`);
     console.log("   Chạy test: npm run test:integration:t51");

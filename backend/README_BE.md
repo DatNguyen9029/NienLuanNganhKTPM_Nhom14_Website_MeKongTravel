@@ -13,6 +13,8 @@ npm run db:seed
 npm start
 ```
 
+Với database đã có dữ liệu, không chạy lại `db:seed`. Sau khi cập nhật code có thay đổi schema, chạy `npm run db:migrate` (xem mục Database và kiểm thử).
+
 Tạo hai tài khoản demo chỉ trên môi trường local: đặt `ALLOW_LOCAL_DEMO_SEED=true`, `DEMO_USER_PASSWORD` và `DEMO_ADMIN_PASSWORD` trong shell (mật khẩu 8–72 ký tự, có chữ và số), sau đó chạy `npm run db:seed:demo`. Lệnh không có mật khẩu mặc định, không in mật khẩu và từ chối chạy với `NODE_ENV=production`.
 
 Server mặc định: `http://localhost:3000`. Dùng `npm run dev` để chạy chế độ watch; `GET /api/health` kiểm tra server.
@@ -119,7 +121,15 @@ Mỗi bảng dùng một câu aggregate có điều kiện trên các cột tr�
 
 ## Database và kiểm thử
 
-`database/schema.sql` định nghĩa các bảng nghiệp vụ, bao gồm thư viện ảnh phụ địa điểm. `npm run db:init` tạo database theo `DB_NAME` và khởi tạo/cập nhật schema; `npm run db:seed` nạp dữ liệu demo (13 khu vực theo tỉnh cũ, 7 loại, 37 địa điểm; có thể chạy lại). Bảng `TINH_THANH` cố ý giữ 13 tỉnh ĐBSCL trước sắp xếp 1/7/2025 làm khu vực du lịch: du khách vẫn quen gọi theo tỉnh cũ, và AI ước tính đường đi theo đơn vị nhỏ này chính xác hơn 5 tỉnh mới. `TT_MO_TA` ghi rõ mỗi khu vực nay thuộc tỉnh/thành nào.
+`database/schema.sql` định nghĩa các bảng nghiệp vụ, bao gồm thư viện ảnh phụ địa điểm. `npm run db:init` tạo database theo `DB_NAME`, chạy schema và toàn bộ migration; `npm run db:seed` nạp dữ liệu demo (13 khu vực theo tỉnh cũ, 7 loại, 37 địa điểm; có thể chạy lại). Bảng `TINH_THANH` cố ý giữ 13 tỉnh ĐBSCL trước sắp xếp 1/7/2025 làm khu vực du lịch: du khách vẫn quen gọi theo tỉnh cũ, và AI ước tính đường đi theo đơn vị nhỏ này chính xác hơn 5 tỉnh mới. `TT_MO_TA` ghi rõ mỗi khu vực nay thuộc tỉnh/thành nào.
+
+Mỗi migration nằm trong `database/migrations/NNN-ten-migration.js` và export `{ id, description, up(connection) }`. Runner `scripts/migrate-db.js` tạo bảng `SCHEMA_MIGRATIONS`, bỏ qua migration đã chạy và ghi version sau khi hoàn tất; migration phải idempotent vì MySQL tự commit DDL. Server **không** tự chạy migration lúc khởi động. Sau khi `git pull` có thay đổi schema, chạy:
+
+```powershell
+npm run db:migrate:status   # xem migration đã chạy/còn chờ
+npm run db:migrate:dry-run  # liệt kê mà không thay đổi DB
+npm run db:migrate          # áp dụng migration còn thiếu
+```
 
 ```powershell
 npm test

@@ -2,7 +2,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const mysql = require("mysql2/promise");
 require("dotenv").config();
-const { migrateItineraryRouteEndpoints } = require("../migrate-itinerary-route-endpoints");
+const { runMigrations } = require("../migrate-db");
 
 const {
   TEST_DATABASE_NAME,
@@ -44,7 +44,7 @@ const run = async () => {
       "utf8",
     );
     await connection.query(schema);
-    await migrateItineraryRouteEndpoints(connection);
+    await runMigrations(connection);
 
     console.log(`Initialized official schema in ${TEST_DATABASE_NAME}`);
   } finally {
