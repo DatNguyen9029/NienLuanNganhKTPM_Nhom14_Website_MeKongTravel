@@ -143,7 +143,8 @@ describe("AI Itinerary Validation", () => {
     assert.strictEqual(result.soNgay, 2);
     assert.strictEqual(result.lichTrinh.length, 2);
     assert.strictEqual(result.nhanXet, validOutput.nhanXet);
-    assert.deepStrictEqual(Object.keys(result).sort(), ["lichTrinh", "loTrinhTinhThanh", "nhanXet", "soNgay", "tinhThanhBoQua"]);
+    assert.match(result.deXuatMa, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    assert.deepStrictEqual(Object.keys(result).sort(), ["deXuatMa", "lichTrinh", "loTrinhTinhThanh", "nhanXet", "soNgay", "tinhThanhBoQua"]);
     assert.deepStrictEqual(result.tinhThanhBoQua, []);
   });
 

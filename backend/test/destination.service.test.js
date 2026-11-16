@@ -170,6 +170,64 @@ test("cập nhật chỉ kiểm tra trùng tên khi đổi tên hoặc tỉnh/th
   await assert.rejects(service.update("missing", { ten: "Tên mới" }), (error) => error.statusCode === 404);
 });
 
+test("trùng tên địa điểm trả kèm existingId để frontend mở bản ghi đã có", async () => {
+  const { transaction } = fakeTransaction();
+  const service = createDestinationService({
+    destinationRepository: {
+      findDuplicateName: async () => ({
+        DD_MA: "dd-existing",
+        DD_TEN: "Bến Ninh Kiều",
+        DD_TRANG_THAI: "HOAT_DONG",
+      }),
+    },
+    destinationTypeRepository: typeRepository,
+    provinceRepository,
+    transaction,
+  });
+
+  await assert.rejects(
+    service.create({ ten: "Bến Ninh Kiều", loaiMa: "type-1", tinhThanhMa: "province-1" }),
+    (error) => (
+      error.code === "DESTINATION_EXISTS"
+      && error.statusCode === 409
+      && error.details[0].field === "ten"
+      && error.details[0].existingId === "dd-existing"
+    ),
+  );
+});
+
+test("đua tạo địa điểm: ER_DUP_ENTRY sau pre-check vẫn trả 409 nghiệp vụ", async () => {
+  const { transaction } = fakeTransaction();
+  const lookups = [];
+  const duplicateError = Object.assign(
+    new Error("Duplicate entry 'Bến Ninh Kiều' for key 'DIA_DIEM.UQ_DD_TT_TEN'"),
+    { code: "ER_DUP_ENTRY", errno: 1062 },
+  );
+  const service = createDestinationService({
+    destinationRepository: {
+      findDuplicateName: async (criteria) => {
+        lookups.push(criteria);
+        return criteria.forUpdate === false
+          ? { DD_MA: "dd-winner", DD_TEN: "Bến Ninh Kiều", DD_TRANG_THAI: "HOAT_DONG" }
+          : null;
+      },
+      create: async () => {
+        throw duplicateError;
+      },
+    },
+    destinationTypeRepository: typeRepository,
+    provinceRepository,
+    transaction,
+  });
+
+  await assert.rejects(
+    service.create({ ten: "Bến Ninh Kiều", loaiMa: "type-1", tinhThanhMa: "province-1" }),
+    (error) => error.code === "DESTINATION_EXISTS" && error.details[0].existingId === "dd-winner",
+  );
+  assert.equal(lookups.length, 2);
+  assert.equal(lookups[1].forUpdate, false);
+});
+
 test("mở lại địa điểm công khai gửi thông báo tới User trong cùng transaction", async () => {
   const { connection, transaction } = fakeTransaction();
   const notifications = [];

@@ -2,6 +2,7 @@ const crypto = require("node:crypto");
 
 const AppError = require("../utils/app-error");
 const withTransaction = require("../utils/transaction");
+const { getConstraintName, isDuplicateEntry } = require("../utils/db-errors");
 const itineraryRepository = require("../repositories/itinerary.repository");
 const defaultNotificationRepository = require("../repositories/notification.repository");
 
@@ -202,6 +203,48 @@ const createItineraryService = ({
     const ngayLichTrinh = [...daysById.values()];
     return { ...lichTrinh, tinhThanh, route, ngayLichTrinh };
   };
+  const buildNameConflictError = (existing) => {
+    const detail = { field: "ten", message: "Tên lịch trình đã được sử dụng" };
+    if (existing?.LT_MA) detail.existingId = existing.LT_MA;
+    return new AppError("Tên lịch trình đã tồn tại", 409, "ITINERARY_NAME_EXISTS", [detail]);
+  };
+
+  const buildProposalSavedError = (existing) => {
+    const detail = {
+      field: "deXuatMa",
+      message: "Đề xuất AI này đã được lưu thành lịch trình",
+    };
+    if (existing?.LT_MA) detail.existingId = existing.LT_MA;
+    return new AppError(
+      "Đề xuất AI này đã được lưu thành lịch trình",
+      409,
+      "DE_XUAT_DA_LUU",
+      [detail],
+    );
+  };
+
+  // Unique index là nguồn xác thực cuối cùng cho tên lịch trình và mã đề xuất AI.
+  // Truy vấn lại sau rollback để trả về bản ghi đã thắng cuộc đua.
+  const mapWriteError = async (error, { ten, ndMa, ltMa = null, deXuatMa }) => {
+    if (!isDuplicateEntry(error)) throw error;
+
+    const constraint = getConstraintName(error);
+    if (constraint === "LT_DE_XUAT_MA") {
+      throw buildProposalSavedError(await itineraryRepository.findByDeXuatMa(deXuatMa).catch(() => null));
+    }
+    if (deXuatMa) {
+      const existingProposal = await itineraryRepository.findByDeXuatMa(deXuatMa).catch(() => null);
+      if (existingProposal) throw buildProposalSavedError(existingProposal);
+    }
+    if (ten !== undefined) {
+      const existingName = await itineraryRepository
+        .findNameConflict(ten, ndMa, ltMa)
+        .catch(() => null);
+      if (existingName) throw buildNameConflictError(existingName);
+    }
+    throw error;
+  };
+
   return {
     async createItinerary(ndMa, input) {
       const {
@@ -238,61 +281,60 @@ const createItineraryService = ({
         ]);
       }
 
-      return await transaction(async (connection) => {
-        if (await itineraryRepository.existsNameByUser(ten, ndMa, null, connection)) {
-          throw new AppError("Tên lịch trình đã tồn tại", 409, "ITINERARY_NAME_EXISTS", [
-            { field: "ten", message: "Tên lịch trình đã được sử dụng" },
-          ]);
-        }
-        if (deXuatMa) {
-          const exists = await itineraryRepository.existsDeXuatMa(deXuatMa, connection);
-          if (exists) {
-            throw new AppError("Đề xuất AI này đã được lưu thành lịch trình", 409, "DE_XUAT_DA_LUU");
+      try {
+        return await transaction(async (connection) => {
+          const existingName = await itineraryRepository.findNameConflict(ten, ndMa, null, connection);
+          if (existingName) throw buildNameConflictError(existingName);
+          if (deXuatMa) {
+            const existingProposal = await itineraryRepository.findByDeXuatMa(deXuatMa, connection);
+            if (existingProposal) throw buildProposalSavedError(existingProposal);
           }
-        }
-        await assertDiaDiemActive(allDiaDiemMa, connection);
+          await assertDiaDiemActive(allDiaDiemMa, connection);
 
-        const lichTrinh = await itineraryRepository.createLichTrinh(
-          {
-            ten,
-            soNgay,
-            nganSach,
-            deXuatMa,
-            ndMa,
-            diemXuatPhatTinhThanhId,
-            diemKetThucTinhThanhId,
-            gioKhoiHanh,
-            gioVeMuonNhat,
-          },
-          connection,
-        );
+          const lichTrinh = await itineraryRepository.createLichTrinh(
+            {
+              ten,
+              soNgay,
+              nganSach,
+              deXuatMa,
+              ndMa,
+              diemXuatPhatTinhThanhId,
+              diemKetThucTinhThanhId,
+              gioKhoiHanh,
+              gioVeMuonNhat,
+            },
+            connection,
+          );
 
-        for (const ttMa of tinhThanhIds) {
-          await itineraryRepository.createLichTrinhTinhThanh(lichTrinh.LT_MA, ttMa, connection);
-        }
-
-        for (const nl of ngayLichTrinh) {
-          const nltMa = crypto.randomUUID();
-          await itineraryRepository.createNgayLichTrinh(nltMa, lichTrinh.LT_MA, nl.soThuTu, connection);
-          let thuTu = 0;
-          for (const dtq of nl.diemThamQuan) {
-            thuTu += 1;
-            const dtqMa = crypto.randomUUID();
-            await itineraryRepository.createDiemThamQuan(
-              dtqMa, nltMa, dtq.diaDiemMa, thuTu, dtq.gioBatDau, dtq.gioKetThuc, dtq.lyDo, connection,
-            );
+          for (const ttMa of tinhThanhIds) {
+            await itineraryRepository.createLichTrinhTinhThanh(lichTrinh.LT_MA, ttMa, connection);
           }
-        }
 
-        await notificationRepository.create({
-          recipientUserId: ndMa,
-          type: "ITINERARY",
-          title: "Lịch trình đã được lưu",
-          message: `Lịch trình “${ten}” đã được lưu vào tài khoản của bạn.`,
-          url: `/itineraries/${lichTrinh.LT_MA}`,
-        }, connection);
-        return buildItineraryDetail(lichTrinh.LT_MA, connection);
-      });
+          for (const nl of ngayLichTrinh) {
+            const nltMa = crypto.randomUUID();
+            await itineraryRepository.createNgayLichTrinh(nltMa, lichTrinh.LT_MA, nl.soThuTu, connection);
+            let thuTu = 0;
+            for (const dtq of nl.diemThamQuan) {
+              thuTu += 1;
+              const dtqMa = crypto.randomUUID();
+              await itineraryRepository.createDiemThamQuan(
+                dtqMa, nltMa, dtq.diaDiemMa, thuTu, dtq.gioBatDau, dtq.gioKetThuc, dtq.lyDo, connection,
+              );
+            }
+          }
+
+          await notificationRepository.create({
+            recipientUserId: ndMa,
+            type: "ITINERARY",
+            title: "Lịch trình đã được lưu",
+            message: `Lịch trình “${ten}” đã được lưu vào tài khoản của bạn.`,
+            url: `/itineraries/${lichTrinh.LT_MA}`,
+          }, connection);
+          return buildItineraryDetail(lichTrinh.LT_MA, connection);
+        });
+      } catch (error) {
+        throw await mapWriteError(error, { ten, ndMa, deXuatMa });
+      }
     },
 
     async getItineraries(ndMa) {
@@ -395,63 +437,66 @@ const createItineraryService = ({
         }
       }
 
-      return await transaction(async (connection) => {
-        if (ten !== undefined && await itineraryRepository.existsNameByUser(ten, ndMa, ltMa, connection)) {
-          throw new AppError("Tên lịch trình đã tồn tại", 409, "ITINERARY_NAME_EXISTS", [
-            { field: "ten", message: "Tên lịch trình đã được sử dụng" },
-          ]);
-        }
-        if (effectiveNgayLichTrinh) {
-          await assertDiaDiemActive(allDiaDiemMa, connection);
-        }
-
-        const itineraryMetadata = {
-          ten,
-          soNgay,
-          nganSach,
-        };
-        for (const field of [
-          "diemXuatPhatTinhThanhId",
-          "diemKetThucTinhThanhId",
-          "gioKhoiHanh",
-          "gioVeMuonNhat",
-        ]) {
-          if (input[field] !== undefined) itineraryMetadata[field] = input[field];
-        }
-        await itineraryRepository.updateLichTrinh(ltMa, itineraryMetadata, connection);
-
-        if (tinhThanhIds !== undefined) {
-          await itineraryRepository.deleteLichTrinhTinhThanhByLtMa(ltMa, connection);
-          for (const ttMa of tinhThanhIds) {
-            await itineraryRepository.createLichTrinhTinhThanh(ltMa, ttMa, connection);
+      try {
+        return await transaction(async (connection) => {
+          if (ten !== undefined) {
+            const existingName = await itineraryRepository.findNameConflict(ten, ndMa, ltMa, connection);
+            if (existingName) throw buildNameConflictError(existingName);
           }
-        }
+          if (effectiveNgayLichTrinh) {
+            await assertDiaDiemActive(allDiaDiemMa, connection);
+          }
 
-        if (effectiveNgayLichTrinh) {
-          await itineraryRepository.deleteNgayLichTrinhByLtMa(ltMa, connection);
-          for (const nl of effectiveNgayLichTrinh) {
-            const nltMa = crypto.randomUUID();
-            await itineraryRepository.createNgayLichTrinh(nltMa, ltMa, nl.soThuTu, connection);
-            let thuTu = 0;
-            for (const dtq of nl.diemThamQuan) {
-              thuTu += 1;
-              const dtqMa = crypto.randomUUID();
-              await itineraryRepository.createDiemThamQuan(
-                dtqMa, nltMa, dtq.diaDiemMa, thuTu, dtq.gioBatDau, dtq.gioKetThuc, dtq.lyDo, connection,
-              );
+          const itineraryMetadata = {
+            ten,
+            soNgay,
+            nganSach,
+          };
+          for (const field of [
+            "diemXuatPhatTinhThanhId",
+            "diemKetThucTinhThanhId",
+            "gioKhoiHanh",
+            "gioVeMuonNhat",
+          ]) {
+            if (input[field] !== undefined) itineraryMetadata[field] = input[field];
+          }
+          await itineraryRepository.updateLichTrinh(ltMa, itineraryMetadata, connection);
+
+          if (tinhThanhIds !== undefined) {
+            await itineraryRepository.deleteLichTrinhTinhThanhByLtMa(ltMa, connection);
+            for (const ttMa of tinhThanhIds) {
+              await itineraryRepository.createLichTrinhTinhThanh(ltMa, ttMa, connection);
             }
           }
-        }
 
-        await notificationRepository.create({
-          recipientUserId: ndMa,
-          type: "ITINERARY",
-          title: "Lịch trình đã được cập nhật",
-          message: `Lịch trình “${ten ?? existing.LT_TEN}” đã được cập nhật.`,
-          url: `/itineraries/${ltMa}`,
-        }, connection);
-        return buildItineraryDetail(ltMa, connection);
-      });
+          if (effectiveNgayLichTrinh) {
+            await itineraryRepository.deleteNgayLichTrinhByLtMa(ltMa, connection);
+            for (const nl of effectiveNgayLichTrinh) {
+              const nltMa = crypto.randomUUID();
+              await itineraryRepository.createNgayLichTrinh(nltMa, ltMa, nl.soThuTu, connection);
+              let thuTu = 0;
+              for (const dtq of nl.diemThamQuan) {
+                thuTu += 1;
+                const dtqMa = crypto.randomUUID();
+                await itineraryRepository.createDiemThamQuan(
+                  dtqMa, nltMa, dtq.diaDiemMa, thuTu, dtq.gioBatDau, dtq.gioKetThuc, dtq.lyDo, connection,
+                );
+              }
+            }
+          }
+
+          await notificationRepository.create({
+            recipientUserId: ndMa,
+            type: "ITINERARY",
+            title: "Lịch trình đã được cập nhật",
+            message: `Lịch trình “${ten ?? existing.LT_TEN}” đã được cập nhật.`,
+            url: `/itineraries/${ltMa}`,
+          }, connection);
+          return buildItineraryDetail(ltMa, connection);
+        });
+      } catch (error) {
+        throw await mapWriteError(error, { ten, ndMa, ltMa });
+      }
     },
   };
 };

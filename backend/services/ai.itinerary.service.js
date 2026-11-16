@@ -1,3 +1,5 @@
+const crypto = require("node:crypto");
+
 const AppError = require("../utils/app-error");
 const {
   callGemini,
@@ -1260,6 +1262,7 @@ const createAIItineraryService = ({
           selectedProvinceNames,
         );
         const result = {
+          deXuatMa: crypto.randomUUID(),
           soNgay: parsed.soNgay,
           nhanXet: parsed.nhanXet.trim(),
           lichTrinh: parsed.lichTrinh,

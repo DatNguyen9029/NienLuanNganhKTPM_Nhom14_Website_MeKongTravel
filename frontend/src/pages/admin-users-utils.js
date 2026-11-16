@@ -1,4 +1,5 @@
 import { formatVietnamDate } from '../lib/date-time.js'
+import { createMutationLock } from '../lib/mutation-lock.js'
 
 export const DEFAULT_ADMIN_USERS_PAGE_SIZE = 20
 export const MAX_ADMIN_USERS_PAGE_SIZE = 100
@@ -132,23 +133,7 @@ export function createLatestRequestTracker() {
   }
 }
 
-export function createMutationLock() {
-  const activeKeys = new Set()
-  return {
-    acquire(key) {
-      const normalizedKey = normalizeUserId(key)
-      if (!normalizedKey || activeKeys.has(normalizedKey)) return false
-      activeKeys.add(normalizedKey)
-      return true
-    },
-    release(key) {
-      activeKeys.delete(normalizeUserId(key))
-    },
-    has(key) {
-      return activeKeys.has(normalizeUserId(key))
-    },
-  }
-}
+export { createMutationLock }
 
 export async function fetchAdminUsers(client, query, { signal } = {}) {
   const config = { params: buildAdminUsersParams(query) }

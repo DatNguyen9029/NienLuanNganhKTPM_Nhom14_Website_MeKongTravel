@@ -14,6 +14,7 @@ import {
   buildCreateItineraryPayload,
   estimateItineraryCost,
   getItineraryBudgetStatus,
+  getItinerarySaveFeedback,
   getSuggestionErrorMessage,
   isValidItinerarySuggestion,
   MAX_INTERESTS,
@@ -22,6 +23,7 @@ import {
   DEFAULT_RETURN_TIME,
   toSuggestionRequest,
 } from './itinerary-utils'
+import { createMutationLock } from '../../lib/mutation-lock'
 import './Itineraries.css'
 import useCountUp from '../../hooks/useCountUp'
 const interestOptions = [
@@ -94,6 +96,7 @@ export default function ItineraryCreatePage() {
   const [returnDraft] = useState(() => readReturnDraft(location))
   const resultRef = useRef(null)
   const scrollOnResultRef = useRef(false)
+  const saveLockRef = useRef(createMutationLock())
   const [provinces, setProvinces] = useState([])
   const [provinceError, setProvinceError] = useState(null)
   const [loadingProvinces, setLoadingProvinces] = useState(true)
@@ -198,6 +201,8 @@ export default function ItineraryCreatePage() {
 
   const save = async () => {
     if (!request || !suggestion) return
+    // Khóa ref chặn double-click/Enter trước khi React kịp disable nút.
+    if (!saveLockRef.current.acquire('create')) return
     setSaving(true)
     setError(null)
     try {
@@ -207,8 +212,14 @@ export default function ItineraryCreatePage() {
       if (!id) throw new Error('Backend chưa trả mã lịch trình đã lưu. Vui lòng tải lại danh sách trước khi thử lại.')
       navigate(`/itineraries/${encodeURIComponent(id)}`)
     } catch (saveError) {
-      setError(saveError?.message || 'Không thể lưu lịch trình. Vui lòng thử lại.')
+      const feedback = getItinerarySaveFeedback(saveError)
+      if (feedback.existingId) {
+        navigate(`/itineraries/${encodeURIComponent(feedback.existingId)}`, { replace: true })
+        return
+      }
+      setError(feedback.message)
     } finally {
+      saveLockRef.current.release('create')
       setSaving(false)
     }
   }

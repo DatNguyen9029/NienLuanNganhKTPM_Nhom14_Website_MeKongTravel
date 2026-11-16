@@ -7,6 +7,7 @@ import {
   getItineraryBudgetStatus,
   formatItineraryBudget,
   formatItineraryDate,
+  getItinerarySaveFeedback,
   getSuggestionErrorMessage,
   isValidItinerarySuggestion,
   mapSuggestionDays,
@@ -147,11 +148,11 @@ test('đề xuất không được lặp cùng một địa điểm ở các ng�
   assert.equal(isValidItinerarySuggestion(repeatedSuggestion, 2), false)
 })
 
-test('T38: chỉ tạo payload lưu khi có đề xuất đầy đủ và không tự gửi deXuatMa', () => {
+test('T38: chỉ tạo payload lưu khi có đề xuất đầy đủ và gửi kèm deXuatMa', () => {
   assert.deepEqual(buildCreateItineraryPayload({
     title: '  Một ngày Cần Thơ ',
     request,
-    suggestion,
+    suggestion: { ...suggestion, deXuatMa: 'de-xuat-1' },
   }), {
     ten: 'Một ngày Cần Thơ',
     soNgay: 1,
@@ -161,6 +162,7 @@ test('T38: chỉ tạo payload lưu khi có đề xuất đầy đủ và không
     diemKetThucTinhThanhId: 'province-end',
     gioKhoiHanh: '06:00',
     gioVeMuonNhat: '21:30',
+    deXuatMa: 'de-xuat-1',
     ngayLichTrinh: [{
       soThuTu: 1,
       diemThamQuan: [{
@@ -171,6 +173,12 @@ test('T38: chỉ tạo payload lưu khi có đề xuất đầy đủ và không
       }],
     }],
   })
+  const withoutProposalId = buildCreateItineraryPayload({
+    title: 'Không mã đề xuất',
+    request,
+    suggestion: { ...suggestion, deXuatMa: '   ' },
+  })
+  assert.equal(Object.hasOwn(withoutProposalId, 'deXuatMa'), false)
   assert.throws(() => buildCreateItineraryPayload({
     title: 'Thiếu ngày',
     request: { ...request, soNgay: 2 },
@@ -472,6 +480,30 @@ test('payload lưu lịch không gửi metadata tự điều chỉnh của backe
   })
 
   assert.equal(Object.hasOwn(payload, 'dieuChinhTuDong'), false)
+})
+
+test('phản hồi lưu đề xuất đã lưu trước đó trả mã lịch trình cũ để mở lại', () => {
+  assert.deepEqual(getItinerarySaveFeedback({
+    code: 'DE_XUAT_DA_LUU',
+    message: 'Đề xuất AI này đã được lưu thành lịch trình',
+    details: [{ field: 'deXuatMa', existingId: 'lt-1' }],
+  }), {
+    message: 'Đề xuất AI này đã được lưu trước đó. Đang mở lịch trình đã lưu.',
+    existingId: 'lt-1',
+  })
+
+  assert.deepEqual(getItinerarySaveFeedback({
+    code: 'ITINERARY_NAME_EXISTS',
+    details: [{ field: 'ten', existingId: 'lt-2' }],
+  }), {
+    message: 'Tên lịch trình này đã được dùng cho một lịch trình khác. Hãy đổi tên rồi lưu lại.',
+    existingId: null,
+  })
+
+  assert.deepEqual(getItinerarySaveFeedback({ message: 'Mất kết nối' }), {
+    message: 'Mất kết nối',
+    existingId: null,
+  })
 })
 
 test('timeout tạo lịch đủ cho tối đa hai lần gọi AI', () => {

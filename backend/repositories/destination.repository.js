@@ -357,13 +357,15 @@ const countItineraries = async (destinationId) => {
   return Number(total);
 };
 
-const findDuplicateName = async ({ ten, tinhThanhMa, excludeId = null }, executor = db) => {
+const findDuplicateName = async (
+  { ten, tinhThanhMa, excludeId = null, forUpdate = true },
+  executor = db,
+) => {
   const [rows] = await executor.execute(
     `SELECT DD_MA, DD_TEN, DD_TRANG_THAI
        FROM DIA_DIEM
       WHERE DD_TEN = ? AND TT_MA = ? AND (? IS NULL OR DD_MA <> ?)
-      LIMIT 1
-      FOR UPDATE`,
+      LIMIT 1${forUpdate ? "\n      FOR UPDATE" : ""}`,
     [ten, tinhThanhMa, excludeId, excludeId],
   );
   return rows[0] || null;

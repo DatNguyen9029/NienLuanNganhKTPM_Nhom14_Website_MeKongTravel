@@ -6,6 +6,7 @@ const defaultImageStorage = require("../utils/destination-image");
 const defaultNotificationRepository = require("../repositories/notification.repository");
 const { detectDestinationImageType, getStoredNameFromUrl } = require("../utils/destination-image");
 const { DESTINATION_IMAGE_PUBLIC_PATH } = require("../config/destination-image");
+const { isDuplicateEntry } = require("../utils/db-errors");
 const AppError = require("../utils/app-error");
 
 const ACTIVE = "HOAT_DONG";
@@ -70,16 +71,27 @@ const createDestinationService = ({
 
   const assertUniqueName = async (criteria, connection) => {
     const duplicate = await destinationRepository.findDuplicateName(criteria, connection);
-    if (duplicate) {
-      throw new AppError(
-        `Tỉnh/thành này đã có địa điểm "${duplicate.DD_TEN}"${duplicate.DD_TRANG_THAI === HIDDEN ? " (đang ẩn)" : ""}`,
-        409,
-        "DESTINATION_EXISTS",
-      );
-    }
+    if (duplicate) throw buildDuplicateError(duplicate, criteria);
   };
 
-  const rethrowReferenceError = (error) => {
+  const buildDuplicateError = (duplicate, { ten }) => {
+    const name = duplicate?.DD_TEN || ten;
+    const hiddenSuffix = duplicate?.DD_TRANG_THAI === HIDDEN ? " (đang ẩn)" : "";
+    const message = `Tỉnh/thành này đã có địa điểm "${name}"${hiddenSuffix}`;
+    const detail = { field: "ten", message };
+    if (duplicate?.DD_MA) detail.existingId = duplicate.DD_MA;
+    return new AppError(message, 409, "DESTINATION_EXISTS", [detail]);
+  };
+
+  // Unique index là nguồn xác thực cuối cùng. Khi hai request vượt qua bước kiểm tra
+  // trước đó cùng lúc, request thua nhận ER_DUP_ENTRY và được đổi thành 409 nghiệp vụ.
+  const mapWriteError = async (error, criteria) => {
+    if (isDuplicateEntry(error)) {
+      const duplicate = await destinationRepository
+        .findDuplicateName({ ...criteria, forUpdate: false })
+        .catch(() => null);
+      throw buildDuplicateError(duplicate, criteria);
+    }
     if (error.code === "ER_NO_REFERENCED_ROW_2" || error.code === "ER_NO_REFERENCED_ROW") {
       throw new AppError("Loại địa điểm hoặc tỉnh/thành không tồn tại", 400, "VALIDATION_ERROR");
     }
@@ -141,7 +153,7 @@ const createDestinationService = ({
           return destination;
         });
       } catch (error) {
-        return rethrowReferenceError(error);
+        return mapWriteError(error, { ten: data.ten, tinhThanhMa: data.tinhThanhMa });
       }
     },
 
@@ -177,7 +189,7 @@ const createDestinationService = ({
           return destination;
         });
       } catch (error) {
-        return rethrowReferenceError(error);
+        return mapWriteError(error, { ten, tinhThanhMa });
       }
       // Đổi/xóa đường dẫn ảnh thì dọn tệp ảnh đã upload trước đó.
       if (data.hinhAnhUrl !== undefined) await removeReplacedImage(existing.DD_HINH_ANH_URL, updated.DD_HINH_ANH_URL);

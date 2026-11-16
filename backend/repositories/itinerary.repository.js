@@ -57,14 +57,19 @@ const listByUser = async (ndMa, executor = db) => {
 };
 
 const existsDeXuatMa = async (deXuatMa, executor = db) => {
+  const existing = await findByDeXuatMa(deXuatMa, executor);
+  return Boolean(existing);
+};
+
+const findByDeXuatMa = async (deXuatMa, executor = db) => {
   const [rows] = await executor.execute(
     `SELECT LT_MA FROM LICH_TRINH WHERE LT_DE_XUAT_MA = ? LIMIT 1`,
     [deXuatMa],
   );
-  return rows.length > 0;
+  return rows[0] || null;
 };
 
-const existsNameByUser = async (ten, ndMa, excludeLtMa = null, executor = db) => {
+const findNameConflict = async (ten, ndMa, excludeLtMa = null, executor = db) => {
   const [rows] = excludeLtMa === null
     ? await executor.execute(
       `SELECT LT_MA FROM LICH_TRINH WHERE ND_MA = ? AND LT_TEN = ? LIMIT 1`,
@@ -74,7 +79,12 @@ const existsNameByUser = async (ten, ndMa, excludeLtMa = null, executor = db) =>
       `SELECT LT_MA FROM LICH_TRINH WHERE ND_MA = ? AND LT_TEN = ? AND LT_MA <> ? LIMIT 1`,
       [ndMa, ten, excludeLtMa],
     );
-  return rows.length > 0;
+  return rows[0] || null;
+};
+
+const existsNameByUser = async (ten, ndMa, excludeLtMa = null, executor = db) => {
+  const existing = await findNameConflict(ten, ndMa, excludeLtMa, executor);
+  return Boolean(existing);
 };
 
 const findTinhThanhByLtMa = async (ltMa, executor = db) => {
@@ -240,6 +250,8 @@ module.exports = {
   deleteByIdAndUser,
   listByUser,
   existsDeXuatMa,
+  findByDeXuatMa,
+  findNameConflict,
   existsNameByUser,
   findTinhThanhByLtMa,
   findTinhThanhByLtMas,
