@@ -56,7 +56,7 @@ npm run db:seed
 npm start
 ```
 
-Server **không** tự chạy migration lúc khởi động để tránh sửa schema ngoài ý muốn. Sau khi `git pull` có thay đổi database, chạy `npm run db:migrate` trong thư mục `backend` (xem `npm run db:migrate:status` và `npm run db:migrate:dry-run`). Với máy mới vẫn cần chạy `npm run db:init` để tạo database, bảng ban đầu và áp dụng toàn bộ migration. Migration `003_optimistic_concurrency` thêm cột phiên bản cho địa điểm, lịch trình, yêu cầu hỗ trợ và người dùng; sau khi frontend gửi `If-Match` ổn định mới đặt `REQUIRE_IF_MATCH=true` trong `backend/.env` để buộc kiểm tra phiên bản.
+Server **không** tự chạy migration lúc khởi động để tránh sửa schema ngoài ý muốn. Sau khi `git pull` có thay đổi database, chạy `npm run db:migrate` trong thư mục `backend` (xem `npm run db:migrate:status` và `npm run db:migrate:dry-run`). Với máy mới vẫn cần chạy `npm run db:init` để tạo database, bảng ban đầu và áp dụng toàn bộ migration. Migration `003_optimistic_concurrency` thêm cột phiên bản cho địa điểm, lịch trình, yêu cầu hỗ trợ và người dùng; migration `004_idempotency_keys` thêm bảng `IDEMPOTENCY_KEYS` chống tạo lặp khi gửi `Idempotency-Key`. Sau khi frontend gửi `If-Match` ổn định mới đặt `REQUIRE_IF_MATCH=true` trong `backend/.env` để buộc kiểm tra phiên bản.
 
 Backend mặc định chạy tại `http://localhost:3000`. Có thể kiểm tra trạng thái bằng `http://localhost:3000/api/health`.
 

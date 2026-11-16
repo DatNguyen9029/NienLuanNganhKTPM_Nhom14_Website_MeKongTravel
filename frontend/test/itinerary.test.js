@@ -504,6 +504,15 @@ test('phản hồi lưu đề xuất đã lưu trước đó trả mã lịch tr
     message: 'Mất kết nối',
     existingId: null,
   })
+
+  assert.deepEqual(getItinerarySaveFeedback({ kind: 'network', message: 'Mất kết nối' }), {
+    message: 'Kết nối bị gián đoạn khi lưu. Bấm lưu lại sẽ không tạo lịch trùng vì hệ thống trả lại kết quả của lần lưu trước.',
+    existingId: null,
+  })
+  assert.deepEqual(getItinerarySaveFeedback({ kind: 'timeout' }), {
+    message: 'Kết nối bị gián đoạn khi lưu. Bấm lưu lại sẽ không tạo lịch trùng vì hệ thống trả lại kết quả của lần lưu trước.',
+    existingId: null,
+  })
 })
 
 test('timeout tạo lịch đủ cho tối đa hai lần gọi AI', () => {

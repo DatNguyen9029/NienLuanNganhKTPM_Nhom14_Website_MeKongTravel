@@ -105,6 +105,12 @@ export function getItinerarySaveFeedback(error) {
       existingId: null,
     }
   }
+  if (['network', 'timeout', 'server'].includes(error?.kind)) {
+    return {
+      message: 'Kết nối bị gián đoạn khi lưu. Bấm lưu lại sẽ không tạo lịch trùng vì hệ thống trả lại kết quả của lần lưu trước.',
+      existingId: null,
+    }
+  }
   return {
     message: error?.message || 'Không thể lưu lịch trình. Vui lòng thử lại.',
     existingId: null,

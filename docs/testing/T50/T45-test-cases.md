@@ -213,6 +213,8 @@
 
 ## T50-45-11 – Cập nhật sang DA_XU_LY
 
+> **Cập nhật hành vi (16/11/2026):** Backend nay thực thi máy trạng thái nghiêm ngặt trong transaction khóa `FOR UPDATE`: `DANG_XU_LY` → `DA_XU_LY` hoặc `TU_CHOI` là bước hợp lệ duy nhất sang `DA_XU_LY`. Lệnh PATCH trực tiếp `CHO_XU_LY` → `DA_XU_LY` (như điều kiện run B6 lịch sử bên dưới) bị từ chối với `409 SUPPORT_STATUS_TRANSITION_INVALID` và không ghi history. Khi nghiệm thu lại, đi đúng hai bước: `T50-45-10` (`DANG_XU_LY`) rồi mới `T50-45-11`. Bằng chứng lịch sử B6 giữ nguyên để đối chiếu.
+
 - **Task/UC:** T45 / UC16.
 - **Priority:** P0.
 - **Mục tiêu:** Xác nhận hoàn tất yêu cầu và lưu nội dung xử lý.
