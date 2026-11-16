@@ -47,6 +47,7 @@ test("PATCH chỉ cập nhật tên lịch trình không yêu cầu tinhThanhIds
     findById: async () => ({ LT_MA: "itinerary-1", LT_TEN: "Tên mới", LT_SO_NGAY: 1 }),
     findTinhThanhByLtMa: async () => [],
     findDaysAndSpotsByItineraryId: async () => [],
+    lockById: async () => ({ LT_MA: "itinerary-1", ND_MA: "user-1", LT_PHIEN_BAN: 1 }),
     updateLichTrinh: async (ltMa, fields) => updatedFields.push({ ltMa, fields }),
   };
   const service = createItineraryService({
@@ -74,6 +75,7 @@ test("PATCH lưu đủ bốn trường tuyến đường khi thay đổi nơi đ
     findById: async () => ({ LT_MA: "itinerary-1", LT_TEN: "Tuyến mới", LT_SO_NGAY: 1 }),
     findTinhThanhByLtMa: async () => [],
     findDaysAndSpotsByItineraryId: async () => [],
+    lockById: async () => ({ LT_MA: "itinerary-1", ND_MA: "user-1", LT_PHIEN_BAN: 1 }),
     updateLichTrinh: async (ltMa, fields) => updates.push({ ltMa, fields }),
   };
   const service = createItineraryService({
@@ -111,7 +113,12 @@ test("PATCH thay thế toàn bộ tỉnh, ngày và điểm khi gửi các mản
     findNameConflict: async () => null,
     findByIdAndUser: async () => ({ LT_MA: "itinerary-1", LT_SO_NGAY: 3 }),
     findById: async () => ({ LT_MA: "itinerary-1", LT_TEN: "Cần Thơ 2 ngày", LT_SO_NGAY: 2 }),
-    findDiaDiemTrangThai: async () => ({ DD_TRANG_THAI: "HOAT_DONG" }),
+    lockById: async () => ({ LT_MA: "itinerary-1", ND_MA: "user-1", LT_PHIEN_BAN: 1 }),
+    lockDiaDiemStatusesByIds: async () => new Map([
+      ["destination-keep", { DD_MA: "destination-keep", DD_TRANG_THAI: "HOAT_DONG" }],
+      ["destination-add", { DD_MA: "destination-add", DD_TRANG_THAI: "HOAT_DONG" }],
+      ["destination-day-two", { DD_MA: "destination-day-two", DD_TRANG_THAI: "HOAT_DONG" }],
+    ]),
     updateLichTrinh: async (...args) => mutations.push(["updateItinerary", ...args]),
     deleteLichTrinhTinhThanhByLtMa: async (...args) => mutations.push(["deleteProvinces", ...args]),
     createLichTrinhTinhThanh: async (...args) => mutations.push(["createProvince", ...args]),
@@ -174,7 +181,9 @@ test("PATCH thay thế toàn bộ tỉnh, ngày và điểm khi gửi các mản
 test("không cho thêm địa điểm đã ngừng hoạt động vào lịch trình", async () => {
   const repository = {
     findNameConflict: async () => null,
-    findDiaDiemTrangThai: async () => ({ DD_TRANG_THAI: "NGUNG_SU_DUNG" }),
+    lockDiaDiemStatusesByIds: async () => new Map([
+      ["destination-1", { DD_MA: "destination-1", DD_TRANG_THAI: "NGUNG_SU_DUNG" }],
+    ]),
   };
   const service = createItineraryService({
     itineraryRepository: repository,
@@ -281,7 +290,9 @@ test("đua lưu đề xuất: ER_DUP_ENTRY trên LT_DE_XUAT_MA vẫn trả DE_XU
         proposalLookups += 1;
         return proposalLookups === 1 ? null : { LT_MA: "lt-winner" };
       },
-      findDiaDiemTrangThai: async () => ({ DD_TRANG_THAI: "HOAT_DONG" }),
+      lockDiaDiemStatusesByIds: async () => new Map([
+        ["destination-1", { DD_MA: "destination-1", DD_TRANG_THAI: "HOAT_DONG" }],
+      ]),
       createLichTrinh: async () => {
         throw duplicateError;
       },

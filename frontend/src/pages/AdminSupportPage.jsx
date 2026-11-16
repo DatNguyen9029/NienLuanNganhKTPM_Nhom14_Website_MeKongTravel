@@ -55,6 +55,7 @@ import {
   getAdminSupportActionLabel,
   getAdminSupportDownloadError,
   getAdminSupportStatusLabel,
+  getAllowedSupportTransitions,
   getLastAdminSupportPage,
   initialAdminSupportQuery,
   updateAdminSupportRequest,
@@ -651,14 +652,21 @@ export default function AdminSupportPage() {
                 disabled={updating}
                 onFinish={confirmUpdate}
               >
-                <Form.Item label="Trạng thái mới" name="trangThai">
+                <Form.Item
+                  label="Trạng thái mới"
+                  name="trangThai"
+                  extra={getAllowedSupportTransitions(detail.YCHT_TRANG_THAI).length === 0
+                    ? 'Yêu cầu đã kết thúc. Chỉ có thể thêm phản hồi, không thể đổi trạng thái.'
+                    : `Chỉ chuyển được sang: ${getAllowedSupportTransitions(detail.YCHT_TRANG_THAI).map(getAdminSupportStatusLabel).join(', ')}.`}
+                >
                   <Select
                     allowClear
                     placeholder="Không đổi trạng thái"
                     options={ADMIN_SUPPORT_STATUSES.map((status) => ({
                       value: status,
                       label: getAdminSupportStatusLabel(status),
-                      disabled: status === detail.YCHT_TRANG_THAI,
+                      disabled: status === detail.YCHT_TRANG_THAI
+                        || !getAllowedSupportTransitions(detail.YCHT_TRANG_THAI).includes(status),
                     }))}
                   />
                 </Form.Item>

@@ -14,6 +14,21 @@ export const ADMIN_SUPPORT_STATUSES = [
   'TU_CHOI',
 ]
 
+// Máy trạng thái yêu cầu hỗ trợ, đồng bộ với Backend:
+//   CHO_XU_LY → DANG_XU_LY | TU_CHOI
+//   DANG_XU_LY → DA_XU_LY | TU_CHOI
+//   DA_XU_LY / TU_CHOI (kết thúc): không chuyển sang trạng thái khác.
+export const SUPPORT_STATUS_TRANSITIONS = Object.freeze({
+  CHO_XU_LY: Object.freeze(['DANG_XU_LY', 'TU_CHOI']),
+  DANG_XU_LY: Object.freeze(['DA_XU_LY', 'TU_CHOI']),
+  DA_XU_LY: Object.freeze([]),
+  TU_CHOI: Object.freeze([]),
+})
+
+export const getAllowedSupportTransitions = (status) => (
+  SUPPORT_STATUS_TRANSITIONS[status] ?? []
+)
+
 export const initialAdminSupportQuery = Object.freeze({
   search: '',
   status: '',
@@ -233,6 +248,18 @@ export function buildAdminSupportUpdatePayload({ currentStatus, nextStatus, cont
   }
 
   const payload = {}
+  if (normalizedNextStatus && normalizedNextStatus !== normalizedCurrentStatus && normalizedCurrentStatus) {
+    const allowed = getAllowedSupportTransitions(normalizedCurrentStatus)
+    if (!allowed.includes(normalizedNextStatus)) {
+      const error = new Error(
+        allowed.length === 0
+          ? `Yêu cầu đã ở trạng thái kết thúc (${normalizedCurrentStatus}) nên không thể chuyển sang ${normalizedNextStatus}.`
+          : `Không thể chuyển trực tiếp từ ${normalizedCurrentStatus} sang ${normalizedNextStatus}. Chỉ được chuyển sang: ${allowed.join(', ')}.`,
+      )
+      error.field = 'trangThai'
+      throw error
+    }
+  }
   if (normalizedNextStatus && normalizedNextStatus !== normalizedCurrentStatus) {
     payload.trangThai = normalizedNextStatus
   }

@@ -10,6 +10,7 @@ import {
   fetchAdminSupportDetail,
   fetchAdminSupportList,
   getAdminSupportDownloadError,
+  getAllowedSupportTransitions,
   getLastAdminSupportPage,
   initialAdminSupportQuery,
   normalizeAdminSupportList,
@@ -199,6 +200,48 @@ test('T45 chặn từ chối thiếu lý do, submit rỗng và trạng thái kh�
   assert.throws(() => buildAdminSupportUpdatePayload({
     currentStatus: 'DANG_XU_LY', nextStatus: 'DANG_XU_LY', content: '',
   }), /chọn trạng thái mới/)
+})
+
+test('T45 máy trạng thái cho phép đúng các chuyển trạng thái hợp lệ', () => {
+  assert.deepEqual(getAllowedSupportTransitions('CHO_XU_LY'), ['DANG_XU_LY', 'TU_CHOI'])
+  assert.deepEqual(getAllowedSupportTransitions('DANG_XU_LY'), ['DA_XU_LY', 'TU_CHOI'])
+  assert.deepEqual(getAllowedSupportTransitions('DA_XU_LY'), [])
+  assert.deepEqual(getAllowedSupportTransitions('TU_CHOI'), [])
+
+  assert.deepEqual(buildAdminSupportUpdatePayload({
+    currentStatus: 'CHO_XU_LY', nextStatus: 'DANG_XU_LY', content: '',
+  }), { trangThai: 'DANG_XU_LY' })
+  assert.deepEqual(buildAdminSupportUpdatePayload({
+    currentStatus: 'DANG_XU_LY', nextStatus: 'DA_XU_LY', content: '',
+  }), { trangThai: 'DA_XU_LY' })
+  assert.deepEqual(buildAdminSupportUpdatePayload({
+    currentStatus: 'CHO_XU_LY', nextStatus: 'TU_CHOI', content: 'Không thuộc phạm vi',
+  }), { trangThai: 'TU_CHOI', noiDung: 'Không thuộc phạm vi' })
+  assert.deepEqual(buildAdminSupportUpdatePayload({
+    currentStatus: 'DANG_XU_LY', nextStatus: 'TU_CHOI', content: 'Không thuộc phạm vi',
+  }), { trangThai: 'TU_CHOI', noiDung: 'Không thuộc phạm vi' })
+  // Giữ nguyên trạng thái: chỉ gửi nội dung phản hồi, không gửi trangThai.
+  assert.deepEqual(buildAdminSupportUpdatePayload({
+    currentStatus: 'DA_XU_LY', nextStatus: '', content: 'Đã xử lý',
+  }), { noiDung: 'Đã xử lý' })
+})
+
+test('T45 máy trạng thái chặn chuyển trạng thái không hợp lệ từ mọi bước', () => {
+  const cases = [
+    ['CHO_XU_LY', 'DA_XU_LY'],
+    ['DA_XU_LY', 'DANG_XU_LY'],
+    ['DA_XU_LY', 'CHO_XU_LY'],
+    ['TU_CHOI', 'DANG_XU_LY'],
+    ['TU_CHOI', 'CHO_XU_LY'],
+    ['DANG_XU_LY', 'CHO_XU_LY'],
+  ]
+  for (const [currentStatus, nextStatus] of cases) {
+    assert.throws(
+      () => buildAdminSupportUpdatePayload({ currentStatus, nextStatus, content: 'nội dung bất kỳ đủ dài' }),
+      (error) => error.field === 'trangThai' && error.message.length > 0,
+      `không được phép ${currentStatus} -> ${nextStatus}`,
+    )
+  }
 })
 
 test('T45 PATCH đúng endpoint, không gửi Admin ID và chuẩn hóa response', async () => {

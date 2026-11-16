@@ -67,6 +67,7 @@ const createService = ({ existing, update } = {}) => {
   const service = createDestinationService({
     destinationRepository: {
       findById: async () => existing,
+      lockById: async () => (existing ? { DD_MA: "dd-1", DD_HINH_ANH_URL: existing.DD_HINH_ANH_URL ?? null, DD_PHIEN_BAN: 1, DD_TRANG_THAI: "HOAT_DONG" } : null),
       update: async (id, data) => {
         calls.updates.push({ id, data });
         return update ? update(id, data) : { ...existing, DD_HINH_ANH_URL: data.hinhAnhUrl };
@@ -81,6 +82,7 @@ const createService = ({ existing, update } = {}) => {
         calls.removed.push(storedName);
       },
     },
+    transaction: async (work) => work({}),
   });
   return { service, calls };
 };
@@ -114,12 +116,14 @@ test("uploadImage retains previous file while another gallery record references 
   const removed = [];
   const repository = {
     findById: async () => ({ DD_MA: "dd-1", DD_HINH_ANH_URL: oldUrl }),
+    lockById: async () => ({ DD_MA: "dd-1", DD_HINH_ANH_URL: oldUrl, DD_PHIEN_BAN: 1, DD_TRANG_THAI: "HOAT_DONG" }),
     update: async (id, data) => ({ DD_MA: id, DD_HINH_ANH_URL: data.hinhAnhUrl }),
     isImageUrlReferenced: async () => true,
   };
   const service = createDestinationService({
     destinationRepository: repository,
     imageStorage: { save: async () => ({ storedName: STORED }), remove: async (name) => removed.push(name) },
+    transaction: async (work) => work({}),
   });
   await service.uploadImage("dd-1", file(JPG), { publicBaseUrl: "https://images.example.test" });
   assert.deepEqual(removed, []);
@@ -354,6 +358,7 @@ test("sửa địa điểm đổi URL ảnh thì dọn ảnh upload cũ", async 
   const service = createDestinationService({
     destinationRepository: {
       findById: async () => existing,
+      lockById: async () => ({ DD_MA: "dd-1", DD_HINH_ANH_URL: oldUrl, DD_PHIEN_BAN: 1, DD_TRANG_THAI: "HOAT_DONG" }),
       update: async (id, data) => ({ ...existing, DD_HINH_ANH_URL: data.hinhAnhUrl }),
     },
     transaction: async (work) => work({}),

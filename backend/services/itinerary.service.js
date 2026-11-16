@@ -27,10 +27,11 @@ const createItineraryService = ({
   transaction = withTransaction,
 } = {}) => {
   const assertDiaDiemActive = async (diaDiemMais, connection) => {
+    const statusById = await itineraryRepository.lockDiaDiemStatusesByIds(diaDiemMais, connection);
     const errors = [];
     for (let i = 0; i < diaDiemMais.length; i++) {
       const ddMa = diaDiemMais[i];
-      const dd = await itineraryRepository.findDiaDiemTrangThai(ddMa, connection);
+      const dd = statusById.get(ddMa);
       if (!dd) {
         errors.push({ field: `diaDiemMa[${i}]`, message: "Mã địa điểm không tồn tại" });
       } else if (dd.DD_TRANG_THAI === SUSPENDED) {
@@ -450,6 +451,13 @@ const createItineraryService = ({
           if (ten !== undefined) {
             const existingName = await itineraryRepository.findNameConflict(ten, ndMa, ltMa, connection);
             if (existingName) throw buildNameConflictError(existingName);
+          }
+          const locked = await itineraryRepository.lockById(ltMa, connection);
+          if (!locked) {
+            throw new AppError("Không tìm thấy lịch trình", 404, "RESOURCE_NOT_FOUND");
+          }
+          if (String(locked.ND_MA) !== String(ndMa)) {
+            throw new AppError("Bạn không có quyền sửa lịch trình này", 403, "ITINERARY_FORBIDDEN");
           }
           if (effectiveNgayLichTrinh) {
             await assertDiaDiemActive(allDiaDiemMa, connection);

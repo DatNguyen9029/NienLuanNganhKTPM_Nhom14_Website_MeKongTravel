@@ -1,6 +1,8 @@
 const crypto = require("node:crypto");
 
 const db = require("../config/db");
+const AppError = require("../utils/app-error");
+const { getSupportTransitionMessage, isSupportTransitionAllowed } = require("../utils/support-transitions");
 const defaultNotificationRepository = require("./notification.repository");
 
 const supportRequestColumns = `
@@ -251,6 +253,31 @@ const createSupportRepository = (
       }
 
       const oldStatus = currentRows[0].YCHT_TRANG_THAI;
+      // Máy trạng thái nghiêm ngặt: chỉ cho phép tiến lên, trạng thái kết thúc không đổi được nữa.
+      if (status && status !== oldStatus && !isSupportTransitionAllowed(oldStatus, status)) {
+        await connection.rollback();
+        transactionSettled = true;
+        throw new AppError(
+          getSupportTransitionMessage(oldStatus, status),
+          409,
+          "SUPPORT_STATUS_TRANSITION_INVALID",
+          [
+            { field: "trangThai", message: getSupportTransitionMessage(oldStatus, status) },
+          ],
+        );
+      }
+      if (status && status === oldStatus) {
+        await connection.rollback();
+        transactionSettled = true;
+        throw new AppError(
+          "Trạng thái yêu cầu không thay đổi. Gửi riêng noiDung nếu chỉ cần phản hồi.",
+          409,
+          "SUPPORT_STATUS_TRANSITION_INVALID",
+          [
+            { field: "trangThai", message: "Trạng thái yêu cầu không thay đổi." },
+          ],
+        );
+      }
       const newStatus = status || oldStatus;
       const actionType = status ? "CAP_NHAT_TRANG_THAI" : "PHAN_HOI";
       await connection.execute(

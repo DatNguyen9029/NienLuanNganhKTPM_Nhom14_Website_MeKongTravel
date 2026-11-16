@@ -130,10 +130,32 @@ const findDaysAndSpotsByItineraryId = async (ltMa, executor = db) => {
   return rows;
 };
 
-const findDiaDiemTrangThai = async (ddMa, executor = db) => {
+// Khóa chia sẻ các địa điểm được tham chiếu (theo thứ tự ổn định) trong transaction:
+// nhiều lịch trình cùng đọc trạng thái vẫn chạy tiếp, nhưng ẩn một địa điểm sẽ chờ tới khi commit.
+const lockDiaDiemStatusesByIds = async (ddMas, executor = db) => {
+  const uniqueIds = [...new Set(ddMas)].sort();
+  if (uniqueIds.length === 0) return new Map();
+  const placeholders = uniqueIds.map(() => "?").join(", ");
   const [rows] = await executor.execute(
-    `SELECT DD_MA, DD_TRANG_THAI FROM DIA_DIEM WHERE DD_MA = ? LIMIT 1`,
-    [ddMa],
+    `SELECT DD_MA, DD_TRANG_THAI
+       FROM DIA_DIEM
+      WHERE DD_MA IN (${placeholders})
+      ORDER BY DD_MA ASC
+      FOR SHARE`,
+    uniqueIds,
+  );
+  return new Map(rows.map((row) => [row.DD_MA, row]));
+};
+
+// Khóa dòng lịch trình (FOR UPDATE) khi cập nhật để giao dịch song song không xen giữa đọc và ghi.
+const lockById = async (ltMa, executor = db) => {
+  const [rows] = await executor.execute(
+    `SELECT LT_MA, ND_MA, LT_PHIEN_BAN
+       FROM LICH_TRINH
+      WHERE LT_MA = ?
+      LIMIT 1
+      FOR UPDATE`,
+    [ltMa],
   );
   return rows[0] || null;
 };
@@ -258,7 +280,8 @@ module.exports = {
   findTinhThanhByLtMa,
   findTinhThanhByLtMas,
   findDaysAndSpotsByItineraryId,
-  findDiaDiemTrangThai,
+  lockDiaDiemStatusesByIds,
+  lockById,
   createLichTrinh,
   createLichTrinhTinhThanh,
   createNgayLichTrinh,

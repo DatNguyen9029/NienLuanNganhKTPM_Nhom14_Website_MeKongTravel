@@ -169,6 +169,20 @@ const findById = async (destinationId, executor = db) => {
   return destination;
 };
 
+// Khóa dòng địa điểm trong transaction (ví dụ khi thay ảnh bìa) để hai giao dịch
+// cùng sửa DD_HINH_ANH_URL không chồng lấn; trả về hàng đã khóa.
+const lockById = async (destinationId, executor = db) => {
+  const [rows] = await executor.execute(
+    `SELECT DD_MA, DD_HINH_ANH_URL, DD_PHIEN_BAN, DD_TRANG_THAI
+       FROM DIA_DIEM
+      WHERE DD_MA = ?
+      LIMIT 1
+      FOR UPDATE`,
+    [destinationId],
+  );
+  return rows[0] || null;
+};
+
 const addGalleryImages = async (destinationId, imageUrls, executor = db) => {
   const [[destination]] = await executor.execute(
     "SELECT DD_MA FROM DIA_DIEM WHERE DD_MA = ? FOR UPDATE",
@@ -439,6 +453,7 @@ const findDestinationsByProvinces = async (provinceIds) => {
 module.exports = {
   list,
   findById,
+  lockById,
   addGalleryImages,
   removeGalleryImage,
   removePrimaryImage,

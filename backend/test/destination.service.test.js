@@ -150,6 +150,7 @@ test("cập nhật chỉ kiểm tra trùng tên khi đổi tên hoặc tỉnh/th
   const service = createDestinationService({
     destinationRepository: {
       findById: async (id) => (id === "dd-1" ? activeDestination : null),
+      lockById: async () => ({ DD_MA: "dd-1", DD_HINH_ANH_URL: null, DD_PHIEN_BAN: 1, DD_TRANG_THAI: "HOAT_DONG" }),
       findDuplicateName: async (criteria) => {
         duplicateChecks.push(criteria);
         return criteria.ten === "Bến Ninh Kiều" ? { DD_TEN: criteria.ten, DD_TRANG_THAI: "HOAT_DONG" } : null;
@@ -238,6 +239,7 @@ test("mở lại địa điểm công khai gửi thông báo tới User trong c�
   const service = createDestinationService({
     destinationRepository: {
       findById: async () => hiddenDestination,
+      lockById: async () => ({ DD_MA: "dd-1", DD_HINH_ANH_URL: null, DD_PHIEN_BAN: 1, DD_TRANG_THAI: hiddenDestination.DD_TRANG_THAI }),
       update: async (id, data) => ({ ...activeDestination, ...data }),
     },
     transaction,

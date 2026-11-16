@@ -84,7 +84,7 @@ Không dùng blacklist/session table. Logout chỉ xác nhận request; client c
 
 Thành công có dạng `{ "success": true, "data": ... }`; lỗi có dạng `{ "success": false, "error": { "code": "...", "message": "...", "details": [] } }`. Joi từ chối field ngoài contract; password hash, stack trace và thông tin kết nối không trả về client.
 
-Các mã thường gặp: `VALIDATION_ERROR`, `AUTH_TOKEN_MISSING`, `AUTH_TOKEN_INVALID`, `AUTH_TOKEN_EXPIRED`, `AUTH_ACCOUNT_NOT_FOUND`, `AUTH_ACCOUNT_LOCKED`, `AUTH_INVALID_CREDENTIALS`, `AUTH_ADMIN_REQUIRED`, `AUTH_USER_REQUIRED`, `RESOURCE_NOT_FOUND`, `ITINERARY_FORBIDDEN`, `ITINERARY_NAME_EXISTS`, `DE_XUAT_DA_LUU`, `ACCOUNT_EXISTS`, `DESTINATION_EXISTS`, `DESTINATION_TYPE_EXISTS`, `DESTINATION_TYPE_IN_USE`, `DUPLICATE_RESOURCE`, `CONFLICT_RETRY`, `VERSION_CONFLICT`, `PRECONDITION_REQUIRED`, `INVALID_IF_MATCH`, `AI_CONFIGURATION_ERROR`, `AUTH_RATE_LIMITED`, `AI_RATE_LIMITED`, `UPLOAD_RATE_LIMITED`.
+Các mã thường gặp: `VALIDATION_ERROR`, `AUTH_TOKEN_MISSING`, `AUTH_TOKEN_INVALID`, `AUTH_TOKEN_EXPIRED`, `AUTH_ACCOUNT_NOT_FOUND`, `AUTH_ACCOUNT_LOCKED`, `AUTH_INVALID_CREDENTIALS`, `AUTH_ADMIN_REQUIRED`, `AUTH_USER_REQUIRED`, `RESOURCE_NOT_FOUND`, `ITINERARY_FORBIDDEN`, `ITINERARY_NAME_EXISTS`, `DE_XUAT_DA_LUU`, `ACCOUNT_EXISTS`, `DESTINATION_EXISTS`, `DESTINATION_TYPE_EXISTS`, `DESTINATION_TYPE_IN_USE`, `DUPLICATE_RESOURCE`, `CONFLICT_RETRY`, `VERSION_CONFLICT`, `PRECONDITION_REQUIRED`, `INVALID_IF_MATCH`, `SUPPORT_STATUS_TRANSITION_INVALID`, `AI_CONFIGURATION_ERROR`, `AUTH_RATE_LIMITED`, `AI_RATE_LIMITED`, `UPLOAD_RATE_LIMITED`.
 
 ### Kiểm soát đồng thời lạc quan
 
@@ -96,6 +96,13 @@ Client gửi `If-Match: "<phiên bản>"` cho `PATCH` và `DELETE` có kiểm so
 - Không gửi `If-Match` trong giai đoạn chuyển tiếp: backend đọc phiên bản mới nhất rồi cập nhật bằng so sánh, nên nếu có người ghi xen giữa đọc và ghi vẫn trả `409 CONFLICT_RETRY`.
 - Khi `REQUIRE_IF_MATCH=true`, thiếu header trả `428 PRECONDITION_REQUIRED`. Mặc định `false` để client cũ tiếp tục hoạt động; bật sau khi frontend đã phát hành bản gửi `If-Match`.
 - `409` vì trùng tên/dữ liệu (`DESTINATION_EXISTS`, `DUPLICATE_RESOURCE`...) vẫn là lỗi validation, không phải xung đột phiên bản. Giao diện dựa vào `status`/`code` để phân biệt.
+
+Ngoài kiểm tra phiên bản bằng CAS, các giao dịch còn khóa dòng để không trộn lẫn bước đọc tham chiếu và ghi:
+
+- Địa điểm: khóa `FOR SHARE` dòng loại địa điểm và tỉnh/thành trong transaction tạo/sửa, khóa `FOR UPDATE` dòng địa điểm khi cập nhật và khi đổi ảnh bìa; ngừng/kích hoạt dùng CAS phiên bản trên `UPDATE`.
+- Lịch trình: khóa `FOR UPDATE` dòng `LICH_TRINH` khi cập nhật; khóa `FOR SHARE` các địa điểm được tham chiếu trước khi kiểm tra trạng thái/khoảng giờ.
+- Yêu cầu hỗ trợ: khóa `FOR UPDATE` dòng yêu cầu trong transaction cập nhật, đưa kiểm tra máy trạng thái vào cùng transaction đó.
+- Lệnh lên lịch/ghi lịch sử và thông báo người nhận được thực hiện trong cùng transaction; xung đột thì rollback toàn bộ, không ghi một nửa.
 
 Frontend lấy phiên bản từ JSON body (`DD_PHIEN_BAN`, `LT_PHIEN_BAN`, `YCHT_PHIEN_BAN`, `ND_PHIEN_BAN`) chứ không đọc header `ETag`, vì header không đi qua lớp unwrap `{ success, data }` và dễ mất khi qua proxy.
 
@@ -119,6 +126,18 @@ Migration `003_optimistic_concurrency` thêm bốn cột phiên bản với giá
 ```
 
 Mỗi bảng dùng một câu aggregate có điều kiện trên các cột trạng thái đã đánh index; không trả danh sách bản ghi hay dữ liệu cá nhân. Dashboard Admin gọi API thật này và có loading, error + thử lại, empty state.
+
+### Máy trạng thái yêu cầu hỗ trợ
+
+Admin cập nhật trạng thái qua `PATCH /api/admin/support/:id`. Chỉ các chuyển trạng thái tiến về phía trước được chấp nhận:
+
+- `CHO_XU_LY` → `DANG_XU_LY` hoặc `TU_CHOI`.
+- `DANG_XU_LY` → `DA_XU_LY` hoặc `TU_CHOI`.
+- `DA_XU_LY` và `TU_CHOI` là trạng thái kết thúc: không thể chuyển sang bất kỳ trạng thái nào khác.
+- Gửi lại đúng trạng thái hiện tại bị từ chối (`409 SUPPORT_STATUS_TRANSITION_INVALID`); dùng `noiDung` nếu chỉ cần phản hồi.
+- Phản hồi (`noiDung`) vẫn được phép ở mọi trạng thái, kể cả trạng thái kết thúc; chỉ khóa thay đổi trạng thái.
+
+Vi phạm máy trạng thái trả `409 SUPPORT_STATUS_TRANSITION_INVALID` với `details[0].field = "trangThai"` và không ghi lịch sử thao tác. Kiểm tra chạy trong cùng transaction khóa `FOR UPDATE` dòng yêu cầu, nên hai Admin thao tác đồng thời không thể cùng vượt qua kiểm tra. `TU_CHOI` vẫn bắt buộc có lý do trong `noiDung`. Trình tự xử lý chuẩn là `CHO_XU_LY` → `DANG_XU_LY` → `DA_XU_LY`.
 
 ### Tệp đính kèm hỗ trợ
 

@@ -89,6 +89,7 @@ npm.cmd run build
 - Danh sách lấy từ `GET /api/admin/support`, hỗ trợ tìm theo tiêu đề, họ tên hoặc email, lọc bốn trạng thái và phân trang server-side mặc định 20 yêu cầu/trang.
 - Drawer chi tiết lấy dữ liệu từ `GET /api/admin/support/:id`, hiển thị người gửi, nội dung, metadata tệp đính kèm và lịch sử xử lý nhưng không hiển thị mật khẩu băm hoặc đường dẫn vật lý.
 - Admin phản hồi và/hoặc đổi trạng thái qua `PATCH /api/admin/support/:id`. Khi chọn `TU_CHOI`, giao diện bắt buộc nhập lý do; thao tác được xác nhận trước khi gửi và làm mới lại danh sách lẫn chi tiết sau khi thành công.
+- Danh sách trạng thái chỉ mở đúng các bước được phép của máy trạng thái phía Backend: `CHO_XU_LY → DANG_XU_LY | TU_CHOI`, `DANG_XU_LY → DA_XU_LY | TU_CHOI`; `DA_XU_LY`/`TU_CHOI` là kết thúc nên chỉ phản hồi nội dung, không đổi trạng thái. Chuyển sai trả `409 SUPPORT_STATUS_TRANSITION_INVALID` và không ghi lịch sử.
 - Tệp được tải bằng JWT qua `GET /api/support/attachments/:attachmentId/download` với `responseType: 'blob'`; Frontend tạo URL tạm thời để tải rồi thu hồi URL, không mở đường dẫn upload hoặc dùng `express.static`.
 - Trang có trạng thái loading, empty, error/retry, chặn gửi trùng, bỏ qua response cũ và tự điều chỉnh trang khi tổng kết quả thay đổi.
 

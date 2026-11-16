@@ -274,6 +274,114 @@ test("T11 rollback cập nhật nếu không ghi được thông báo cho ngư�
   assert.equal(calls.includes("commit"), false);
 });
 
+test("T11 máy trạng thái từ chối chuyển không hợp lệ và rollback nguyên transaction", async () => {
+  for (const [from, to] of [
+    ["CHO_XU_LY", "DA_XU_LY"],
+    ["DANG_XU_LY", "CHO_XU_LY"],
+    ["DA_XU_LY", "DANG_XU_LY"],
+    ["DA_XU_LY", "CHO_XU_LY"],
+    ["TU_CHOI", "DANG_XU_LY"],
+    ["TU_CHOI", "CHO_XU_LY"],
+  ]) {
+    const calls = [];
+    const connection = {
+      beginTransaction: async () => calls.push("begin"),
+      execute: async (sql, params) => {
+        calls.push({ sql, params });
+        if (sql.includes("SELECT YCHT_TRANG_THAI")) {
+          return [[{ YCHT_TRANG_THAI: from, YCHT_PHIEN_BAN: 3, ND_MA: "user-1", YCHT_TIEU_DE: "Cần hỗ trợ" }]];
+        }
+        throw new Error(`unexpected SQL: ${sql}`);
+      },
+      commit: async () => calls.push("commit"),
+      rollback: async () => calls.push("rollback"),
+      release: async () => calls.push("release"),
+    };
+    const notifications = [];
+    const repository = createSupportRepository(
+      { getConnection: async () => connection },
+      { create: async (...args) => notifications.push(args) },
+    );
+
+    await assert.rejects(
+      repository.updateForAdmin({ supportRequestId: "support-1", adminId: "admin-1", status: to, content: "Nội dung đủ dài" }),
+      (error) => error.statusCode === 409 && error.code === "SUPPORT_STATUS_TRANSITION_INVALID",
+    );
+    assert.ok(calls.includes("rollback"), "rollback được gọi");
+    assert.equal(calls.some((call) => call?.sql?.includes("UPDATE YEU_CAU_HT")), false);
+    assert.equal(calls.some((call) => call?.sql?.includes("INSERT INTO LICH_SU_HT")), false);
+    assert.equal(calls.includes("commit"), false);
+    assert.equal(notifications.length, 0);
+  }
+});
+
+test("T11 máy trạng thái từ chối gửi lại trạng thái hiện tại", async () => {
+  const calls = [];
+  const connection = {
+    beginTransaction: async () => {},
+    execute: async (sql, params) => {
+      calls.push({ sql, params });
+      if (sql.includes("SELECT YCHT_TRANG_THAI")) {
+        return [[{ YCHT_TRANG_THAI: "DANG_XU_LY", YCHT_PHIEN_BAN: 7, ND_MA: "user-1", YCHT_TIEU_DE: "Cần hỗ trợ" }]];
+      }
+      throw new Error(`unexpected SQL: ${sql}`);
+    },
+    commit: async () => calls.push("commit"),
+    rollback: async () => calls.push("rollback"),
+    release: async () => calls.push("release"),
+  };
+  const repository = createSupportRepository({ getConnection: async () => connection }, { create: async () => {} });
+
+  await assert.rejects(
+    repository.updateForAdmin({ supportRequestId: "support-1", adminId: "admin-1", status: "DANG_XU_LY" }),
+    (error) => error.statusCode === 409 && error.code === "SUPPORT_STATUS_TRANSITION_INVALID",
+  );
+  assert.equal(calls.includes("commit"), false);
+  assert.equal(calls.some((call) => call?.sql?.includes("UPDATE YEU_CAU_HT")), false);
+});
+
+test("T11 máy trạng thái cho phép chuỗi hợp lệ CHO_XU_LY -> DANG_XU_LY -> DA_XU_LY", async () => {
+  const applied = [];
+  let currentStatus = "CHO_XU_LY";
+  let currentVersion = 1;
+  const connection = {
+    beginTransaction: async () => {},
+    execute: async (sql, params) => {
+      if (sql.includes("SELECT YCHT_TRANG_THAI")) {
+        return [[{ YCHT_TRANG_THAI: currentStatus, YCHT_PHIEN_BAN: currentVersion, ND_MA: "user-1", YCHT_TIEU_DE: "Cần hỗ trợ" }]];
+      }
+      if (sql.includes("UPDATE YEU_CAU_HT")) {
+        currentStatus = params[0];
+        currentVersion += 1;
+        applied.push(["update", params[0]]);
+        return [{ affectedRows: 1 }];
+      }
+      if (sql.includes("INSERT INTO LICH_SU_HT")) {
+        applied.push(["history", params[2], params[3]]);
+        return [{ affectedRows: 1 }];
+      }
+      if (sql.includes("WHERE request.YCHT_MA")) {
+        return [[{ ...requestRow, YCHT_TRANG_THAI: currentStatus, YCHT_PHIEN_BAN: currentVersion }]];
+      }
+      if (sql.includes("WHERE history.LSHT_MA")) {
+        return [[{ ...historyRow, LSHT_TRANG_THAI_MOI: currentStatus }]];
+      }
+      throw new Error(`unexpected SQL: ${sql}`);
+    },
+    commit: async () => applied.push(["commit"]),
+    rollback: async () => applied.push(["rollback"]),
+    release: async () => applied.push(["release"]),
+  };
+  const repository = createSupportRepository({ getConnection: async () => connection }, { create: async () => {} });
+
+  await repository.updateForAdmin({ supportRequestId: "support-1", adminId: "admin-1", status: "DANG_XU_LY" });
+  assert.equal(currentStatus, "DANG_XU_LY");
+  await repository.updateForAdmin({ supportRequestId: "support-1", adminId: "admin-1", status: "DA_XU_LY" });
+  assert.equal(currentStatus, "DA_XU_LY");
+  assert.equal(applied.filter(([name]) => name === "update").length, 2);
+  assert.equal(applied.filter(([name]) => name === "rollback").length, 0);
+});
+
 test("T11 cap nhat ID khong ton tai tra RESOURCE_NOT_FOUND", async () => {
   const service = createSupportService({
     supportRepository: {

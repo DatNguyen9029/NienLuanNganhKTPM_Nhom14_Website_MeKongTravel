@@ -130,6 +130,7 @@ test("itinerary update gửi If-Match thành CAS và trả ETag phiên bản m�
     LT_PHIEN_BAN: 4,
   }));
   t.mock.method(itineraryRepository, "findNameConflict", async () => null);
+  t.mock.method(itineraryRepository, "lockById", async () => ({ LT_MA: "lt-1", ND_MA: "user-1", LT_PHIEN_BAN: 4 }));
   t.mock.method(itineraryRepository, "updateLichTrinh", async (id, fields, connection, options) => {
     receivedOptions = options;
     return { LT_MA: id };

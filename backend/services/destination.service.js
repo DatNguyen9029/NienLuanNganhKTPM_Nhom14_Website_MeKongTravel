@@ -56,6 +56,34 @@ const createDestinationService = ({
     await imageStorage.remove(storedName).catch((error) => console.error("Không xóa được ảnh địa điểm cũ:", error));
   };
 
+  // Dùng đúng một hình thức kiểm tra tham chiếu có khóa để chạy trong transaction.
+  // Mặc định destinationTypeRepository đã có findByIdForShare; fallback findById để tương thích bộ test giả lập.
+  const assertReferencesLocked = async ({ loaiMa, tinhThanhMa }, connection) => {
+    const details = [];
+
+    if (loaiMa !== undefined) {
+      const lockedType = destinationTypeRepository.findByIdForShare
+        ? await destinationTypeRepository.findByIdForShare(loaiMa, connection)
+        : await destinationTypeRepository.findById(loaiMa);
+      if (!lockedType) {
+        details.push({ field: "loaiMa", message: "Loại địa điểm không tồn tại" });
+      }
+    }
+
+    if (tinhThanhMa !== undefined) {
+      const province = provinceRepository.lockById
+        ? await provinceRepository.lockById(tinhThanhMa, connection)
+        : await provinceRepository.findById(tinhThanhMa);
+      if (!province || province.TT_TRANG_THAI !== ACTIVE) {
+        details.push({ field: "tinhThanhMa", message: "Tỉnh/thành không tồn tại hoặc đã ngừng sử dụng" });
+      }
+    }
+
+    if (details.length > 0) {
+      throw new AppError("Dữ liệu không hợp lệ", 400, "VALIDATION_ERROR", details);
+    }
+  };
+
   const assertReferences = async ({ loaiMa, tinhThanhMa }) => {
     const details = [];
 
@@ -140,6 +168,7 @@ const createDestinationService = ({
 
       try {
         return await transaction(async (connection) => {
+          await assertReferencesLocked(data, connection);
           await assertUniqueName({ ten: data.ten, tinhThanhMa: data.tinhThanhMa }, connection);
           const destination = await destinationRepository.create(
             normalizeInput({ trangThai: ACTIVE, ...data }),
@@ -177,9 +206,12 @@ const createDestinationService = ({
       let updated;
       try {
         updated = await transaction(async (connection) => {
+          await assertReferencesLocked({ loaiMa: data.loaiMa, tinhThanhMa: data.tinhThanhMa }, connection);
           if (nameOrProvinceChanged) {
             await assertUniqueName({ ten, tinhThanhMa, excludeId: destinationId }, connection);
           }
+          const locked = await destinationRepository.lockById(destinationId, connection);
+          if (!locked) throw notFound();
 
           const destination = await destinationRepository.update(
             destinationId,
@@ -230,14 +262,23 @@ const createDestinationService = ({
 
       let destination;
       try {
-        destination = await destinationRepository.update(destinationId, { hinhAnhUrl: imageUrl });
+        // Khóa dòng địa điểm trong một transaction để hai lượt thay ảnh bìa đồng thời
+        // được xếp hàng, không thể cùng ghi đè hoặc tạo link phân kỳ với thư viện ảnh.
+        destination = await transaction(async (connection) => {
+          const locked = await destinationRepository.lockById(destinationId, connection);
+          if (!locked) throw notFound();
+          const updated = await destinationRepository.update(
+            destinationId,
+            { hinhAnhUrl: imageUrl },
+            connection,
+            { expectedVersion: locked.DD_PHIEN_BAN },
+          );
+          if (!updated) throw staleWriteError();
+          return updated;
+        });
       } catch (error) {
         await imageStorage.remove(storedName).catch(() => {});
         throw error;
-      }
-      if (!destination) {
-        await imageStorage.remove(storedName).catch(() => {});
-        throw notFound();
       }
 
       await removeReplacedImage(existing.DD_HINH_ANH_URL, imageUrl);
