@@ -26,12 +26,12 @@
     "fixture:t50:cleanup": "node --env-file=.env.test.local scripts/t50/cleanup-t50-fixture.js",
     "db:seed": "node scripts/seed-db.js",
     "db:seed:demo": "node scripts/seed-demo-users.js",
-    "test": "node --experimental-test-isolation=none --test --test-isolation=none",
+    "test": "node --experimental-test-isolation=none --test",
     "test:db:check": "node scripts/checks/prepare-test-db.js",
-    "test:integration": "node scripts/checks/prepare-test-db.js && node --experimental-test-isolation=none --env-file=.env.test.local --test --test-isolation=none test/integration.test.js",
-    "test:integration:t50": "node --env-file=.env.test.local scripts/t50/verify-test-environment.js && node --experimental-test-isolation=none --env-file=.env.test.local --test --test-isolation=none test/integration.test.js",
-    "test:integration:t51": "node scripts/t51/init-test-db.js && node --experimental-test-isolation=none --env-file=.env.test.local --test --test-isolation=none test/t51.mysql.test.js test/concurrency.mysql.test.js",
-    "test:integration:destinations": "node --experimental-test-isolation=none --test --test-isolation=none test/destination.integration.test.js"
+    "test:integration": "node scripts/checks/prepare-test-db.js && node --experimental-test-isolation=none --env-file=.env.test.local --test test/integration.test.js",
+    "test:integration:t50": "node --env-file=.env.test.local scripts/t50/verify-test-environment.js && node --experimental-test-isolation=none --env-file=.env.test.local --test test/integration.test.js",
+    "test:integration:t51": "node scripts/t51/init-test-db.js && node --experimental-test-isolation=none --env-file=.env.test.local --test test/t51.mysql.test.js test/concurrency.mysql.test.js",
+    "test:integration:destinations": "node --experimental-test-isolation=none --test test/destination.integration.test.js"
   },
   "keywords": [],
   "author": "",
