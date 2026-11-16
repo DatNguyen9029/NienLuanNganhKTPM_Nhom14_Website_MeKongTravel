@@ -26,4 +26,18 @@ const findById = async (provinceId) => {
   return toProvince(rows[0]);
 };
 
-module.exports = { listActive, findById };
+// Khóa chia sẻ dòng tỉnh/thành trong transaction khi tạo/sửa địa điểm: nhiều giao
+// dịch cùng đọc trạng thái vẫn chạy tiếp, chỉ thao tác ghi của tỉnh/thành phải chờ.
+const lockById = async (provinceId, executor) => {
+  const [rows] = await executor.execute(
+    `SELECT TT_MA, TT_TEN, TT_TRANG_THAI
+       FROM TINH_THANH
+      WHERE TT_MA = ?
+      LIMIT 1
+      FOR SHARE`,
+    [provinceId],
+  );
+  return rows[0] || null;
+};
+
+module.exports = { listActive, findById, lockById };

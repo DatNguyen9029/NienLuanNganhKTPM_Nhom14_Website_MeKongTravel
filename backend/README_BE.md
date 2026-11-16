@@ -60,11 +60,11 @@ Thời điểm trong các cột `DATETIME` được lưu theo UTC; kết nối M
 - Tạo/cập nhật dữ liệu lịch trình chạy trong transaction. Mỗi ngày cần ít nhất một điểm; `soNgay` tối đa 7 và phải khớp số ngày gửi.
 - `PATCH` chỉ cập nhật các trường metadata được gửi. Nếu gửi `tinhThanhIds`, danh sách tỉnh/thành được thay toàn bộ.
 - Nếu gửi `ngayLichTrinh`, backend xóa và tạo lại toàn bộ ngày/điểm theo payload. Ngày/điểm cần giữ phải được gửi lại; bỏ khỏi payload nghĩa là xóa. Khi đổi `soNgay`, bắt buộc gửi đủ `ngayLichTrinh`.
-- Địa điểm ngừng sử dụng không được thêm mới. Trùng đề xuất AI đã lưu trả `409 DE_XUAT_DA_LUU`.
+- Địa điểm ngừng sử dụng không được thêm mới. Mỗi tên lịch trình là duy nhất trong một tài khoản; trùng tên trả `409 ITINERARY_NAME_EXISTS`. Đề xuất AI trả `deXuatMa`; khi lưu phải gửi lại mã này, nếu đề xuất đã được lưu trước đó backend trả `409 DE_XUAT_DA_LUU` kèm `details[0].existingId` để mở lịch trình cũ.
 
 ### Đề xuất lịch trình bằng Gemini
 
-`POST /api/ai/itineraries/suggestions` yêu cầu JWT User. Backend lấy các địa điểm đang hoạt động trong tỉnh/thành đã chọn, gửi dữ liệu điểm đến cùng số ngày, số người, ngân sách, sở thích và mô tả thêm đến Gemini. Kết quả gọn gồm `soNgay`, `nhanXet` và `lichTrinh`. AI được hướng dẫn gom các điểm gần nhau theo số ngày, không bắt buộc ghé hết tỉnh/thành đã chọn nếu hành trình sẽ vòng xa hoặc quá gấp. Mỗi địa điểm chỉ được xuất hiện một lần trong toàn chuyến; Backend từ chối đề xuất lặp mã địa điểm ở các ngày khác nhau và giao diện không cho lưu lịch bị trùng. Khoảng cách liên tỉnh tham khảo trong prompt chỉ là ước tính thô, không phải dữ liệu chỉ đường. Ngân sách là mức tổng cho cả nhóm và toàn bộ chuyến đi; Gemini được hướng dẫn cộng phí tham quan đã biết của mọi địa điểm qua các ngày, nhân với số người, ưu tiên điểm miễn phí/giá thấp và tránh điểm chưa có giá nếu có lựa chọn khác. Phép ước tính chỉ gồm giá tham quan có dữ liệu, không gồm ăn uống, lưu trú, di chuyển và dịch vụ tùy chọn; giao diện cảnh báo nếu tổng giá đã biết vượt ngân sách hoặc còn lượt chưa rõ giá. AI chỉ được chọn mã địa điểm trong dữ liệu đó; Backend kiểm tra cấu trúc JSON, đủ số ngày, địa điểm hợp lệ và giờ tham quan không chồng lấn. Nếu địa điểm có giờ mở/đóng hợp lệ dạng `HH:mm`, Backend từ chối lịch nằm ngoài khung giờ; nếu có thời lượng tham quan dương, Backend cũng từ chối lượt ghé dài hơn thời lượng đã khai báo. Giờ/thời lượng chưa được khai báo không bị suy đoán. Đề xuất chưa được lưu cho đến khi User xác nhận lưu lịch trình.
+`POST /api/ai/itineraries/suggestions` yêu cầu JWT User. Backend lấy các địa điểm đang hoạt động trong tỉnh/thành đã chọn, gửi dữ liệu điểm đến cùng số ngày, số người, ngân sách, sở thích và mô tả thêm đến Gemini. Kết quả gọn gồm `deXuatMa`, `soNgay`, `nhanXet` và `lichTrinh`. AI được hướng dẫn gom các điểm gần nhau theo số ngày, không bắt buộc ghé hết tỉnh/thành đã chọn nếu hành trình sẽ vòng xa hoặc quá gấp. Mỗi địa điểm chỉ được xuất hiện một lần trong toàn chuyến; Backend từ chối đề xuất lặp mã địa điểm ở các ngày khác nhau và giao diện không cho lưu lịch bị trùng. Khoảng cách liên tỉnh tham khảo trong prompt chỉ là ước tính thô, không phải dữ liệu chỉ đường. Ngân sách là mức tổng cho cả nhóm và toàn bộ chuyến đi; Gemini được hướng dẫn cộng phí tham quan đã biết của mọi địa điểm qua các ngày, nhân với số người, ưu tiên điểm miễn phí/giá thấp và tránh điểm chưa có giá nếu có lựa chọn khác. Phép ước tính chỉ gồm giá tham quan có dữ liệu, không gồm ăn uống, lưu trú, di chuyển và dịch vụ tùy chọn; giao diện cảnh báo nếu tổng giá đã biết vượt ngân sách hoặc còn lượt chưa rõ giá. AI chỉ được chọn mã địa điểm trong dữ liệu đó; Backend kiểm tra cấu trúc JSON, đủ số ngày, địa điểm hợp lệ và giờ tham quan không chồng lấn. Nếu địa điểm có giờ mở/đóng hợp lệ dạng `HH:mm`, Backend từ chối lịch nằm ngoài khung giờ; nếu có thời lượng tham quan dương, Backend cũng từ chối lượt ghé dài hơn thời lượng đã khai báo. Giờ/thời lượng chưa được khai báo không bị suy đoán. Đề xuất chưa được lưu cho đến khi User xác nhận lưu lịch trình.
 
 Request tạo lịch trình AI bắt buộc có `diemXuatPhatTinhThanhId`, `diemKetThucTinhThanhId`, `gioKhoiHanh` và `gioVeMuonNhat`. Hai điểm đầu/cuối có thể nằm ngoài các tỉnh tham quan; Backend tính thứ tự tỉnh ưu tiên theo tổng thời gian di chuyển ước tính, từ chối tuyến quay đầu, kiểm tra chặng đi ngày đầu/chặng về ngày cuối và trả thêm `tinhThanhBoQua`, `loTrinhTinhThanh`. Giờ tuyến phải nằm trong khoảng `05:00-21:30`; các lịch trình đã lưu trước đây không có thông tin tuyến vẫn được đọc bình thường. Nếu Gemini trả lịch vi phạm ràng buộc nội dung, Backend gửi feedback cụ thể để tạo lại tối đa một lần. Sau lần thứ hai, chỉ lỗi thuần thời gian mới được bộ sửa deterministic dời giờ hoặc giảm điểm cuối ngày rồi validate lại; không tự sửa lỗi dữ liệu, tuyến hoặc lỗi provider. Khi có sửa, response thành công thêm `dieuChinhTuDong: { daDieuChinh: true, soLan }`.
 
@@ -84,7 +84,29 @@ Không dùng blacklist/session table. Logout chỉ xác nhận request; client c
 
 Thành công có dạng `{ "success": true, "data": ... }`; lỗi có dạng `{ "success": false, "error": { "code": "...", "message": "...", "details": [] } }`. Joi từ chối field ngoài contract; password hash, stack trace và thông tin kết nối không trả về client.
 
-Các mã thường gặp: `VALIDATION_ERROR`, `AUTH_TOKEN_MISSING`, `AUTH_TOKEN_INVALID`, `AUTH_TOKEN_EXPIRED`, `AUTH_ACCOUNT_NOT_FOUND`, `AUTH_ACCOUNT_LOCKED`, `AUTH_INVALID_CREDENTIALS`, `AUTH_ADMIN_REQUIRED`, `AUTH_USER_REQUIRED`, `RESOURCE_NOT_FOUND`, `ITINERARY_FORBIDDEN`, `DE_XUAT_DA_LUU`, `ACCOUNT_EXISTS`, `DESTINATION_EXISTS`, `DESTINATION_TYPE_EXISTS`, `DESTINATION_TYPE_IN_USE`, `AI_CONFIGURATION_ERROR`, `AUTH_RATE_LIMITED`, `AI_RATE_LIMITED`, `UPLOAD_RATE_LIMITED`.
+Các mã thường gặp: `VALIDATION_ERROR`, `AUTH_TOKEN_MISSING`, `AUTH_TOKEN_INVALID`, `AUTH_TOKEN_EXPIRED`, `AUTH_ACCOUNT_NOT_FOUND`, `AUTH_ACCOUNT_LOCKED`, `AUTH_INVALID_CREDENTIALS`, `AUTH_ADMIN_REQUIRED`, `AUTH_USER_REQUIRED`, `RESOURCE_NOT_FOUND`, `ITINERARY_FORBIDDEN`, `ITINERARY_NAME_EXISTS`, `DE_XUAT_DA_LUU`, `ACCOUNT_EXISTS`, `DESTINATION_EXISTS`, `DESTINATION_TYPE_EXISTS`, `DESTINATION_TYPE_IN_USE`, `DUPLICATE_RESOURCE`, `CONFLICT_RETRY`, `VERSION_CONFLICT`, `PRECONDITION_REQUIRED`, `INVALID_IF_MATCH`, `SUPPORT_STATUS_TRANSITION_INVALID`, `INVALID_IDEMPOTENCY_KEY`, `IDEMPOTENCY_IN_PROGRESS`, `AI_CONFIGURATION_ERROR`, `AUTH_RATE_LIMITED`, `AI_RATE_LIMITED`, `UPLOAD_RATE_LIMITED`.
+
+### Kiểm soát đồng thời lạc quan
+
+Các bản ghi có thể bị nhiều người sửa cùng lúc dùng cột phiên bản số nguyên: `DD_PHIEN_BAN` (địa điểm), `LT_PHIEN_BAN` (lịch trình), `YCHT_PHIEN_BAN` (yêu cầu hỗ trợ), `ND_PHIEN_BAN` (người dùng). Mỗi lần ghi thành công, cột phiên bản tự tăng; response chi tiết/tạo/cập nhật trả phiên bản mới trong JSON và gắn header `ETag` dạng `"3"`.
+
+Client gửi `If-Match: "<phiên bản>"` cho `PATCH` và `DELETE` có kiểm soát (hiện gồm cập nhật/ngừng sử dụng địa điểm, cập nhật lịch trình, cập nhật trạng thái người dùng, cập nhật hồ sơ và cập nhật yêu cầu hỗ trợ). Header chấp nhận `"3"`, `W/"3"`, số trần `3` hoặc `*`; giá trị sai trả `400 INVALID_IF_MATCH`.
+
+- `If-Match` cũ hơn bản ghi hiện tại: `412 VERSION_CONFLICT`. Client phải tải lại dữ liệu trước khi thử lại.
+- Không gửi `If-Match` trong giai đoạn chuyển tiếp: backend đọc phiên bản mới nhất rồi cập nhật bằng so sánh, nên nếu có người ghi xen giữa đọc và ghi vẫn trả `409 CONFLICT_RETRY`.
+- Khi `REQUIRE_IF_MATCH=true`, thiếu header trả `428 PRECONDITION_REQUIRED`. Mặc định `false` để client cũ tiếp tục hoạt động; bật sau khi frontend đã phát hành bản gửi `If-Match`.
+- `409` vì trùng tên/dữ liệu (`DESTINATION_EXISTS`, `DUPLICATE_RESOURCE`...) vẫn là lỗi validation, không phải xung đột phiên bản. Giao diện dựa vào `status`/`code` để phân biệt.
+
+Ngoài kiểm tra phiên bản bằng CAS, các giao dịch còn khóa dòng để không trộn lẫn bước đọc tham chiếu và ghi:
+
+- Địa điểm: khóa `FOR SHARE` dòng loại địa điểm và tỉnh/thành trong transaction tạo/sửa, khóa `FOR UPDATE` dòng địa điểm khi cập nhật và khi đổi ảnh bìa; ngừng/kích hoạt dùng CAS phiên bản trên `UPDATE`.
+- Lịch trình: khóa `FOR UPDATE` dòng `LICH_TRINH` khi cập nhật; khóa `FOR SHARE` các địa điểm được tham chiếu trước khi kiểm tra trạng thái/khoảng giờ.
+- Yêu cầu hỗ trợ: khóa `FOR UPDATE` dòng yêu cầu trong transaction cập nhật, đưa kiểm tra máy trạng thái vào cùng transaction đó.
+- Lệnh lên lịch/ghi lịch sử và thông báo người nhận được thực hiện trong cùng transaction; xung đột thì rollback toàn bộ, không ghi một nửa.
+
+Frontend lấy phiên bản từ JSON body (`DD_PHIEN_BAN`, `LT_PHIEN_BAN`, `YCHT_PHIEN_BAN`, `ND_PHIEN_BAN`) chứ không đọc header `ETag`, vì header không đi qua lớp unwrap `{ success, data }` và dễ mất khi qua proxy.
+
+Migration `003_optimistic_concurrency` thêm bốn cột phiên bản với giá trị mặc định `1`; migration idempotent nên chạy an toàn trên database đã có dữ liệu. Không cần backfill thêm.
 
 ### Thống kê Admin
 
@@ -104,6 +126,29 @@ Các mã thường gặp: `VALIDATION_ERROR`, `AUTH_TOKEN_MISSING`, `AUTH_TOKEN_
 ```
 
 Mỗi bảng dùng một câu aggregate có điều kiện trên các cột trạng thái đã đánh index; không trả danh sách bản ghi hay dữ liệu cá nhân. Dashboard Admin gọi API thật này và có loading, error + thử lại, empty state.
+
+### Idempotency-Key khi tạo dữ liệu
+
+`POST /api/support` (tạo yêu cầu hỗ trợ) và `POST /api/itineraries` (lưu lịch trình, gồm lưu đề xuất AI) chấp nhận header `Idempotency-Key` — khóa ngẫu nhiên 8–80 ký tự (`a-z`, `A-Z`, `0-9` và `.`, `_`, `:`, `-`). Frontend sinh UUID khi người dùng bắt đầu một hành trình tạo và giữ nguyên khóa khi gửi lại sau lỗi mất kết nối.
+
+- Lặp lại request với cùng khóa: đúng một bản ghi được tạo; mọi lần lặp trả lại **chính kết quả của lần tạo đầu** (cùng `YCHT_MA`/`LT_MA`, cùng phiên bản), không chèn bản ghi thứ hai và không tạo thông báo thứ hai.
+- Hai request đồng thời cùng khóa: yêu cầu đến sau khóa dòng `IDEMPOTENCY_KEYS` và thấy `ER_DUP_ENTRY` khi người thắng đã commit; request thua trả lại kết quả của người thắng.
+- Khóa sai định dạng trả `400 INVALID_IDEMPOTENCY_KEY`. Nếu khóa có trong CSDL nhưng request gốc vẫn đang chạy, trả `409 IDEMPOTENCY_IN_PROGRESS` để client thử lại; trường hợp này gần như không xảy ra vì luồng là một transaction.
+- Không gửi header vẫn hoạt động bình thường (tương thích ngược); chỉ là hành vi tạo không còn chính xác một lần khi retry.
+- Bảng `IDEMPOTENCY_KEYS` giữ một dòng/khóa theo `(ND_MA, IDEMPOTENCY_KEY, ENDPOINT)`; nên dọn định kỳ bằng `DELETE FROM IDEMPOTENCY_KEYS WHERE NGAY_TAO < NOW() - INTERVAL 24 HOUR`.
+- `Idempotency-Key` không thay thế kiểm tra trùng nghiệp vụ: lịch trình lưu cùng đề xuất vẫn trả `409 DE_XUAT_DA_LUU` nếu khóa khác, và tên lịch trình trùng vẫn trả `409 ITINERARY_NAME_EXISTS`.
+
+### Máy trạng thái yêu cầu hỗ trợ
+
+Admin cập nhật trạng thái qua `PATCH /api/admin/support/:id`. Chỉ các chuyển trạng thái tiến về phía trước được chấp nhận:
+
+- `CHO_XU_LY` → `DANG_XU_LY` hoặc `TU_CHOI`.
+- `DANG_XU_LY` → `DA_XU_LY` hoặc `TU_CHOI`.
+- `DA_XU_LY` và `TU_CHOI` là trạng thái kết thúc: không thể chuyển sang bất kỳ trạng thái nào khác.
+- Gửi lại đúng trạng thái hiện tại bị từ chối (`409 SUPPORT_STATUS_TRANSITION_INVALID`); dùng `noiDung` nếu chỉ cần phản hồi.
+- Phản hồi (`noiDung`) vẫn được phép ở mọi trạng thái, kể cả trạng thái kết thúc; chỉ khóa thay đổi trạng thái.
+
+Vi phạm máy trạng thái trả `409 SUPPORT_STATUS_TRANSITION_INVALID` với `details[0].field = "trangThai"` và không ghi lịch sử thao tác. Kiểm tra chạy trong cùng transaction khóa `FOR UPDATE` dòng yêu cầu, nên hai Admin thao tác đồng thời không thể cùng vượt qua kiểm tra. `TU_CHOI` vẫn bắt buộc có lý do trong `noiDung`. Trình tự xử lý chuẩn là `CHO_XU_LY` → `DANG_XU_LY` → `DA_XU_LY`.
 
 ### Tệp đính kèm hỗ trợ
 
@@ -136,6 +181,12 @@ npm run db:migrate:status   # xem migration đã chạy/còn chờ
 npm run db:migrate:dry-run  # liệt kê mà không thay đổi DB
 npm run db:migrate          # áp dụng migration còn thiếu
 ```
+
+Migration `002_unique_names` thêm `UQ_DD_TT_TEN (TT_MA, DD_TEN)` và `UQ_LT_ND_TEN (ND_MA, LT_TEN)` để database cũng chặn trùng tên khi hai request đến đồng thời. Migration dừng và in danh sách nếu còn dữ liệu trùng; kiểm tra chỉ đọc trước bằng `node scripts/checks/find-duplicate-records.js` (thêm `--json` khi cần máy đọc). Script không tự đổi tên, gộp hoặc xóa bản ghi; Admin xử lý thủ công rồi chạy lại migration.
+
+Migration `003_optimistic_concurrency` thêm `NGUOI_DUNG.ND_PHIEN_BAN`, `DIA_DIEM.DD_PHIEN_BAN`, `LICH_TRINH.LT_PHIEN_BAN` và `YEU_CAU_HT.YCHT_PHIEN_BAN` (mặc định `1`). Đây là nền cho `If-Match`/`ETag`; xem mục Kiểm soát đồng thời lạc quan. Bật `REQUIRE_IF_MATCH=true` sau khi toàn bộ client đã gửi phiên bản.
+
+Migration `004_idempotency_keys` thêm bảng `IDEMPOTENCY_KEYS` (khóa chính `ND_MA` + `IDEMPOTENCY_KEY` + `ENDPOINT`) cho hai endpoint tạo dữ liệu; xem mục Idempotency-Key khi tạo dữ liệu.
 
 ```powershell
 npm test

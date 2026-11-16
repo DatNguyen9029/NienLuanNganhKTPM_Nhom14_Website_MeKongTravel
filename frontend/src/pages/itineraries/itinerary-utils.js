@@ -90,6 +90,33 @@ export function getSuggestionErrorMessage(error) {
   return error?.message || 'Không thể tạo đề xuất lúc này.'
 }
 
+export function getItinerarySaveFeedback(error) {
+  const details = error?.details ?? []
+  const existingId = details.find((detail) => detail?.existingId)?.existingId ?? null
+  if (error?.code === 'DE_XUAT_DA_LUU') {
+    return {
+      message: 'Đề xuất AI này đã được lưu trước đó. Đang mở lịch trình đã lưu.',
+      existingId,
+    }
+  }
+  if (error?.code === 'ITINERARY_NAME_EXISTS') {
+    return {
+      message: 'Tên lịch trình này đã được dùng cho một lịch trình khác. Hãy đổi tên rồi lưu lại.',
+      existingId: null,
+    }
+  }
+  if (['network', 'timeout', 'server'].includes(error?.kind)) {
+    return {
+      message: 'Kết nối bị gián đoạn khi lưu. Bấm lưu lại sẽ không tạo lịch trùng vì hệ thống trả lại kết quả của lần lưu trước.',
+      existingId: null,
+    }
+  }
+  return {
+    message: error?.message || 'Không thể lưu lịch trình. Vui lòng thử lại.',
+    existingId: null,
+  }
+}
+
 export function toSuggestionRequest(values) {
   return {
     tinhThanhIds: values.tinhThanhIds,
@@ -175,7 +202,7 @@ export function buildCreateItineraryPayload({ title, request, suggestion }) {
   }
 
   const visitedIds = new Set()
-  return {
+  const payload = {
     ten: title.trim(),
     soNgay: request.soNgay,
     nganSach: request.nganSach ?? null,
@@ -204,6 +231,12 @@ export function buildCreateItineraryPayload({ title, request, suggestion }) {
       }
     }),
   }
+
+  // Mã đề xuất giúp backend chặn lưu trùng khi người dùng bấm hoặc mở lại tab cũ.
+  if (typeof suggestion.deXuatMa === 'string' && suggestion.deXuatMa.trim()) {
+    payload.deXuatMa = suggestion.deXuatMa.trim()
+  }
+  return payload
 }
 
 export function toItineraryFormValues(itinerary) {

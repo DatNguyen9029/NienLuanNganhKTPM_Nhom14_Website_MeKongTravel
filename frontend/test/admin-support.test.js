@@ -10,6 +10,7 @@ import {
   fetchAdminSupportDetail,
   fetchAdminSupportList,
   getAdminSupportDownloadError,
+  getAllowedSupportTransitions,
   getLastAdminSupportPage,
   initialAdminSupportQuery,
   normalizeAdminSupportList,
@@ -22,6 +23,7 @@ const listRequest = {
   YCHT_TRANG_THAI: 'CHO_XU_LY',
   YCHT_NGAY_TAO: '2026-11-01T01:00:00.000Z',
   YCHT_NGAY_CAP_NHAT: null,
+  YCHT_PHIEN_BAN: 3,
   YCHT_NOI_DUNG: 'Không được xuất hiện trong danh sách',
   sender: {
     ND_MA: 'user-1',
@@ -126,6 +128,7 @@ test('T45 danh sách chỉ giữ field an toàn và loại nội dung, password 
   })
   const request = result.supportRequests[0]
   assert.equal(request.sender.ND_EMAIL, 'user@example.com')
+  assert.equal(request.YCHT_PHIEN_BAN, 3)
   assert.equal(Object.hasOwn(request, 'YCHT_NOI_DUNG'), false)
   assert.equal(Object.hasOwn(request.sender, 'ND_MAT_KHAU_HASH'), false)
 })
@@ -199,11 +202,53 @@ test('T45 chặn từ chối thiếu lý do, submit rỗng và trạng thái kh�
   }), /chọn trạng thái mới/)
 })
 
+test('T45 máy trạng thái cho phép đúng các chuyển trạng thái hợp lệ', () => {
+  assert.deepEqual(getAllowedSupportTransitions('CHO_XU_LY'), ['DANG_XU_LY', 'TU_CHOI'])
+  assert.deepEqual(getAllowedSupportTransitions('DANG_XU_LY'), ['DA_XU_LY', 'TU_CHOI'])
+  assert.deepEqual(getAllowedSupportTransitions('DA_XU_LY'), [])
+  assert.deepEqual(getAllowedSupportTransitions('TU_CHOI'), [])
+
+  assert.deepEqual(buildAdminSupportUpdatePayload({
+    currentStatus: 'CHO_XU_LY', nextStatus: 'DANG_XU_LY', content: '',
+  }), { trangThai: 'DANG_XU_LY' })
+  assert.deepEqual(buildAdminSupportUpdatePayload({
+    currentStatus: 'DANG_XU_LY', nextStatus: 'DA_XU_LY', content: '',
+  }), { trangThai: 'DA_XU_LY' })
+  assert.deepEqual(buildAdminSupportUpdatePayload({
+    currentStatus: 'CHO_XU_LY', nextStatus: 'TU_CHOI', content: 'Không thuộc phạm vi',
+  }), { trangThai: 'TU_CHOI', noiDung: 'Không thuộc phạm vi' })
+  assert.deepEqual(buildAdminSupportUpdatePayload({
+    currentStatus: 'DANG_XU_LY', nextStatus: 'TU_CHOI', content: 'Không thuộc phạm vi',
+  }), { trangThai: 'TU_CHOI', noiDung: 'Không thuộc phạm vi' })
+  // Giữ nguyên trạng thái: chỉ gửi nội dung phản hồi, không gửi trangThai.
+  assert.deepEqual(buildAdminSupportUpdatePayload({
+    currentStatus: 'DA_XU_LY', nextStatus: '', content: 'Đã xử lý',
+  }), { noiDung: 'Đã xử lý' })
+})
+
+test('T45 máy trạng thái chặn chuyển trạng thái không hợp lệ từ mọi bước', () => {
+  const cases = [
+    ['CHO_XU_LY', 'DA_XU_LY'],
+    ['DA_XU_LY', 'DANG_XU_LY'],
+    ['DA_XU_LY', 'CHO_XU_LY'],
+    ['TU_CHOI', 'DANG_XU_LY'],
+    ['TU_CHOI', 'CHO_XU_LY'],
+    ['DANG_XU_LY', 'CHO_XU_LY'],
+  ]
+  for (const [currentStatus, nextStatus] of cases) {
+    assert.throws(
+      () => buildAdminSupportUpdatePayload({ currentStatus, nextStatus, content: 'nội dung bất kỳ đủ dài' }),
+      (error) => error.field === 'trangThai' && error.message.length > 0,
+      `không được phép ${currentStatus} -> ${nextStatus}`,
+    )
+  }
+})
+
 test('T45 PATCH đúng endpoint, không gửi Admin ID và chuẩn hóa response', async () => {
   let received
   const client = {
-    async patch(url, body) {
-      received = { url, body }
+    async patch(url, body, config) {
+      received = { url, body, config }
       return {
         data: {
           supportRequest: { ...listRequest, YCHT_TRANG_THAI: 'DANG_XU_LY' },
@@ -216,11 +261,13 @@ test('T45 PATCH đúng endpoint, không gửi Admin ID và chuẩn hóa response
     currentStatus: 'CHO_XU_LY',
     nextStatus: 'DANG_XU_LY',
     content: ' Đang kiểm tra ',
+    version: 3,
     adminId: 'khong-duoc-gui',
   })
   assert.deepEqual(received, {
     url: '/admin/support/support%2F1',
     body: { trangThai: 'DANG_XU_LY', noiDung: 'Đang kiểm tra' },
+    config: { headers: { 'If-Match': '"3"' } },
   })
   assert.equal(result.supportRequest.YCHT_TRANG_THAI, 'DANG_XU_LY')
   assert.equal(result.historyEntry.LSHT_MA, 'history-1')

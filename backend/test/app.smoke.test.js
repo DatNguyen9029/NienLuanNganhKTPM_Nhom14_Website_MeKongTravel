@@ -50,6 +50,21 @@ test("app tích hợp health, validation và auth route", async (t) => {
     ND_VAI_TRO: userId === "admin-1" ? "ADMIN" : "USER",
     ND_TRANG_THAI: "HOAT_DONG",
   }));
+  t.mock.method(userRepository, "findById", async (userId) => (
+    userId === "missing-user"
+      ? null
+      : {
+        ND_MA: userId,
+        ND_HO_TEN: "Nguyen Van A",
+        ND_EMAIL: "user@example.com",
+        ND_VAI_TRO: "USER",
+        ND_TRANG_THAI: "HOAT_DONG",
+        ND_NGAY_TAO: "2026-10-25 10:00:00",
+        ND_NGAY_CAP_NHAT: null,
+        ND_PHIEN_BAN: 1,
+        ND_MAT_KHAU_HASH: "must-not-leak",
+      }
+  ));
   t.mock.method(userRepository, "findAll", async (filters) => {
     receivedFilters = filters;
     return {
@@ -398,7 +413,7 @@ test("app tích hợp health, validation và auth route", async (t) => {
     });
     assert.equal(forbiddenStatusUpdate.status, 403);
     assert.equal(forbiddenStatusUpdate.body.error.code, "AUTH_ADMIN_REQUIRED");
-    assert.equal(statusUpdates.length, 2);
+    assert.equal(statusUpdates.length, 1);
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }

@@ -1,4 +1,5 @@
 import { formatVietnamDate } from '../lib/date-time.js'
+import { normalizeVersion } from '../lib/version.js'
 
 export const DEFAULT_SUPPORT_HISTORY_PAGE_SIZE = 10
 export const MAX_SUPPORT_HISTORY_PAGE_SIZE = 100
@@ -40,6 +41,7 @@ export function toSafeUserSupportRequest(request, { includeDetail = false } = {}
     YCHT_TRANG_THAI: String(request.YCHT_TRANG_THAI ?? ''),
     YCHT_NGAY_TAO: request.YCHT_NGAY_TAO ?? null,
     YCHT_NGAY_CAP_NHAT: request.YCHT_NGAY_CAP_NHAT ?? null,
+    YCHT_PHIEN_BAN: normalizeVersion(request.YCHT_PHIEN_BAN),
   }
 
   if (includeDetail) {

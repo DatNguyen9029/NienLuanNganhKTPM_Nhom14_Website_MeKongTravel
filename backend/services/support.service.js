@@ -1,5 +1,11 @@
 const defaultSupportRepository = require("../repositories/support.repository");
 const AppError = require("../utils/app-error");
+const {
+  assertIfMatchRequirement,
+  resolveExpectedVersion,
+  staleWriteError,
+  versionConflictError,
+} = require("../utils/version");
 
 const toSender = (row) => ({
   ND_MA: row.NGUOI_GUI_MA,
@@ -14,6 +20,7 @@ const toSupportRequest = (row, { includeContent = false } = {}) => {
     YCHT_TRANG_THAI: row.YCHT_TRANG_THAI,
     YCHT_NGAY_TAO: row.YCHT_NGAY_TAO,
     YCHT_NGAY_CAP_NHAT: row.YCHT_NGAY_CAP_NHAT,
+    YCHT_PHIEN_BAN: row.YCHT_PHIEN_BAN ?? null,
     sender: toSender(row),
   };
   if (includeContent) supportRequest.YCHT_NOI_DUNG = row.YCHT_NOI_DUNG;
@@ -56,11 +63,12 @@ const toAttachmentMetadata = (attachment) => ({
 });
 
 const createSupportService = ({ supportRepository = defaultSupportRepository } = {}) => ({
-  async createRequest(userId, { tieuDe, noiDung }) {
+  async createRequest(userId, { tieuDe, noiDung }, { idempotencyKey } = {}) {
     return supportRepository.create({
       userId,
       tieuDe: tieuDe.trim(),
       noiDung: noiDung.trim(),
+      ...(idempotencyKey ? { idempotencyKey } : {}),
     });
   },
 
@@ -127,13 +135,23 @@ const createSupportService = ({ supportRepository = defaultSupportRepository } =
     };
   },
 
-  async updateForAdmin(adminId, supportRequestId, { trangThai, noiDung }) {
+  async updateForAdmin(adminId, supportRequestId, { trangThai, noiDung }, { ifMatch } = {}) {
+    assertIfMatchRequirement(ifMatch);
+    const current = await supportRepository.findById(supportRequestId);
+    if (!current) {
+      throw new AppError("Không tìm thấy yêu cầu hỗ trợ", 404, "RESOURCE_NOT_FOUND");
+    }
+    const expectedVersion = resolveExpectedVersion(current.YCHT_PHIEN_BAN, ifMatch);
     const result = await supportRepository.updateForAdmin({
       supportRequestId,
       adminId,
       status: trangThai,
       content: noiDung?.trim(),
+      expectedVersion,
     });
+    if (result?.conflict) {
+      throw (ifMatch?.provided ? versionConflictError(result.currentVersion) : staleWriteError());
+    }
     if (!result) {
       throw new AppError("Không tìm thấy yêu cầu hỗ trợ", 404, "RESOURCE_NOT_FOUND");
     }

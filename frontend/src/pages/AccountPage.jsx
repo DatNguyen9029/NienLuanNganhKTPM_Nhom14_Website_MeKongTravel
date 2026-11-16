@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Alert, Button, Card, Form, Input, Space } from 'antd'
 import api from '../lib/api'
+import { getVersionConflictMessage, isVersionConflict, withIfMatch } from '../lib/version.js'
 import { useAuth } from '../auth/useAuth'
 import FormField from '../components/FormField'
 import { ErrorState, LoadingState } from '../components/AsyncState'
@@ -75,7 +76,11 @@ export default function AccountPage() {
     form.setFields([{ name: 'hoTen', errors: [] }])
 
     try {
-      const { data } = await api.patch('/users/me', { hoTen: hoTen.trim() })
+      const { data } = await api.patch(
+        '/users/me',
+        { hoTen: hoTen.trim() },
+        withIfMatch(profile.ND_PHIEN_BAN),
+      )
       const updatedProfile = data?.user
       if (!updatedProfile?.ND_MA || typeof updatedProfile.ND_HO_TEN !== 'string') {
         throw new Error('Máy chủ trả về hồ sơ đã cập nhật không hợp lệ.')
@@ -87,6 +92,17 @@ export default function AccountPage() {
       if (accessToken) setSession(accessToken, updatedProfile)
       setFeedback({ type: 'success', message: 'Thông tin cá nhân đã được cập nhật.' })
     } catch (error) {
+      if (isVersionConflict(error)) {
+        setFeedback({ type: 'error', message: getVersionConflictMessage(error) })
+        try {
+          const loadedProfile = await fetchProfile()
+          setProfile(loadedProfile)
+          form.setFieldsValue({ hoTen: loadedProfile.ND_HO_TEN })
+        } catch {
+          // Giữ thông báo xung đột; lần tải lại kế tiếp sẽ đồng bộ hồ sơ.
+        }
+        return
+      }
       applyApiFieldErrors(form, error.details)
       setFeedback({
         type: 'error',

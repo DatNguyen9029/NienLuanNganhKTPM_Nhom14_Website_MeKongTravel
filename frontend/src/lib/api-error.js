@@ -38,6 +38,11 @@ export function normalizeApiError(error) {
   } else if (status >= 500) {
     kind = 'server'
     fallbackMessage = 'Máy chủ gặp sự cố. Vui lòng thử lại sau.'
+  } else if (status === 412 || status === 428 || code === 'CONFLICT_RETRY') {
+    // 412/428 và CONFLICT_RETRY là xung đột phiên bản, không phải lỗi nhập liệu.
+    // Tách kind để giao diện đề nghị tải lại thay vì chỉ báo lỗi trường.
+    kind = 'conflict'
+    fallbackMessage = 'Dữ liệu vừa được người khác cập nhật. Vui lòng tải lại và thử lại.'
   } else if (status === 400 || status === 409 || status === 422) {
     kind = 'validation'
     fallbackMessage = 'Vui lòng kiểm tra lại thông tin đã nhập.'

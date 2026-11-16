@@ -14,6 +14,7 @@ const lichTrinhColumns = `
   lt.LT_GIO_VE_MUON_NHAT,
   lt.LT_NGAY_TAO,
   lt.LT_NGAY_CAP_NHAT,
+  lt.LT_PHIEN_BAN,
   lt.ND_MA
 `;
 
@@ -57,14 +58,19 @@ const listByUser = async (ndMa, executor = db) => {
 };
 
 const existsDeXuatMa = async (deXuatMa, executor = db) => {
+  const existing = await findByDeXuatMa(deXuatMa, executor);
+  return Boolean(existing);
+};
+
+const findByDeXuatMa = async (deXuatMa, executor = db) => {
   const [rows] = await executor.execute(
     `SELECT LT_MA FROM LICH_TRINH WHERE LT_DE_XUAT_MA = ? LIMIT 1`,
     [deXuatMa],
   );
-  return rows.length > 0;
+  return rows[0] || null;
 };
 
-const existsNameByUser = async (ten, ndMa, excludeLtMa = null, executor = db) => {
+const findNameConflict = async (ten, ndMa, excludeLtMa = null, executor = db) => {
   const [rows] = excludeLtMa === null
     ? await executor.execute(
       `SELECT LT_MA FROM LICH_TRINH WHERE ND_MA = ? AND LT_TEN = ? LIMIT 1`,
@@ -74,7 +80,12 @@ const existsNameByUser = async (ten, ndMa, excludeLtMa = null, executor = db) =>
       `SELECT LT_MA FROM LICH_TRINH WHERE ND_MA = ? AND LT_TEN = ? AND LT_MA <> ? LIMIT 1`,
       [ndMa, ten, excludeLtMa],
     );
-  return rows.length > 0;
+  return rows[0] || null;
+};
+
+const existsNameByUser = async (ten, ndMa, excludeLtMa = null, executor = db) => {
+  const existing = await findNameConflict(ten, ndMa, excludeLtMa, executor);
+  return Boolean(existing);
 };
 
 const findTinhThanhByLtMa = async (ltMa, executor = db) => {
@@ -119,10 +130,32 @@ const findDaysAndSpotsByItineraryId = async (ltMa, executor = db) => {
   return rows;
 };
 
-const findDiaDiemTrangThai = async (ddMa, executor = db) => {
+// Khóa chia sẻ các địa điểm được tham chiếu (theo thứ tự ổn định) trong transaction:
+// nhiều lịch trình cùng đọc trạng thái vẫn chạy tiếp, nhưng ẩn một địa điểm sẽ chờ tới khi commit.
+const lockDiaDiemStatusesByIds = async (ddMas, executor = db) => {
+  const uniqueIds = [...new Set(ddMas)].sort();
+  if (uniqueIds.length === 0) return new Map();
+  const placeholders = uniqueIds.map(() => "?").join(", ");
   const [rows] = await executor.execute(
-    `SELECT DD_MA, DD_TRANG_THAI FROM DIA_DIEM WHERE DD_MA = ? LIMIT 1`,
-    [ddMa],
+    `SELECT DD_MA, DD_TRANG_THAI
+       FROM DIA_DIEM
+      WHERE DD_MA IN (${placeholders})
+      ORDER BY DD_MA ASC
+      FOR SHARE`,
+    uniqueIds,
+  );
+  return new Map(rows.map((row) => [row.DD_MA, row]));
+};
+
+// Khóa dòng lịch trình (FOR UPDATE) khi cập nhật để giao dịch song song không xen giữa đọc và ghi.
+const lockById = async (ltMa, executor = db) => {
+  const [rows] = await executor.execute(
+    `SELECT LT_MA, ND_MA, LT_PHIEN_BAN
+       FROM LICH_TRINH
+      WHERE LT_MA = ?
+      LIMIT 1
+      FOR UPDATE`,
+    [ltMa],
   );
   return rows[0] || null;
 };
@@ -189,7 +222,7 @@ const deleteLichTrinhTinhThanhByLtMa = async (ltMa, executor = db) => {
   await executor.execute(`DELETE FROM LICH_TRINH_TINH_THANH WHERE LT_MA = ?`, [ltMa]);
 };
 
-const updateLichTrinh = async (ltMa, data, executor = db) => {
+const updateLichTrinh = async (ltMa, data, executor = db, { expectedVersion } = {}) => {
   const fields = [];
   const params = [];
 
@@ -222,15 +255,16 @@ const updateLichTrinh = async (ltMa, data, executor = db) => {
     params.push(data.gioVeMuonNhat || null);
   }
 
-  if (fields.length === 0) return findById(ltMa, executor);
-
-  fields.push("LT_NGAY_CAP_NHAT = NOW()");
+  fields.push("LT_NGAY_CAP_NHAT = NOW()", "LT_PHIEN_BAN = LT_PHIEN_BAN + 1");
   params.push(ltMa);
+  const hasVersionCondition = expectedVersion !== undefined && expectedVersion !== null;
+  if (hasVersionCondition) params.push(expectedVersion);
 
-  await executor.execute(
-    `UPDATE LICH_TRINH SET ${fields.join(", ")} WHERE LT_MA = ?`,
+  const [result] = await executor.execute(
+    `UPDATE LICH_TRINH SET ${fields.join(", ")} WHERE LT_MA = ?${hasVersionCondition ? " AND LT_PHIEN_BAN = ?" : ""}`,
     params,
   );
+  if (result.affectedRows === 0) return null;
   return findById(ltMa, executor);
 };
 
@@ -240,11 +274,14 @@ module.exports = {
   deleteByIdAndUser,
   listByUser,
   existsDeXuatMa,
+  findByDeXuatMa,
+  findNameConflict,
   existsNameByUser,
   findTinhThanhByLtMa,
   findTinhThanhByLtMas,
   findDaysAndSpotsByItineraryId,
-  findDiaDiemTrangThai,
+  lockDiaDiemStatusesByIds,
+  lockById,
   createLichTrinh,
   createLichTrinhTinhThanh,
   createNgayLichTrinh,

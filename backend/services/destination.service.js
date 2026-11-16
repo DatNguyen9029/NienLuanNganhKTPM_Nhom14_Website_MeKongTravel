@@ -6,6 +6,13 @@ const defaultImageStorage = require("../utils/destination-image");
 const defaultNotificationRepository = require("../repositories/notification.repository");
 const { detectDestinationImageType, getStoredNameFromUrl } = require("../utils/destination-image");
 const { DESTINATION_IMAGE_PUBLIC_PATH } = require("../config/destination-image");
+const { isDuplicateEntry } = require("../utils/db-errors");
+const {
+  assertIfMatchRequirement,
+  resolveExpectedVersion,
+  staleWriteError,
+  versionConflictError,
+} = require("../utils/version");
 const AppError = require("../utils/app-error");
 
 const ACTIVE = "HOAT_DONG";
@@ -49,6 +56,34 @@ const createDestinationService = ({
     await imageStorage.remove(storedName).catch((error) => console.error("Không xóa được ảnh địa điểm cũ:", error));
   };
 
+  // Dùng đúng một hình thức kiểm tra tham chiếu có khóa để chạy trong transaction.
+  // Mặc định destinationTypeRepository đã có findByIdForShare; fallback findById để tương thích bộ test giả lập.
+  const assertReferencesLocked = async ({ loaiMa, tinhThanhMa }, connection) => {
+    const details = [];
+
+    if (loaiMa !== undefined) {
+      const lockedType = destinationTypeRepository.findByIdForShare
+        ? await destinationTypeRepository.findByIdForShare(loaiMa, connection)
+        : await destinationTypeRepository.findById(loaiMa);
+      if (!lockedType) {
+        details.push({ field: "loaiMa", message: "Loại địa điểm không tồn tại" });
+      }
+    }
+
+    if (tinhThanhMa !== undefined) {
+      const province = provinceRepository.lockById
+        ? await provinceRepository.lockById(tinhThanhMa, connection)
+        : await provinceRepository.findById(tinhThanhMa);
+      if (!province || province.TT_TRANG_THAI !== ACTIVE) {
+        details.push({ field: "tinhThanhMa", message: "Tỉnh/thành không tồn tại hoặc đã ngừng sử dụng" });
+      }
+    }
+
+    if (details.length > 0) {
+      throw new AppError("Dữ liệu không hợp lệ", 400, "VALIDATION_ERROR", details);
+    }
+  };
+
   const assertReferences = async ({ loaiMa, tinhThanhMa }) => {
     const details = [];
 
@@ -70,16 +105,27 @@ const createDestinationService = ({
 
   const assertUniqueName = async (criteria, connection) => {
     const duplicate = await destinationRepository.findDuplicateName(criteria, connection);
-    if (duplicate) {
-      throw new AppError(
-        `Tỉnh/thành này đã có địa điểm "${duplicate.DD_TEN}"${duplicate.DD_TRANG_THAI === HIDDEN ? " (đang ẩn)" : ""}`,
-        409,
-        "DESTINATION_EXISTS",
-      );
-    }
+    if (duplicate) throw buildDuplicateError(duplicate, criteria);
   };
 
-  const rethrowReferenceError = (error) => {
+  const buildDuplicateError = (duplicate, { ten }) => {
+    const name = duplicate?.DD_TEN || ten;
+    const hiddenSuffix = duplicate?.DD_TRANG_THAI === HIDDEN ? " (đang ẩn)" : "";
+    const message = `Tỉnh/thành này đã có địa điểm "${name}"${hiddenSuffix}`;
+    const detail = { field: "ten", message };
+    if (duplicate?.DD_MA) detail.existingId = duplicate.DD_MA;
+    return new AppError(message, 409, "DESTINATION_EXISTS", [detail]);
+  };
+
+  // Unique index là nguồn xác thực cuối cùng. Khi hai request vượt qua bước kiểm tra
+  // trước đó cùng lúc, request thua nhận ER_DUP_ENTRY và được đổi thành 409 nghiệp vụ.
+  const mapWriteError = async (error, criteria) => {
+    if (isDuplicateEntry(error)) {
+      const duplicate = await destinationRepository
+        .findDuplicateName({ ...criteria, forUpdate: false })
+        .catch(() => null);
+      throw buildDuplicateError(duplicate, criteria);
+    }
     if (error.code === "ER_NO_REFERENCED_ROW_2" || error.code === "ER_NO_REFERENCED_ROW") {
       throw new AppError("Loại địa điểm hoặc tỉnh/thành không tồn tại", 400, "VALIDATION_ERROR");
     }
@@ -122,6 +168,7 @@ const createDestinationService = ({
 
       try {
         return await transaction(async (connection) => {
+          await assertReferencesLocked(data, connection);
           await assertUniqueName({ ten: data.ten, tinhThanhMa: data.tinhThanhMa }, connection);
           const destination = await destinationRepository.create(
             normalizeInput({ trangThai: ACTIVE, ...data }),
@@ -141,13 +188,15 @@ const createDestinationService = ({
           return destination;
         });
       } catch (error) {
-        return rethrowReferenceError(error);
+        return mapWriteError(error, { ten: data.ten, tinhThanhMa: data.tinhThanhMa });
       }
     },
 
-    async update(destinationId, data) {
+    async update(destinationId, data, { ifMatch } = {}) {
+      assertIfMatchRequirement(ifMatch);
       const existing = await destinationRepository.findById(destinationId);
       if (!existing) throw notFound();
+      const expectedVersion = resolveExpectedVersion(existing.DD_PHIEN_BAN, ifMatch);
       await assertReferences(data);
 
       const ten = data.ten ?? existing.DD_TEN;
@@ -157,12 +206,26 @@ const createDestinationService = ({
       let updated;
       try {
         updated = await transaction(async (connection) => {
+          await assertReferencesLocked({ loaiMa: data.loaiMa, tinhThanhMa: data.tinhThanhMa }, connection);
           if (nameOrProvinceChanged) {
             await assertUniqueName({ ten, tinhThanhMa, excludeId: destinationId }, connection);
           }
+          const locked = await destinationRepository.lockById(destinationId, connection);
+          if (!locked) throw notFound();
 
-          const destination = await destinationRepository.update(destinationId, normalizeInput(data), connection);
-          if (!destination) throw notFound();
+          const destination = await destinationRepository.update(
+            destinationId,
+            normalizeInput(data),
+            connection,
+            { expectedVersion },
+          );
+          if (!destination) {
+            if (expectedVersion !== undefined) {
+              const current = await destinationRepository.findById(destinationId, connection).catch(() => null);
+              if (current) throw (ifMatch?.provided ? versionConflictError(current.DD_PHIEN_BAN) : staleWriteError());
+            }
+            throw notFound();
+          }
           if (!isPubliclyVisible(existing) && isPubliclyVisible(destination)) {
             await notificationRepository.create({
               recipientRole: "USER",
@@ -177,7 +240,7 @@ const createDestinationService = ({
           return destination;
         });
       } catch (error) {
-        return rethrowReferenceError(error);
+        return mapWriteError(error, { ten, tinhThanhMa });
       }
       // Đổi/xóa đường dẫn ảnh thì dọn tệp ảnh đã upload trước đó.
       if (data.hinhAnhUrl !== undefined) await removeReplacedImage(existing.DD_HINH_ANH_URL, updated.DD_HINH_ANH_URL);
@@ -199,14 +262,23 @@ const createDestinationService = ({
 
       let destination;
       try {
-        destination = await destinationRepository.update(destinationId, { hinhAnhUrl: imageUrl });
+        // Khóa dòng địa điểm trong một transaction để hai lượt thay ảnh bìa đồng thời
+        // được xếp hàng, không thể cùng ghi đè hoặc tạo link phân kỳ với thư viện ảnh.
+        destination = await transaction(async (connection) => {
+          const locked = await destinationRepository.lockById(destinationId, connection);
+          if (!locked) throw notFound();
+          const updated = await destinationRepository.update(
+            destinationId,
+            { hinhAnhUrl: imageUrl },
+            connection,
+            { expectedVersion: locked.DD_PHIEN_BAN },
+          );
+          if (!updated) throw staleWriteError();
+          return updated;
+        });
       } catch (error) {
         await imageStorage.remove(storedName).catch(() => {});
         throw error;
-      }
-      if (!destination) {
-        await imageStorage.remove(storedName).catch(() => {});
-        throw notFound();
       }
 
       await removeReplacedImage(existing.DD_HINH_ANH_URL, imageUrl);
@@ -309,9 +381,24 @@ const createDestinationService = ({
     },
 
     // DELETE không xóa vật lý vì DIEM_THAM_QUAN của lịch trình đã lưu có thể đang tham chiếu.
-    async hide(destinationId) {
-      const destination = await destinationRepository.update(destinationId, { trangThai: HIDDEN });
-      if (!destination) throw notFound();
+    async hide(destinationId, { ifMatch } = {}) {
+      assertIfMatchRequirement(ifMatch);
+      const existing = await destinationRepository.findById(destinationId);
+      if (!existing) throw notFound();
+      const expectedVersion = resolveExpectedVersion(existing.DD_PHIEN_BAN, ifMatch);
+      const destination = await destinationRepository.update(
+        destinationId,
+        { trangThai: HIDDEN },
+        undefined,
+        { expectedVersion },
+      );
+      if (!destination) {
+        if (expectedVersion !== undefined) {
+          const current = await destinationRepository.findById(destinationId).catch(() => null);
+          if (current) throw (ifMatch?.provided ? versionConflictError(current.DD_PHIEN_BAN) : staleWriteError());
+        }
+        throw notFound();
+      }
       return destination;
     },
   };

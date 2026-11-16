@@ -1,11 +1,18 @@
 const { createSupportService } = require("../services/support.service");
 const { createAttachmentService } = require("../services/attachment.service");
+const { parseIfMatch, setVersionETag } = require("../utils/version");
+const { parseIdempotencyKey } = require("../utils/idempotency");
 
 const supportService = createSupportService();
 const attachmentService = createAttachmentService();
 
 const createSupportRequest = async (req, res) => {
-  const supportRequest = await supportService.createRequest(req.user.sub, req.body);
+  const supportRequest = await supportService.createRequest(
+    req.user.sub,
+    req.body,
+    { idempotencyKey: parseIdempotencyKey(req.get("Idempotency-Key")) },
+  );
+  setVersionETag(res, supportRequest?.YCHT_PHIEN_BAN);
   res.status(201).json({
     success: true,
     data: { supportRequest },
@@ -19,6 +26,7 @@ const listSupportRequestsForUser = async (req, res) => {
 
 const getSupportRequestForUser = async (req, res) => {
   const supportRequest = await supportService.getDetailForUser(req.user.sub, req.params.id);
+  setVersionETag(res, supportRequest?.YCHT_PHIEN_BAN);
   res.status(200).json({ success: true, data: { supportRequest } });
 };
 
@@ -37,11 +45,18 @@ const listSupportRequestsForAdmin = async (req, res) => {
 
 const getSupportRequestForAdmin = async (req, res) => {
   const supportRequest = await supportService.getDetailForAdmin(req.params.id);
+  setVersionETag(res, supportRequest?.YCHT_PHIEN_BAN);
   res.status(200).json({ success: true, data: { supportRequest } });
 };
 
 const updateSupportRequestForAdmin = async (req, res) => {
-  const result = await supportService.updateForAdmin(req.user.sub, req.params.id, req.body);
+  const result = await supportService.updateForAdmin(
+    req.user.sub,
+    req.params.id,
+    req.body,
+    { ifMatch: parseIfMatch(req.get("If-Match")) },
+  );
+  setVersionETag(res, result.supportRequest?.YCHT_PHIEN_BAN);
   res.status(200).json({ success: true, data: result });
 };
 

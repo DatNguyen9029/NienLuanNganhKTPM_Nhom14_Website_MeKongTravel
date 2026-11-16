@@ -1,5 +1,6 @@
 import { downloadSupportAttachment } from './support-attachment-utils.js'
 import { formatVietnamDate } from '../lib/date-time.js'
+import { normalizeVersion, withIfMatch } from '../lib/version.js'
 
 export const DEFAULT_ADMIN_SUPPORT_PAGE_SIZE = 20
 export const MAX_ADMIN_SUPPORT_PAGE_SIZE = 100
@@ -12,6 +13,21 @@ export const ADMIN_SUPPORT_STATUSES = [
   'DA_XU_LY',
   'TU_CHOI',
 ]
+
+// Máy trạng thái yêu cầu hỗ trợ, đồng bộ với Backend:
+//   CHO_XU_LY → DANG_XU_LY | TU_CHOI
+//   DANG_XU_LY → DA_XU_LY | TU_CHOI
+//   DA_XU_LY / TU_CHOI (kết thúc): không chuyển sang trạng thái khác.
+export const SUPPORT_STATUS_TRANSITIONS = Object.freeze({
+  CHO_XU_LY: Object.freeze(['DANG_XU_LY', 'TU_CHOI']),
+  DANG_XU_LY: Object.freeze(['DA_XU_LY', 'TU_CHOI']),
+  DA_XU_LY: Object.freeze([]),
+  TU_CHOI: Object.freeze([]),
+})
+
+export const getAllowedSupportTransitions = (status) => (
+  SUPPORT_STATUS_TRANSITIONS[status] ?? []
+)
 
 export const initialAdminSupportQuery = Object.freeze({
   search: '',
@@ -67,6 +83,7 @@ export function toSafeAdminSupportRequest(request, { includeDetail = false } = {
     YCHT_TRANG_THAI: request.YCHT_TRANG_THAI ?? '',
     YCHT_NGAY_TAO: request.YCHT_NGAY_TAO ?? null,
     YCHT_NGAY_CAP_NHAT: request.YCHT_NGAY_CAP_NHAT ?? null,
+    YCHT_PHIEN_BAN: normalizeVersion(request.YCHT_PHIEN_BAN),
     sender: toSafeSender(request.sender),
   }
 
@@ -231,6 +248,18 @@ export function buildAdminSupportUpdatePayload({ currentStatus, nextStatus, cont
   }
 
   const payload = {}
+  if (normalizedNextStatus && normalizedNextStatus !== normalizedCurrentStatus && normalizedCurrentStatus) {
+    const allowed = getAllowedSupportTransitions(normalizedCurrentStatus)
+    if (!allowed.includes(normalizedNextStatus)) {
+      const error = new Error(
+        allowed.length === 0
+          ? `Yêu cầu đã ở trạng thái kết thúc (${normalizedCurrentStatus}) nên không thể chuyển sang ${normalizedNextStatus}.`
+          : `Không thể chuyển trực tiếp từ ${normalizedCurrentStatus} sang ${normalizedNextStatus}. Chỉ được chuyển sang: ${allowed.join(', ')}.`,
+      )
+      error.field = 'trangThai'
+      throw error
+    }
+  }
   if (normalizedNextStatus && normalizedNextStatus !== normalizedCurrentStatus) {
     payload.trangThai = normalizedNextStatus
   }
@@ -256,6 +285,7 @@ export async function updateAdminSupportRequest(client, supportRequestId, values
   const { data } = await client.patch(
     `/admin/support/${encodeURIComponent(normalizedId)}`,
     payload,
+    withIfMatch(values?.version),
   )
   if (!data?.supportRequest?.YCHT_MA || !data?.historyEntry?.LSHT_MA) {
     throw new Error('Máy chủ trả về kết quả cập nhật không hợp lệ.')

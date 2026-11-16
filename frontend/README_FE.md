@@ -30,7 +30,11 @@ dùng nguyên thông tin của 37 điểm đến trong `backend/database/seed-da
 
 ## API client (T27)
 
-`src/lib/api.js` tạo Axios instance theo `VITE_API_BASE_URL`, timeout 15 giây và tự gắn Bearer token. Response dạng `{ success, data }` được unwrap; lỗi chuẩn hóa thành `ApiError` gồm `status`, `code`, `message`, `details`, `kind`. API `401` khi đang có phiên sẽ xóa session và báo AuthProvider; request login/register vẫn giữ nguyên phiên nếu thông tin đăng nhập sai. Có thông báo phân loại cho `403`, lỗi máy chủ, timeout và mất kết nối.
+`src/lib/api.js` tạo Axios instance theo `VITE_API_BASE_URL`, timeout 15 giây và tự gắn Bearer token. Response dạng `{ success, data }` được unwrap; lỗi chuẩn hóa thành `ApiError` gồm `status`, `code`, `message`, `details`, `kind`. API `401` khi đang có phiên sẽ xóa session và báo AuthProvider; request login/register vẫn giữ nguyên phiên nếu thông tin đăng nhập sai. Có thông báo phân loại cho `403`, `412`/`428`/`CONFLICT_RETRY` (`kind: 'conflict'`), lỗi máy chủ, timeout và mất kết nối.
+
+Đồng thời lạc quan: backend trả phiên bản `DD_PHIEN_BAN`, `LT_PHIEN_BAN`, `YCHT_PHIEN_BAN`, `ND_PHIEN_BAN` trong JSON body và header `ETag`. `src/lib/version.js` chuẩn hóa phiên bản và gắn `If-Match: "<version>"` cho các request ghi có kiểm soát (cập nhật/ngừng sử dụng địa điểm, cập nhật lịch trình, khóa/mở khóa tài khoản, cập nhật hồ sơ, cập nhật yêu cầu hỗ trợ). Giao diện lấy phiên bản từ JSON body chứ không đọc header vì header không đi qua lớp unwrap. Khi backend trả `412 VERSION_CONFLICT` hoặc `428 PRECONDITION_REQUIRED`, giao diện giữ form, yêu cầu tải dữ liệu mới thay vì ghi đè im lặng; xung đột `409 CONFLICT_RETRY` (ghi xen giữa đọc và ghi) cũng được coi là conflict. Trùng tên `409` (ví dụ `DESTINATION_EXISTS`) vẫn là lỗi validation. Trong giai đoạn chuyển tiếp backend chấp nhận request thiếu `If-Match`; đặt `REQUIRE_IF_MATCH=true` trong `backend/.env` để buộc mọi client gửi phiên bản.
+
+Chống tạo lặp: `src/lib/idempotency.js` sinh `Idempotency-Key` (UUID) cho từng hành trình tạo. Gắn header khi gọi `POST /api/support` (tạo yêu cầu hỗ trợ) và `POST /api/itineraries` (lưu lịch trình AI hoặc tạo thủ công); lặp lại request với cùng khóa trả về đúng kết quả lần tạo đầu, không tạo bản ghi thứ hai. Trang gửi yêu cầu hỗ trợ và trang lưu lịch trình AI giữ một khóa ổn định cho đến khi thành công và đổi khóa sau mỗi lần gửi thành công, nên mất kết nối rồi gửi lại không tạo yêu cầu/lịch trùng.
 
 Chạy kiểm thử adapter mock API bằng `npm test` (2xx, 4xx, 401/403, 5xx, timeout, offline).
 
@@ -87,6 +91,7 @@ npm.cmd run build
 - Danh sách lấy từ `GET /api/admin/support`, hỗ trợ tìm theo tiêu đề, họ tên hoặc email, lọc bốn trạng thái và phân trang server-side mặc định 20 yêu cầu/trang.
 - Drawer chi tiết lấy dữ liệu từ `GET /api/admin/support/:id`, hiển thị người gửi, nội dung, metadata tệp đính kèm và lịch sử xử lý nhưng không hiển thị mật khẩu băm hoặc đường dẫn vật lý.
 - Admin phản hồi và/hoặc đổi trạng thái qua `PATCH /api/admin/support/:id`. Khi chọn `TU_CHOI`, giao diện bắt buộc nhập lý do; thao tác được xác nhận trước khi gửi và làm mới lại danh sách lẫn chi tiết sau khi thành công.
+- Danh sách trạng thái chỉ mở đúng các bước được phép của máy trạng thái phía Backend: `CHO_XU_LY → DANG_XU_LY | TU_CHOI`, `DANG_XU_LY → DA_XU_LY | TU_CHOI`; `DA_XU_LY`/`TU_CHOI` là kết thúc nên chỉ phản hồi nội dung, không đổi trạng thái. Chuyển sai trả `409 SUPPORT_STATUS_TRANSITION_INVALID` và không ghi lịch sử.
 - Tệp được tải bằng JWT qua `GET /api/support/attachments/:attachmentId/download` với `responseType: 'blob'`; Frontend tạo URL tạm thời để tải rồi thu hồi URL, không mở đường dẫn upload hoặc dùng `express.static`.
 - Trang có trạng thái loading, empty, error/retry, chặn gửi trùng, bỏ qua response cũ và tự điều chỉnh trang khi tổng kết quả thay đổi.
 

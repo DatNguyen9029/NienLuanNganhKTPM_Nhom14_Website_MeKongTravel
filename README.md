@@ -56,7 +56,7 @@ npm run db:seed
 npm start
 ```
 
-Server **không** tự chạy migration lúc khởi động để tránh sửa schema ngoài ý muốn. Sau khi `git pull` có thay đổi database, chạy `npm run db:migrate` trong thư mục `backend` (xem `npm run db:migrate:status` và `npm run db:migrate:dry-run`). Với máy mới vẫn cần chạy `npm run db:init` để tạo database, bảng ban đầu và áp dụng toàn bộ migration.
+Server **không** tự chạy migration lúc khởi động để tránh sửa schema ngoài ý muốn. Sau khi `git pull` có thay đổi database, chạy `npm run db:migrate` trong thư mục `backend` (xem `npm run db:migrate:status` và `npm run db:migrate:dry-run`). Với máy mới vẫn cần chạy `npm run db:init` để tạo database, bảng ban đầu và áp dụng toàn bộ migration. Migration `003_optimistic_concurrency` thêm cột phiên bản cho địa điểm, lịch trình, yêu cầu hỗ trợ và người dùng; migration `004_idempotency_keys` thêm bảng `IDEMPOTENCY_KEYS` chống tạo lặp khi gửi `Idempotency-Key`. Sau khi frontend gửi `If-Match` ổn định mới đặt `REQUIRE_IF_MATCH=true` trong `backend/.env` để buộc kiểm tra phiên bản.
 
 Backend mặc định chạy tại `http://localhost:3000`. Có thể kiểm tra trạng thái bằng `http://localhost:3000/api/health`.
 
@@ -103,13 +103,15 @@ Một số integration test backend cần MySQL. Chi tiết thiết lập và k�
 
 ### CI
 
-Workflow [`.github/workflows/ci.yml`](./.github/workflows/ci.yml) chạy khi push/PR vào `main` hoặc `develop`:
+Workflow [`.github/workflows/ci.yml`](./.github/workflows/ci.yml) chạy khi push/PR vào `main` hoặc `develop` và khi chạy thủ công (`workflow_dispatch`):
 
 - **Frontend**: `npm ci`, lint với `--deny-warnings` (cảnh báo cũng làm fail), unit test và build production.
 - **Backend**: `npm ci` và unit test, không cần MySQL.
-- **Integration**: dựng MySQL 8.4 service, tạo `backend/.env.test.local` từ `.env.test.local.example`, chạy `db:init:t51` (bao gồm migration có version) rồi toàn bộ test T51.
+- **Integration**: dựng MySQL 8.4 service, tạo `backend/.env.test.local` từ `.env.test.local.example`, chạy `db:init:t51` (bao gồm migration có version) rồi toàn bộ test T51 và test đồng thời (`test/concurrency.mysql.test.js` — hai request ghi cùng lúc, CAS phiên bản, Idempotency-Key).
+- **E2E**: Playwright + Chromium trên mock API nội bộ (21 kịch bản, không cần MySQL), tự lưu lại ảnh/report khi thất bại.
+- **CI gate**: job gộp bắt buộc; thất bại nếu bất kỳ job nào phía trước fail hoặc bị bỏ qua. Branch protection nên đặt **required status check** là `CI gate` thay vì liệt kê từng job (`Settings → Branches → Branch protection rules → Require status checks to pass before merging`).
 
-Có thể chạy lại workflow thủ công bằng `workflow_dispatch`. Trên máy local không có MySQL, chỉ cần chạy frontend và backend unit test như trên; integration sẽ tự chạy trong CI.
+Trước khi merge bất kỳ nhánh nào vào `main`, tối thiểu cần `CI gate` xanh; CI đang chạy trên cả push lẫn PR nên một PR bị fail không thể merge nếu đặt rule ở trên. Có thể chạy lại workflow thủ công bằng `workflow_dispatch`. Trên máy local không có MySQL, chỉ cần chạy frontend và backend unit test như trên; integration và E2E sẽ tự chạy trong CI.
 
 ## Bảo mật
 

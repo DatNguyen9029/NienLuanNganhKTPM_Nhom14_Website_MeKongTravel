@@ -1,6 +1,14 @@
 const crypto = require("node:crypto");
 
 const db = require("../config/db");
+const AppError = require("../utils/app-error");
+const { isDuplicateEntry } = require("../utils/db-errors");
+const {
+  completeIdempotencyKey,
+  findIdempotencyResource,
+  insertIdempotencyKey,
+} = require("../utils/idempotency");
+const { getSupportTransitionMessage, isSupportTransitionAllowed } = require("../utils/support-transitions");
 const defaultNotificationRepository = require("./notification.repository");
 
 const supportRequestColumns = `
@@ -10,6 +18,7 @@ const supportRequestColumns = `
   YCHT_TRANG_THAI,
   YCHT_NGAY_TAO,
   YCHT_NGAY_CAP_NHAT,
+  YCHT_PHIEN_BAN,
   ND_MA
 `;
 
@@ -20,6 +29,7 @@ const adminSupportColumns = `
   request.YCHT_TRANG_THAI,
   request.YCHT_NGAY_TAO,
   request.YCHT_NGAY_CAP_NHAT,
+  request.YCHT_PHIEN_BAN,
   sender.ND_MA AS NGUOI_GUI_MA,
   sender.ND_HO_TEN AS NGUOI_GUI_HO_TEN,
   sender.ND_EMAIL AS NGUOI_GUI_EMAIL
@@ -32,6 +42,7 @@ const userSupportColumns = `
   request.YCHT_TRANG_THAI,
   request.YCHT_NGAY_TAO,
   request.YCHT_NGAY_CAP_NHAT,
+  request.YCHT_PHIEN_BAN,
   request.ND_MA,
   sender.ND_MA AS NGUOI_GUI_MA,
   sender.ND_HO_TEN AS NGUOI_GUI_HO_TEN,
@@ -54,13 +65,40 @@ const createSupportRepository = (
     return rows[0] || null;
   };
 
-  const create = async ({ userId, tieuDe, noiDung }) => {
+  const create = async ({ userId, tieuDe, noiDung, idempotencyKey }) => {
     const supportRequestId = crypto.randomUUID();
     const connection = await database.getConnection();
+    const endpoint = "POST /api/support";
     let transactionSettled = false;
 
     try {
       await connection.beginTransaction();
+      // Idempotency-Key: request lặp cùng (user, khóa) không tạo bản ghi thứ hai.
+      // Ghi khóa trước khi tạo để hai request đồng thời cùng chờ unique index;
+      // request thua thấy ER_DUP_ENTRY chỉ khi người thắng đã commit.
+      if (idempotencyKey) {
+        try {
+          await insertIdempotencyKey(connection, { ndMa: userId, key: idempotencyKey, endpoint });
+        } catch (insertError) {
+          if (isDuplicateEntry(insertError)) {
+            await connection.rollback().catch(() => {});
+            transactionSettled = true;
+            const resourceId = await findIdempotencyResource(database, {
+              ndMa: userId,
+              key: idempotencyKey,
+              endpoint,
+            }).catch(() => null);
+            const existing = resourceId ? await findById(resourceId) : null;
+            if (existing) return existing;
+            throw new AppError(
+              "Yêu cầu giống nhau đang được xử lý; vui lòng thử lại.",
+              409,
+              "IDEMPOTENCY_IN_PROGRESS",
+            );
+          }
+          throw insertError;
+        }
+      }
       await connection.execute(
         `INSERT INTO YEU_CAU_HT
           (YCHT_MA, YCHT_TIEU_DE, YCHT_NOI_DUNG, YCHT_TRANG_THAI, YCHT_NGAY_TAO, ND_MA)
@@ -74,6 +112,14 @@ const createSupportRepository = (
         message: `Người dùng vừa gửi yêu cầu “${tieuDe}”.`,
         url: "/admin/support",
       }, connection);
+      if (idempotencyKey) {
+        await completeIdempotencyKey(connection, {
+          ndMa: userId,
+          key: idempotencyKey,
+          endpoint,
+          resourceId: supportRequestId,
+        });
+      }
       const supportRequest = await findById(supportRequestId, connection);
       await connection.commit();
       transactionSettled = true;
@@ -215,7 +261,7 @@ const createSupportRepository = (
     return { supportRequest: requestRows[0], attachments, history };
   };
 
-  const updateForAdmin = async ({ supportRequestId, adminId, status, content }) => {
+  const updateForAdmin = async ({ supportRequestId, adminId, status, content, expectedVersion }) => {
     const historyId = crypto.randomUUID();
     const connection = await database.getConnection();
     let transactionSettled = false;
@@ -223,7 +269,7 @@ const createSupportRepository = (
     try {
       await connection.beginTransaction();
       const [currentRows] = await connection.execute(
-        `SELECT YCHT_TRANG_THAI, ND_MA, YCHT_TIEU_DE
+        `SELECT YCHT_TRANG_THAI, YCHT_PHIEN_BAN, ND_MA, YCHT_TIEU_DE
            FROM YEU_CAU_HT
           WHERE YCHT_MA = ?
           FOR UPDATE`,
@@ -235,12 +281,50 @@ const createSupportRepository = (
         return null;
       }
 
+      const currentVersion = Number(currentRows[0].YCHT_PHIEN_BAN);
+      if (
+        expectedVersion !== undefined
+        && expectedVersion !== null
+        && Number.isFinite(currentVersion)
+        && currentVersion !== Number(expectedVersion)
+      ) {
+        await connection.rollback();
+        transactionSettled = true;
+        return { conflict: true, currentVersion };
+      }
+
       const oldStatus = currentRows[0].YCHT_TRANG_THAI;
+      // Máy trạng thái nghiêm ngặt: chỉ cho phép tiến lên, trạng thái kết thúc không đổi được nữa.
+      if (status && status !== oldStatus && !isSupportTransitionAllowed(oldStatus, status)) {
+        await connection.rollback();
+        transactionSettled = true;
+        throw new AppError(
+          getSupportTransitionMessage(oldStatus, status),
+          409,
+          "SUPPORT_STATUS_TRANSITION_INVALID",
+          [
+            { field: "trangThai", message: getSupportTransitionMessage(oldStatus, status) },
+          ],
+        );
+      }
+      if (status && status === oldStatus) {
+        await connection.rollback();
+        transactionSettled = true;
+        throw new AppError(
+          "Trạng thái yêu cầu không thay đổi. Gửi riêng noiDung nếu chỉ cần phản hồi.",
+          409,
+          "SUPPORT_STATUS_TRANSITION_INVALID",
+          [
+            { field: "trangThai", message: "Trạng thái yêu cầu không thay đổi." },
+          ],
+        );
+      }
       const newStatus = status || oldStatus;
       const actionType = status ? "CAP_NHAT_TRANG_THAI" : "PHAN_HOI";
       await connection.execute(
         `UPDATE YEU_CAU_HT
-            SET YCHT_TRANG_THAI = ?, YCHT_NGAY_CAP_NHAT = NOW()
+            SET YCHT_TRANG_THAI = ?, YCHT_NGAY_CAP_NHAT = NOW(),
+                YCHT_PHIEN_BAN = YCHT_PHIEN_BAN + 1
           WHERE YCHT_MA = ?`,
         [newStatus, supportRequestId],
       );

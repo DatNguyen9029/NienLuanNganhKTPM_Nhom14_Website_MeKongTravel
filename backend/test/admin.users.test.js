@@ -96,6 +96,7 @@ test("T08 cap nhat trang thai va khong tra password hash", async () => {
   let receivedArgs;
   const service = createUserService({
     userRepository: {
+      findById: async () => databaseUser,
       updateStatus: async (userId, status) => {
         receivedArgs = { userId, status };
         return { ...databaseUser, ND_TRANG_THAI: status };
@@ -129,7 +130,10 @@ test("T08 tu choi admin tu khoa tai khoan dang dang nhap", async () => {
 
 test("T08 tra RESOURCE_NOT_FOUND khi ID khong ton tai", async () => {
   const service = createUserService({
-    userRepository: { updateStatus: async () => null },
+    userRepository: {
+      findById: async () => null,
+      updateStatus: async () => null,
+    },
   });
 
   await assert.rejects(

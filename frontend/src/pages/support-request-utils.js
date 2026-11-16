@@ -1,3 +1,5 @@
+import { withIdempotencyKey } from '../lib/idempotency.js'
+
 export const SUPPORT_TITLE_MIN_LENGTH = 5
 export const SUPPORT_TITLE_MAX_LENGTH = 200
 export const SUPPORT_CONTENT_MIN_LENGTH = 10
@@ -176,7 +178,7 @@ export function classifyAttachmentError(error) {
   }
 }
 
-export async function createSupportRequest(client, values) {
+export async function createSupportRequest(client, values, { idempotencyKey } = {}) {
   const { normalized, errors, isValid } = validateSupportFields(values)
   if (!isValid) {
     const error = new Error('Dữ liệu yêu cầu hỗ trợ không hợp lệ.')
@@ -185,7 +187,7 @@ export async function createSupportRequest(client, values) {
     throw error
   }
 
-  const { data } = await client.post('/support', normalized)
+  const { data } = await client.post('/support', normalized, withIdempotencyKey(idempotencyKey))
   const supportRequest = data?.supportRequest
   if (!supportRequest?.YCHT_MA) {
     const error = new Error('Máy chủ trả về yêu cầu hỗ trợ không hợp lệ.')
@@ -240,9 +242,9 @@ export async function submitSupportRequest(
   client,
   values,
   files = [],
-  { onCreated, onProgress } = {},
+  { onCreated, onProgress, idempotencyKey } = {},
 ) {
-  const supportRequest = await createSupportRequest(client, values)
+  const supportRequest = await createSupportRequest(client, values, { idempotencyKey })
   onCreated?.(supportRequest)
   const attachmentResults = await uploadAttachmentsSequentially(
     client,

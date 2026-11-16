@@ -94,5 +94,70 @@ jobs:
           sed -i 's/^T51_DB_PASSWORD=$/T51_DB_PASSWORD=root/' .env.test.local
       - name: Khởi tạo database T51 và chạy migration
         run: npm run db:init:t51
-      - name: Integration test T51 (bảo mật, phân quyền, MySQL)
+      - name: Integration test T51 (bảo mật, phân quyền, đồng thời, Idempotency)
         run: npm run test:integration:t51
+
+  e2e:
+    name: Frontend E2E (Playwright)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: frontend
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Cài dependency
+        run: npm ci
+      - name: Cài Chromium
+        run: npx playwright install --with-deps chromium
+      - name: E2E trình duyệt (mock API, không cần MySQL)
+        run: npm run test:e2e:t50
+      - name: Lưu bằng chứng E2E khi thất bại
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: t50-browser-report
+          path: frontend/test-results
+          retention-days: 14
+          if-no-files-found: ignore
+
+  # Cổng gộp tất cả kiểm tra: branch protection chỉ cần required một job "CI gate"
+  # thay vì liệt kê từng job; gate này fail nếu bất kỳ job bắt buộc nào fail.
+  gate:
+    name: CI gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: [frontend, backend, integration, e2e]
+    if: always()
+    steps:
+      - name: Kiểm tra toàn bộ job bắt buộc
+        run: |
+          set -euo pipefail
+          results=(\
+            "frontend=${{ needs.frontend.result }}" \
+            "backend=${{ needs.backend.result }}" \
+            "integration=${{ needs.integration.result }}" \
+            "e2e=${{ needs.e2e.result }}" \
+          )
+          failed=0
+          for result in "${results[@]}"; do
+            name="${result%%=*}"
+            status="${result#*=}"
+            if [ "$status" = "success" ]; then
+              echo "✔ $name: $status"
+            else
+              echo "✖ $name: $status"
+              failed=$((failed + 1))
+            fi
+          done
+          if [ "$failed" -ne 0 ]; then
+            echo "CI gate thất bại: $failed job không đạt."
+            exit 1
+          fi
+          echo "Toàn bộ kiểm tra CI đều đạt."

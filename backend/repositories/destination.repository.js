@@ -15,6 +15,7 @@ const destinationColumns = `
   dd.DD_TRANG_THAI,
   dd.DD_NGAY_TAO,
   dd.DD_NGAY_CAP_NHAT,
+  dd.DD_PHIEN_BAN,
   dd.LDD_MA,
   ldd.LDD_TEN,
   dd.TT_MA,
@@ -166,6 +167,20 @@ const findById = async (destinationId, executor = db) => {
     ...images,
   ];
   return destination;
+};
+
+// Khóa dòng địa điểm trong transaction (ví dụ khi thay ảnh bìa) để hai giao dịch
+// cùng sửa DD_HINH_ANH_URL không chồng lấn; trả về hàng đã khóa.
+const lockById = async (destinationId, executor = db) => {
+  const [rows] = await executor.execute(
+    `SELECT DD_MA, DD_HINH_ANH_URL, DD_PHIEN_BAN, DD_TRANG_THAI
+       FROM DIA_DIEM
+      WHERE DD_MA = ?
+      LIMIT 1
+      FOR UPDATE`,
+    [destinationId],
+  );
+  return rows[0] || null;
 };
 
 const addGalleryImages = async (destinationId, imageUrls, executor = db) => {
@@ -357,13 +372,15 @@ const countItineraries = async (destinationId) => {
   return Number(total);
 };
 
-const findDuplicateName = async ({ ten, tinhThanhMa, excludeId = null }, executor = db) => {
+const findDuplicateName = async (
+  { ten, tinhThanhMa, excludeId = null, forUpdate = true },
+  executor = db,
+) => {
   const [rows] = await executor.execute(
     `SELECT DD_MA, DD_TEN, DD_TRANG_THAI
        FROM DIA_DIEM
       WHERE DD_TEN = ? AND TT_MA = ? AND (? IS NULL OR DD_MA <> ?)
-      LIMIT 1
-      FOR UPDATE`,
+      LIMIT 1${forUpdate ? "\n      FOR UPDATE" : ""}`,
     [ten, tinhThanhMa, excludeId, excludeId],
   );
   return rows[0] || null;
@@ -383,15 +400,18 @@ const create = async (data, executor = db) => {
   return findById(destinationId, executor);
 };
 
-const update = async (destinationId, data, executor = db) => {
+const update = async (destinationId, data, executor = db, { expectedVersion } = {}) => {
   const fields = Object.keys(fieldColumns).filter((field) => data[field] !== undefined);
   const assignments = fields.map((field) => `${fieldColumns[field]} = ?`);
+  const hasVersionCondition = expectedVersion !== undefined && expectedVersion !== null;
+  const params = [...fields.map((field) => data[field]), destinationId];
+  if (hasVersionCondition) params.push(expectedVersion);
 
   const [result] = await executor.execute(
     `UPDATE DIA_DIEM
-        SET ${[...assignments, "DD_NGAY_CAP_NHAT = NOW()"].join(", ")}
-      WHERE DD_MA = ?`,
-    [...fields.map((field) => data[field]), destinationId],
+        SET ${[...assignments, "DD_NGAY_CAP_NHAT = NOW()", "DD_PHIEN_BAN = DD_PHIEN_BAN + 1"].join(", ")}
+      WHERE DD_MA = ?${hasVersionCondition ? " AND DD_PHIEN_BAN = ?" : ""}`,
+    params,
   );
 
   if (result.affectedRows === 0) return null;
@@ -433,6 +453,7 @@ const findDestinationsByProvinces = async (provinceIds) => {
 module.exports = {
   list,
   findById,
+  lockById,
   addGalleryImages,
   removeGalleryImage,
   removePrimaryImage,

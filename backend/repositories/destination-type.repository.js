@@ -74,6 +74,16 @@ const lockById = async (typeId, executor) => {
   return rows[0] || null;
 };
 
+// Khóa chia sẻ cho giao dịch tham chiếu: nhiều địa điểm cùng kiểm tra một loại vẫn
+// chạy tiếp, chỉ giao dịch xóa loại (cần khóa độc quyền) phải chờ.
+const findByIdForShare = async (typeId, executor) => {
+  const [rows] = await executor.execute(
+    "SELECT LDD_MA, LDD_TEN FROM LOAI_DIA_DIEM WHERE LDD_MA = ? FOR SHARE",
+    [typeId],
+  );
+  return rows[0] || null;
+};
+
 const countDestinations = async (typeId, executor = db) => {
   const [[{ total }]] = await executor.execute("SELECT COUNT(*) AS total FROM DIA_DIEM WHERE LDD_MA = ?", [typeId]);
   return Number(total);
@@ -84,4 +94,4 @@ const remove = async (typeId, executor = db) => {
   return result.affectedRows > 0;
 };
 
-module.exports = { list, findById, findByName, create, update, lockById, countDestinations, remove };
+module.exports = { list, findById, findByName, create, update, lockById, findByIdForShare, countDestinations, remove };

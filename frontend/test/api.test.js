@@ -182,6 +182,58 @@ test('API client phân biệt timeout và mất kết nối', async () => {
   })
 })
 
+test('API client phân loại 412/428 là xung đột phiên bản, 409 trùng dữ liệu vẫn là validation', async () => {
+  const staleApi = createApiClient({
+    storage: createStorage(),
+    adapter: errorAdapter(412, {
+      success: false,
+      error: { code: 'VERSION_CONFLICT', message: 'Bản ghi đã được người khác cập nhật' },
+    }),
+  })
+  const requiredApi = createApiClient({
+    storage: createStorage(),
+    adapter: errorAdapter(428, {
+      success: false,
+      error: { code: 'PRECONDITION_REQUIRED', message: 'Thiếu If-Match' },
+    }),
+  })
+  const retryApi = createApiClient({
+    storage: createStorage(),
+    adapter: errorAdapter(409, {
+      success: false,
+      error: { code: 'CONFLICT_RETRY', message: 'Va chạm ghi đồng thời' },
+    }),
+  })
+  const duplicateApi = createApiClient({
+    storage: createStorage(),
+    adapter: errorAdapter(409, {
+      success: false,
+      error: { code: 'DESTINATION_EXISTS', message: 'Tên địa điểm đã tồn tại' },
+    }),
+  })
+
+  await assert.rejects(staleApi.patch('/admin/destinations/1', {}), (error) => {
+    assert.equal(error.status, 412)
+    assert.equal(error.kind, 'conflict')
+    return true
+  })
+  await assert.rejects(requiredApi.patch('/admin/destinations/1', {}), (error) => {
+    assert.equal(error.status, 428)
+    assert.equal(error.kind, 'conflict')
+    return true
+  })
+  await assert.rejects(retryApi.patch('/admin/destinations/1', {}), (error) => {
+    assert.equal(error.code, 'CONFLICT_RETRY')
+    assert.equal(error.kind, 'conflict')
+    return true
+  })
+  await assert.rejects(duplicateApi.post('/admin/destinations', {}), (error) => {
+    assert.equal(error.code, 'DESTINATION_EXISTS')
+    assert.equal(error.kind, 'validation')
+    return true
+  })
+})
+
 test('API client preserves an aborted gallery request instead of reporting a network outage', async () => {
   const controller = new AbortController()
   let notifyAdapterStarted

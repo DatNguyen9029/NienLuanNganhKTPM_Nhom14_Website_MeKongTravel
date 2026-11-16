@@ -1,4 +1,5 @@
 import api from './api.js'
+import { withIfMatch } from './version.js'
 
 // Gọi API module địa điểm (T13–T16). api client đã unwrap { success, data } và tự gắn token,
 // nên Admin gọi cùng endpoint public vẫn xem được địa điểm ngừng sử dụng.
@@ -31,8 +32,12 @@ export async function createDestination(payload) {
   return data.destination
 }
 
-export async function updateDestination(id, payload) {
-  const { data } = await api.patch(`/admin/destinations/${encodeURIComponent(id)}`, payload)
+export async function updateDestination(id, payload, { version } = {}) {
+  const { data } = await api.patch(
+    `/admin/destinations/${encodeURIComponent(id)}`,
+    payload,
+    withIfMatch(version),
+  )
   return data.destination
 }
 
@@ -87,8 +92,11 @@ export async function reorderDestinationImages(id, imageIds) {
 }
 
 // DELETE là chuyển sang NGUNG_SU_DUNG, không xóa vật lý.
-export async function hideDestination(id) {
-  const { data } = await api.delete(`/admin/destinations/${encodeURIComponent(id)}`)
+export async function hideDestination(id, { version } = {}) {
+  const { data } = await api.delete(
+    `/admin/destinations/${encodeURIComponent(id)}`,
+    withIfMatch(version),
+  )
   return data.destination
 }
 

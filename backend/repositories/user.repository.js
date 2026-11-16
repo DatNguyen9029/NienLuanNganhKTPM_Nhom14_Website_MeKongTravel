@@ -10,6 +10,7 @@ const userColumns = `
   ND_TRANG_THAI,
   ND_NGAY_TAO,
   ND_NGAY_CAP_NHAT,
+  ND_PHIEN_BAN,
   ND_MAT_KHAU_HASH
 `;
 
@@ -20,7 +21,8 @@ const safeUserColumns = `
   ND_VAI_TRO,
   ND_TRANG_THAI,
   ND_NGAY_TAO,
-  ND_NGAY_CAP_NHAT
+  ND_NGAY_CAP_NHAT,
+  ND_PHIEN_BAN
 `;
 
 const createUserRepository = (database = db) => {
@@ -64,26 +66,33 @@ const createUserRepository = (database = db) => {
     return findById(userId);
   };
 
-  const updateName = async (userId, hoTen) => {
+  const updateName = async (userId, hoTen, { expectedVersion } = {}) => {
+    const hasVersionCondition = expectedVersion !== undefined && expectedVersion !== null;
+    const params = [hoTen, userId];
+    if (hasVersionCondition) params.push(expectedVersion);
     const [result] = await database.execute(
       `UPDATE NGUOI_DUNG
-          SET ND_HO_TEN = ?, ND_NGAY_CAP_NHAT = NOW()
-        WHERE ND_MA = ?`,
-      [hoTen, userId],
+          SET ND_HO_TEN = ?, ND_NGAY_CAP_NHAT = NOW(), ND_PHIEN_BAN = ND_PHIEN_BAN + 1
+        WHERE ND_MA = ?${hasVersionCondition ? " AND ND_PHIEN_BAN = ?" : ""}`,
+      params,
     );
 
     if (result.affectedRows === 0) return null;
     return findById(userId);
   };
 
-  const updateStatus = async (userId, status) => {
-    await database.execute(
+  const updateStatus = async (userId, status, { expectedVersion } = {}) => {
+    const hasVersionCondition = expectedVersion !== undefined && expectedVersion !== null;
+    const params = [status, userId];
+    if (hasVersionCondition) params.push(expectedVersion);
+    const [result] = await database.execute(
       `UPDATE NGUOI_DUNG
-          SET ND_TRANG_THAI = ?, ND_NGAY_CAP_NHAT = NOW()
-        WHERE ND_MA = ?`,
-      [status, userId],
+          SET ND_TRANG_THAI = ?, ND_NGAY_CAP_NHAT = NOW(), ND_PHIEN_BAN = ND_PHIEN_BAN + 1
+        WHERE ND_MA = ?${hasVersionCondition ? " AND ND_PHIEN_BAN = ?" : ""}`,
+      params,
     );
 
+    if (result.affectedRows === 0) return null;
     return findById(userId);
   };
 
