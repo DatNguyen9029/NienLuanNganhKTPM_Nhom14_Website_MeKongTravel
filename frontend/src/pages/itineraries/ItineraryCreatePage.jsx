@@ -24,6 +24,7 @@ import {
   toSuggestionRequest,
 } from './itinerary-utils'
 import { createMutationLock } from '../../lib/mutation-lock'
+import { createIdempotencyKey } from '../../lib/idempotency.js'
 import './Itineraries.css'
 import useCountUp from '../../hooks/useCountUp'
 const interestOptions = [
@@ -97,6 +98,8 @@ export default function ItineraryCreatePage() {
   const resultRef = useRef(null)
   const scrollOnResultRef = useRef(false)
   const saveLockRef = useRef(createMutationLock())
+  // Một khóa cho từng lần lưu; giữ nguyên khi lỗi không xác định để gửi lại không tạo lịch trùng.
+  const saveIdempotencyKeyRef = useRef(createIdempotencyKey())
   const [provinces, setProvinces] = useState([])
   const [provinceError, setProvinceError] = useState(null)
   const [loadingProvinces, setLoadingProvinces] = useState(true)
@@ -207,7 +210,11 @@ export default function ItineraryCreatePage() {
     setError(null)
     try {
       const title = form.getFieldValue('ten')
-      const saved = await createItinerary(buildCreateItineraryPayload({ title, request, suggestion }))
+      const saved = await createItinerary(
+        buildCreateItineraryPayload({ title, request, suggestion }),
+        { idempotencyKey: saveIdempotencyKeyRef.current },
+      )
+      saveIdempotencyKeyRef.current = createIdempotencyKey()
       const id = saved?.LT_MA ?? saved?.itinerary?.LT_MA
       if (!id) throw new Error('Backend chưa trả mã lịch trình đã lưu. Vui lòng tải lại danh sách trước khi thử lại.')
       navigate(`/itineraries/${encodeURIComponent(id)}`)

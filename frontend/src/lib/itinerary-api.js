@@ -1,5 +1,6 @@
 import api from './api.js'
 import { withIfMatch } from './version.js'
+import { withIdempotencyKey } from './idempotency.js'
 import { fetchDestinations } from './destination-api.js'
 
 export const ITINERARY_SUGGESTION_TIMEOUT_MS = 65000
@@ -10,8 +11,8 @@ export async function fetchItinerarySuggestion(payload) {
   return data
 }
 
-export async function createItinerary(payload) {
-  const { data } = await api.post('/itineraries', payload)
+export async function createItinerary(payload, { idempotencyKey } = {}) {
+  const { data } = await api.post('/itineraries', payload, withIdempotencyKey(idempotencyKey))
   return data
 }
 

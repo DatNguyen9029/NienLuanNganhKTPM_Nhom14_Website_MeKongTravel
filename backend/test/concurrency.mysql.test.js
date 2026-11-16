@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 const { randomUUID } = require("node:crypto");
 
 // P3: kiểm tra đúng hành vi khi nhiều request ghi cùng lúc trên MySQL thật.
+// P4: Idempotency-Key giữ đúng một bản ghi khi client gửi lặp cùng khóa.
 // Chỉ chạy trên database cách ly T51 (instance vứt đi), khác với mọi database dev/prod.
 // Các fixture đều được xóa trong finally; xác nhận lại sau khi xóa.
 const validateConfig = (env) => {
@@ -107,6 +108,7 @@ const withIsolatedFixtures = (description, scenario) => test(description, { skip
     await deleteIn("LOAI_DIA_DIEM", "LDD_MA", ids.placeTypeIds);
     await deleteIn("LICH_TRINH_TINH_THANH", "TT_MA", ids.stationIds);
     await deleteIn("TINH_THANH", "TT_MA", ids.stationIds);
+    await deleteIn("IDEMPOTENCY_KEYS", "ND_MA", ids.userIds);
     await deleteIn("NGUOI_DUNG", "ND_MA", ids.userIds);
     for (const [label, table, column, values] of [
       ["LICH_TRINH", "LICH_TRINH", "LT_MA", ids.itineraryIds],
@@ -234,6 +236,72 @@ withIsolatedFixtures("P3 hai request cùng lưu lịch trình trùng tên: đún
     [ndMa, name],
   );
   assert.equal(Number(count.count), 1);
+});
+
+withIsolatedFixtures("P4 hai request tạo yêu cầu hỗ trợ cùng Idempotency-Key: đúng một bản ghi, cả hai nhận cùng YCHT_MA", async ({ connection, ids, createUser }) => {
+  const ownerId = await createUser("USER");
+  const { createSupportRepository } = require("../repositories/support.repository");
+  const repository = createSupportRepository();
+  const key = "t51-idempotency-support-1";
+
+  const results = await Promise.all([
+    repository.create({ userId: ownerId, tieuDe: "T51 idempotency support", noiDung: "Nội dung kiểm thử idempotency đủ dài.", idempotencyKey: key }),
+    repository.create({ userId: ownerId, tieuDe: "T51 idempotency support", noiDung: "Nội dung kiểm thử idempotency đủ dài.", idempotencyKey: key }),
+  ]);
+
+  ids.supportIds.push(...results.map((result) => result.YCHT_MA));
+  assert.equal(new Set(results.map((result) => result.YCHT_MA)).size, 1, "cả hai response trả về cùng một yêu cầu");
+  const [[rows]] = await connection.execute(
+    `SELECT COUNT(*) AS count FROM YEU_CAU_HT WHERE ND_MA = ? AND YCHT_TIEU_DE = ?`,
+    [ownerId, "T51 idempotency support"],
+  );
+  assert.equal(Number(rows.count), 1, "không có bản ghi yêu cầu lặp trong CSDL");
+  const [[keyCount]] = await connection.execute(
+    `SELECT COUNT(*) AS count FROM IDEMPOTENCY_KEYS WHERE ND_MA = ? AND IDEMPOTENCY_KEY = ?`,
+    [ownerId, key],
+  );
+  assert.equal(Number(keyCount.count), 1);
+});
+
+withIsolatedFixtures("P4 hai request lưu cùng đề xuất AI với Idempotency-Key: đúng một lịch trình được tạo", async ({ connection, ids, createUser, createProvince, createType }) => {
+  const ndMa = await createUser("USER");
+  const provinceId = await createProvince();
+  const typeId = await createType();
+  const { createDestinationService } = require("../services/destination.service");
+  const { createItineraryService } = require("../services/itinerary.service");
+  const destination = await createDestinationService().create({
+    ten: `T51 Concurrency Idem ${randomUUID()}`,
+    diaChi: "Địa chỉ kiểm thử idempotency lịch trình",
+    moTa: "Mô tả địa điểm dùng để kiểm thử idempotency lịch trình.",
+    loaiMa: typeId,
+    tinhThanhMa: provinceId,
+  });
+  ids.destinationIds.push(destination.DD_MA);
+
+  const name = `T51 Idempotency ${randomUUID()}`;
+  const payload = {
+    ten: name,
+    soNgay: 1,
+    tinhThanhIds: [provinceId],
+    ngayLichTrinh: [{
+      soThuTu: 1,
+      diemThamQuan: [{ diaDiemMa: destination.DD_MA, gioBatDau: "08:00", gioKetThuc: "09:00" }],
+    }],
+  };
+  const key = "t51-idempotency-itinerary-1";
+  const results = await Promise.allSettled([
+    createItineraryService().createItinerary(ndMa, payload, { idempotencyKey: key }),
+    createItineraryService().createItinerary(ndMa, payload, { idempotencyKey: key }),
+  ]);
+  const fulfilled = results.filter((result) => result.status === "fulfilled");
+  assert.equal(fulfilled.length, 2, "cả hai request đều thành công (request lặp trả lại kết quả cũ)");
+  ids.itineraryIds.push(...fulfilled.map((result) => result.value.LT_MA));
+  assert.equal(new Set(fulfilled.map((result) => result.value.LT_MA)).size, 1, "chỉ một lịch trình tồn tại cho cùng khóa");
+  const [[rows]] = await connection.execute(
+    `SELECT COUNT(*) AS count FROM LICH_TRINH WHERE ND_MA = ? AND LT_TEN = ?`,
+    [ndMa, name],
+  );
+  assert.equal(Number(rows.count), 1);
 });
 
 withIsolatedFixtures("P3 hai request cập nhật địa điểm với cùng If-Match: một người thắng, một người nhận 412", async ({ connection, ids, createProvince, createType }) => {

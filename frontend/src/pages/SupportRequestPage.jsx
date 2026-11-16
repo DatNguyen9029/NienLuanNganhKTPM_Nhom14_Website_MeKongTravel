@@ -26,6 +26,7 @@ import {
   SendOutlined,
 } from '@ant-design/icons'
 import api from '../lib/api'
+import { createIdempotencyKey } from '../lib/idempotency.js'
 import {
   MAX_SUPPORT_ATTACHMENTS,
   SUPPORT_CONTENT_MAX_LENGTH,
@@ -78,6 +79,9 @@ export default function SupportRequestPage() {
   const [attachmentResults, setAttachmentResults] = useState([])
   const [progress, setProgress] = useState({ processed: 0, total: 0, currentName: '' })
   const submissionLock = useRef(createSubmissionLock())
+  // Một khóa cho từng hành trình gửi: giữ nguyên khi kết quả chưa xác định để
+  // gửi lại không tạo yêu cầu trùng; đổi khóa sau khi gửi thành công.
+  const idempotencyKey = useRef(createIdempotencyKey())
 
   const isProcessing = phase === 'creating' || phase === 'uploading'
   const hasCreatedRequest = Boolean(supportRequest?.YCHT_MA)
@@ -181,6 +185,7 @@ export default function SupportRequestPage() {
 
       setPhase('creating')
       const result = await submitSupportRequest(api, values, files, {
+        idempotencyKey: idempotencyKey.current,
         onCreated: (createdRequest) => {
           setSupportRequest(createdRequest)
           if (files.length) setPhase('uploading')
@@ -210,6 +215,7 @@ export default function SupportRequestPage() {
         setPhase('success')
         form.resetFields()
         setFileList([])
+        idempotencyKey.current = createIdempotencyKey()
       }
     } catch (error) {
       applyBackendFieldErrors(error)
@@ -218,7 +224,7 @@ export default function SupportRequestPage() {
         setFeedback({
           type: 'warning',
           title: 'Chưa xác định yêu cầu đã được lưu hay chưa',
-          description: 'Kết nối bị gián đoạn sau khi gửi. Dữ liệu form được giữ nguyên; nếu gửi lại, có khả năng tạo yêu cầu trùng.',
+          description: 'Kết nối bị gián đoạn sau khi gửi. Dữ liệu form được giữ nguyên; gửi lại cùng nội dung sẽ không tạo yêu cầu trùng vì hệ thống trả lại kết quả của lần gửi trước.',
         })
       } else {
         setPhase('error')

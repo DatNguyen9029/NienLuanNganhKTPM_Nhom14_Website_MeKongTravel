@@ -2,6 +2,12 @@ const crypto = require("node:crypto");
 
 const db = require("../config/db");
 const AppError = require("../utils/app-error");
+const { isDuplicateEntry } = require("../utils/db-errors");
+const {
+  completeIdempotencyKey,
+  findIdempotencyResource,
+  insertIdempotencyKey,
+} = require("../utils/idempotency");
 const { getSupportTransitionMessage, isSupportTransitionAllowed } = require("../utils/support-transitions");
 const defaultNotificationRepository = require("./notification.repository");
 
@@ -59,13 +65,40 @@ const createSupportRepository = (
     return rows[0] || null;
   };
 
-  const create = async ({ userId, tieuDe, noiDung }) => {
+  const create = async ({ userId, tieuDe, noiDung, idempotencyKey }) => {
     const supportRequestId = crypto.randomUUID();
     const connection = await database.getConnection();
+    const endpoint = "POST /api/support";
     let transactionSettled = false;
 
     try {
       await connection.beginTransaction();
+      // Idempotency-Key: request lặp cùng (user, khóa) không tạo bản ghi thứ hai.
+      // Ghi khóa trước khi tạo để hai request đồng thời cùng chờ unique index;
+      // request thua thấy ER_DUP_ENTRY chỉ khi người thắng đã commit.
+      if (idempotencyKey) {
+        try {
+          await insertIdempotencyKey(connection, { ndMa: userId, key: idempotencyKey, endpoint });
+        } catch (insertError) {
+          if (isDuplicateEntry(insertError)) {
+            await connection.rollback().catch(() => {});
+            transactionSettled = true;
+            const resourceId = await findIdempotencyResource(database, {
+              ndMa: userId,
+              key: idempotencyKey,
+              endpoint,
+            }).catch(() => null);
+            const existing = resourceId ? await findById(resourceId) : null;
+            if (existing) return existing;
+            throw new AppError(
+              "Yêu cầu giống nhau đang được xử lý; vui lòng thử lại.",
+              409,
+              "IDEMPOTENCY_IN_PROGRESS",
+            );
+          }
+          throw insertError;
+        }
+      }
       await connection.execute(
         `INSERT INTO YEU_CAU_HT
           (YCHT_MA, YCHT_TIEU_DE, YCHT_NOI_DUNG, YCHT_TRANG_THAI, YCHT_NGAY_TAO, ND_MA)
@@ -79,6 +112,14 @@ const createSupportRepository = (
         message: `Người dùng vừa gửi yêu cầu “${tieuDe}”.`,
         url: "/admin/support",
       }, connection);
+      if (idempotencyKey) {
+        await completeIdempotencyKey(connection, {
+          ndMa: userId,
+          key: idempotencyKey,
+          endpoint,
+          resourceId: supportRequestId,
+        });
+      }
       const supportRequest = await findById(supportRequestId, connection);
       await connection.commit();
       transactionSettled = true;

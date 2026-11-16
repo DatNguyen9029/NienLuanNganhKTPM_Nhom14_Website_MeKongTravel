@@ -84,7 +84,7 @@ Không dùng blacklist/session table. Logout chỉ xác nhận request; client c
 
 Thành công có dạng `{ "success": true, "data": ... }`; lỗi có dạng `{ "success": false, "error": { "code": "...", "message": "...", "details": [] } }`. Joi từ chối field ngoài contract; password hash, stack trace và thông tin kết nối không trả về client.
 
-Các mã thường gặp: `VALIDATION_ERROR`, `AUTH_TOKEN_MISSING`, `AUTH_TOKEN_INVALID`, `AUTH_TOKEN_EXPIRED`, `AUTH_ACCOUNT_NOT_FOUND`, `AUTH_ACCOUNT_LOCKED`, `AUTH_INVALID_CREDENTIALS`, `AUTH_ADMIN_REQUIRED`, `AUTH_USER_REQUIRED`, `RESOURCE_NOT_FOUND`, `ITINERARY_FORBIDDEN`, `ITINERARY_NAME_EXISTS`, `DE_XUAT_DA_LUU`, `ACCOUNT_EXISTS`, `DESTINATION_EXISTS`, `DESTINATION_TYPE_EXISTS`, `DESTINATION_TYPE_IN_USE`, `DUPLICATE_RESOURCE`, `CONFLICT_RETRY`, `VERSION_CONFLICT`, `PRECONDITION_REQUIRED`, `INVALID_IF_MATCH`, `SUPPORT_STATUS_TRANSITION_INVALID`, `AI_CONFIGURATION_ERROR`, `AUTH_RATE_LIMITED`, `AI_RATE_LIMITED`, `UPLOAD_RATE_LIMITED`.
+Các mã thường gặp: `VALIDATION_ERROR`, `AUTH_TOKEN_MISSING`, `AUTH_TOKEN_INVALID`, `AUTH_TOKEN_EXPIRED`, `AUTH_ACCOUNT_NOT_FOUND`, `AUTH_ACCOUNT_LOCKED`, `AUTH_INVALID_CREDENTIALS`, `AUTH_ADMIN_REQUIRED`, `AUTH_USER_REQUIRED`, `RESOURCE_NOT_FOUND`, `ITINERARY_FORBIDDEN`, `ITINERARY_NAME_EXISTS`, `DE_XUAT_DA_LUU`, `ACCOUNT_EXISTS`, `DESTINATION_EXISTS`, `DESTINATION_TYPE_EXISTS`, `DESTINATION_TYPE_IN_USE`, `DUPLICATE_RESOURCE`, `CONFLICT_RETRY`, `VERSION_CONFLICT`, `PRECONDITION_REQUIRED`, `INVALID_IF_MATCH`, `SUPPORT_STATUS_TRANSITION_INVALID`, `INVALID_IDEMPOTENCY_KEY`, `IDEMPOTENCY_IN_PROGRESS`, `AI_CONFIGURATION_ERROR`, `AUTH_RATE_LIMITED`, `AI_RATE_LIMITED`, `UPLOAD_RATE_LIMITED`.
 
 ### Kiểm soát đồng thời lạc quan
 
@@ -126,6 +126,17 @@ Migration `003_optimistic_concurrency` thêm bốn cột phiên bản với giá
 ```
 
 Mỗi bảng dùng một câu aggregate có điều kiện trên các cột trạng thái đã đánh index; không trả danh sách bản ghi hay dữ liệu cá nhân. Dashboard Admin gọi API thật này và có loading, error + thử lại, empty state.
+
+### Idempotency-Key khi tạo dữ liệu
+
+`POST /api/support` (tạo yêu cầu hỗ trợ) và `POST /api/itineraries` (lưu lịch trình, gồm lưu đề xuất AI) chấp nhận header `Idempotency-Key` — khóa ngẫu nhiên 8–80 ký tự (`a-z`, `A-Z`, `0-9` và `.`, `_`, `:`, `-`). Frontend sinh UUID khi người dùng bắt đầu một hành trình tạo và giữ nguyên khóa khi gửi lại sau lỗi mất kết nối.
+
+- Lặp lại request với cùng khóa: đúng một bản ghi được tạo; mọi lần lặp trả lại **chính kết quả của lần tạo đầu** (cùng `YCHT_MA`/`LT_MA`, cùng phiên bản), không chèn bản ghi thứ hai và không tạo thông báo thứ hai.
+- Hai request đồng thời cùng khóa: yêu cầu đến sau khóa dòng `IDEMPOTENCY_KEYS` và thấy `ER_DUP_ENTRY` khi người thắng đã commit; request thua trả lại kết quả của người thắng.
+- Khóa sai định dạng trả `400 INVALID_IDEMPOTENCY_KEY`. Nếu khóa có trong CSDL nhưng request gốc vẫn đang chạy, trả `409 IDEMPOTENCY_IN_PROGRESS` để client thử lại; trường hợp này gần như không xảy ra vì luồng là một transaction.
+- Không gửi header vẫn hoạt động bình thường (tương thích ngược); chỉ là hành vi tạo không còn chính xác một lần khi retry.
+- Bảng `IDEMPOTENCY_KEYS` giữ một dòng/khóa theo `(ND_MA, IDEMPOTENCY_KEY, ENDPOINT)`; nên dọn định kỳ bằng `DELETE FROM IDEMPOTENCY_KEYS WHERE NGAY_TAO < NOW() - INTERVAL 24 HOUR`.
+- `Idempotency-Key` không thay thế kiểm tra trùng nghiệp vụ: lịch trình lưu cùng đề xuất vẫn trả `409 DE_XUAT_DA_LUU` nếu khóa khác, và tên lịch trình trùng vẫn trả `409 ITINERARY_NAME_EXISTS`.
 
 ### Máy trạng thái yêu cầu hỗ trợ
 
@@ -174,6 +185,8 @@ npm run db:migrate          # áp dụng migration còn thiếu
 Migration `002_unique_names` thêm `UQ_DD_TT_TEN (TT_MA, DD_TEN)` và `UQ_LT_ND_TEN (ND_MA, LT_TEN)` để database cũng chặn trùng tên khi hai request đến đồng thời. Migration dừng và in danh sách nếu còn dữ liệu trùng; kiểm tra chỉ đọc trước bằng `node scripts/checks/find-duplicate-records.js` (thêm `--json` khi cần máy đọc). Script không tự đổi tên, gộp hoặc xóa bản ghi; Admin xử lý thủ công rồi chạy lại migration.
 
 Migration `003_optimistic_concurrency` thêm `NGUOI_DUNG.ND_PHIEN_BAN`, `DIA_DIEM.DD_PHIEN_BAN`, `LICH_TRINH.LT_PHIEN_BAN` và `YEU_CAU_HT.YCHT_PHIEN_BAN` (mặc định `1`). Đây là nền cho `If-Match`/`ETag`; xem mục Kiểm soát đồng thời lạc quan. Bật `REQUIRE_IF_MATCH=true` sau khi toàn bộ client đã gửi phiên bản.
+
+Migration `004_idempotency_keys` thêm bảng `IDEMPOTENCY_KEYS` (khóa chính `ND_MA` + `IDEMPOTENCY_KEY` + `ENDPOINT`) cho hai endpoint tạo dữ liệu; xem mục Idempotency-Key khi tạo dữ liệu.
 
 ```powershell
 npm test

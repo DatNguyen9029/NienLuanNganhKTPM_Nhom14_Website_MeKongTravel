@@ -63,11 +63,12 @@ const toAttachmentMetadata = (attachment) => ({
 });
 
 const createSupportService = ({ supportRepository = defaultSupportRepository } = {}) => ({
-  async createRequest(userId, { tieuDe, noiDung }) {
+  async createRequest(userId, { tieuDe, noiDung }, { idempotencyKey } = {}) {
     return supportRepository.create({
       userId,
       tieuDe: tieuDe.trim(),
       noiDung: noiDung.trim(),
+      ...(idempotencyKey ? { idempotencyKey } : {}),
     });
   },
 

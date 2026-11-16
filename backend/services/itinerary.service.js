@@ -2,7 +2,14 @@ const crypto = require("node:crypto");
 
 const AppError = require("../utils/app-error");
 const withTransaction = require("../utils/transaction");
+const defaultDb = require("../config/db");
 const { getConstraintName, isDuplicateEntry } = require("../utils/db-errors");
+const {
+  IdempotencyReplay,
+  completeIdempotencyKey,
+  findIdempotencyResource,
+  insertIdempotencyKey,
+} = require("../utils/idempotency");
 const {
   assertIfMatchRequirement,
   resolveExpectedVersion,
@@ -25,6 +32,7 @@ const createItineraryService = ({
   provinceRepository = require("../repositories/province.repository"),
   notificationRepository = defaultNotificationRepository,
   transaction = withTransaction,
+  db = defaultDb,
 } = {}) => {
   const assertDiaDiemActive = async (diaDiemMais, connection) => {
     const statusById = await itineraryRepository.lockDiaDiemStatusesByIds(diaDiemMais, connection);
@@ -253,7 +261,7 @@ const createItineraryService = ({
   };
 
   return {
-    async createItinerary(ndMa, input) {
+    async createItinerary(ndMa, input, { idempotencyKey } = {}) {
       const {
         ten,
         soNgay,
@@ -290,6 +298,20 @@ const createItineraryService = ({
 
       try {
         return await transaction(async (connection) => {
+          if (idempotencyKey) {
+            try {
+              await insertIdempotencyKey(connection, {
+                ndMa,
+                key: idempotencyKey,
+                endpoint: "POST /api/itineraries",
+              });
+            } catch (insertError) {
+              if (isDuplicateEntry(insertError)) {
+                throw new IdempotencyReplay({ ndMa, endpoint: "POST /api/itineraries", key: idempotencyKey });
+              }
+              throw insertError;
+            }
+          }
           const existingName = await itineraryRepository.findNameConflict(ten, ndMa, null, connection);
           if (existingName) throw buildNameConflictError(existingName);
           if (deXuatMa) {
@@ -337,9 +359,33 @@ const createItineraryService = ({
             message: `Lịch trình “${ten}” đã được lưu vào tài khoản của bạn.`,
             url: `/itineraries/${lichTrinh.LT_MA}`,
           }, connection);
+          if (idempotencyKey) {
+            await completeIdempotencyKey(connection, {
+              ndMa,
+              key: idempotencyKey,
+              endpoint: "POST /api/itineraries",
+              resourceId: lichTrinh.LT_MA,
+            });
+          }
           return buildItineraryDetail(lichTrinh.LT_MA, connection);
         });
       } catch (error) {
+        if (error instanceof IdempotencyReplay) {
+          const resourceId = await findIdempotencyResource(db, {
+            ndMa,
+            key: error.key,
+            endpoint: error.endpoint,
+          }).catch(() => null);
+          if (resourceId) {
+            const detail = await buildItineraryDetail(resourceId).catch(() => null);
+            if (detail) return detail;
+          }
+          throw new AppError(
+            "Yêu cầu giống nhau đang được xử lý; vui lòng thử lại.",
+            409,
+            "IDEMPOTENCY_IN_PROGRESS",
+          );
+        }
         throw await mapWriteError(error, { ten, ndMa, deXuatMa });
       }
     },

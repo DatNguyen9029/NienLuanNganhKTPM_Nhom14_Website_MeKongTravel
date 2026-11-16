@@ -1,12 +1,17 @@
 const { createSupportService } = require("../services/support.service");
 const { createAttachmentService } = require("../services/attachment.service");
 const { parseIfMatch, setVersionETag } = require("../utils/version");
+const { parseIdempotencyKey } = require("../utils/idempotency");
 
 const supportService = createSupportService();
 const attachmentService = createAttachmentService();
 
 const createSupportRequest = async (req, res) => {
-  const supportRequest = await supportService.createRequest(req.user.sub, req.body);
+  const supportRequest = await supportService.createRequest(
+    req.user.sub,
+    req.body,
+    { idempotencyKey: parseIdempotencyKey(req.get("Idempotency-Key")) },
+  );
   setVersionETag(res, supportRequest?.YCHT_PHIEN_BAN);
   res.status(201).json({
     success: true,

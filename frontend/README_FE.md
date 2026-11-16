@@ -34,6 +34,8 @@ dùng nguyên thông tin của 37 điểm đến trong `backend/database/seed-da
 
 Đồng thời lạc quan: backend trả phiên bản `DD_PHIEN_BAN`, `LT_PHIEN_BAN`, `YCHT_PHIEN_BAN`, `ND_PHIEN_BAN` trong JSON body và header `ETag`. `src/lib/version.js` chuẩn hóa phiên bản và gắn `If-Match: "<version>"` cho các request ghi có kiểm soát (cập nhật/ngừng sử dụng địa điểm, cập nhật lịch trình, khóa/mở khóa tài khoản, cập nhật hồ sơ, cập nhật yêu cầu hỗ trợ). Giao diện lấy phiên bản từ JSON body chứ không đọc header vì header không đi qua lớp unwrap. Khi backend trả `412 VERSION_CONFLICT` hoặc `428 PRECONDITION_REQUIRED`, giao diện giữ form, yêu cầu tải dữ liệu mới thay vì ghi đè im lặng; xung đột `409 CONFLICT_RETRY` (ghi xen giữa đọc và ghi) cũng được coi là conflict. Trùng tên `409` (ví dụ `DESTINATION_EXISTS`) vẫn là lỗi validation. Trong giai đoạn chuyển tiếp backend chấp nhận request thiếu `If-Match`; đặt `REQUIRE_IF_MATCH=true` trong `backend/.env` để buộc mọi client gửi phiên bản.
 
+Chống tạo lặp: `src/lib/idempotency.js` sinh `Idempotency-Key` (UUID) cho từng hành trình tạo. Gắn header khi gọi `POST /api/support` (tạo yêu cầu hỗ trợ) và `POST /api/itineraries` (lưu lịch trình AI hoặc tạo thủ công); lặp lại request với cùng khóa trả về đúng kết quả lần tạo đầu, không tạo bản ghi thứ hai. Trang gửi yêu cầu hỗ trợ và trang lưu lịch trình AI giữ một khóa ổn định cho đến khi thành công và đổi khóa sau mỗi lần gửi thành công, nên mất kết nối rồi gửi lại không tạo yêu cầu/lịch trùng.
+
 Chạy kiểm thử adapter mock API bằng `npm test` (2xx, 4xx, 401/403, 5xx, timeout, offline).
 
 ## Đăng ký và đăng nhập (T28)

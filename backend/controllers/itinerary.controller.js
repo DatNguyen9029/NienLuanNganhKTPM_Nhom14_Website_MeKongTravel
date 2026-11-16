@@ -1,12 +1,18 @@
 const { createItineraryService } = require("../services/itinerary.service");
 const { parseIfMatch, setVersionETag } = require("../utils/version");
+const { parseIdempotencyKey } = require("../utils/idempotency");
 
 const itineraryService = createItineraryService();
 
 const createItinerary = async (req, res, next) => {
   try {
     const ndMa = req.user.sub;
-    const result = await itineraryService.createItinerary(ndMa, req.body);
+    const result = await itineraryService.createItinerary(
+      ndMa,
+      req.body,
+      { idempotencyKey: parseIdempotencyKey(req.get("Idempotency-Key")) },
+    );
+    setVersionETag(res, result?.LT_PHIEN_BAN);
     res.status(201).json({ success: true, data: result });
   } catch (error) {
     next(error);
