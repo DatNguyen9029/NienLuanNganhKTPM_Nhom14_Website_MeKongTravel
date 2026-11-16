@@ -1,5 +1,6 @@
 const { createDestinationService } = require("../services/destination.service");
 const { isAdmin } = require("../middleware/optional-auth.middleware");
+const { parseIfMatch, setVersionETag } = require("../utils/version");
 
 const destinationService = createDestinationService();
 
@@ -10,16 +11,21 @@ const listDestinations = async (req, res) => {
 
 const getDestination = async (req, res) => {
   const result = await destinationService.getDetail(req.params.id, { isAdmin: isAdmin(req.user) });
+  setVersionETag(res, result.destination?.DD_PHIEN_BAN);
   res.status(200).json({ success: true, data: result });
 };
 
 const createDestination = async (req, res) => {
   const destination = await destinationService.create(req.body);
+  setVersionETag(res, destination?.DD_PHIEN_BAN);
   res.status(201).json({ success: true, data: { destination } });
 };
 
 const updateDestination = async (req, res) => {
-  const destination = await destinationService.update(req.params.id, req.body);
+  const destination = await destinationService.update(req.params.id, req.body, {
+    ifMatch: parseIfMatch(req.get("If-Match")),
+  });
+  setVersionETag(res, destination?.DD_PHIEN_BAN);
   res.status(200).json({ success: true, data: { destination } });
 };
 
@@ -60,7 +66,10 @@ const reorderDestinationImages = async (req, res) => {
 };
 
 const hideDestination = async (req, res) => {
-  const destination = await destinationService.hide(req.params.id);
+  const destination = await destinationService.hide(req.params.id, {
+    ifMatch: parseIfMatch(req.get("If-Match")),
+  });
+  setVersionETag(res, destination?.DD_PHIEN_BAN);
   res.status(200).json({ success: true, data: { destination } });
 };
 

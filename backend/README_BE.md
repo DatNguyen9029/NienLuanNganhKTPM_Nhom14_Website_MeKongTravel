@@ -84,7 +84,22 @@ Không dùng blacklist/session table. Logout chỉ xác nhận request; client c
 
 Thành công có dạng `{ "success": true, "data": ... }`; lỗi có dạng `{ "success": false, "error": { "code": "...", "message": "...", "details": [] } }`. Joi từ chối field ngoài contract; password hash, stack trace và thông tin kết nối không trả về client.
 
-Các mã thường gặp: `VALIDATION_ERROR`, `AUTH_TOKEN_MISSING`, `AUTH_TOKEN_INVALID`, `AUTH_TOKEN_EXPIRED`, `AUTH_ACCOUNT_NOT_FOUND`, `AUTH_ACCOUNT_LOCKED`, `AUTH_INVALID_CREDENTIALS`, `AUTH_ADMIN_REQUIRED`, `AUTH_USER_REQUIRED`, `RESOURCE_NOT_FOUND`, `ITINERARY_FORBIDDEN`, `ITINERARY_NAME_EXISTS`, `DE_XUAT_DA_LUU`, `ACCOUNT_EXISTS`, `DESTINATION_EXISTS`, `DESTINATION_TYPE_EXISTS`, `DESTINATION_TYPE_IN_USE`, `DUPLICATE_RESOURCE`, `CONFLICT_RETRY`, `AI_CONFIGURATION_ERROR`, `AUTH_RATE_LIMITED`, `AI_RATE_LIMITED`, `UPLOAD_RATE_LIMITED`.
+Các mã thường gặp: `VALIDATION_ERROR`, `AUTH_TOKEN_MISSING`, `AUTH_TOKEN_INVALID`, `AUTH_TOKEN_EXPIRED`, `AUTH_ACCOUNT_NOT_FOUND`, `AUTH_ACCOUNT_LOCKED`, `AUTH_INVALID_CREDENTIALS`, `AUTH_ADMIN_REQUIRED`, `AUTH_USER_REQUIRED`, `RESOURCE_NOT_FOUND`, `ITINERARY_FORBIDDEN`, `ITINERARY_NAME_EXISTS`, `DE_XUAT_DA_LUU`, `ACCOUNT_EXISTS`, `DESTINATION_EXISTS`, `DESTINATION_TYPE_EXISTS`, `DESTINATION_TYPE_IN_USE`, `DUPLICATE_RESOURCE`, `CONFLICT_RETRY`, `VERSION_CONFLICT`, `PRECONDITION_REQUIRED`, `INVALID_IF_MATCH`, `AI_CONFIGURATION_ERROR`, `AUTH_RATE_LIMITED`, `AI_RATE_LIMITED`, `UPLOAD_RATE_LIMITED`.
+
+### Kiểm soát đồng thời lạc quan
+
+Các bản ghi có thể bị nhiều người sửa cùng lúc dùng cột phiên bản số nguyên: `DD_PHIEN_BAN` (địa điểm), `LT_PHIEN_BAN` (lịch trình), `YCHT_PHIEN_BAN` (yêu cầu hỗ trợ), `ND_PHIEN_BAN` (người dùng). Mỗi lần ghi thành công, cột phiên bản tự tăng; response chi tiết/tạo/cập nhật trả phiên bản mới trong JSON và gắn header `ETag` dạng `"3"`.
+
+Client gửi `If-Match: "<phiên bản>"` cho `PATCH` và `DELETE` có kiểm soát (hiện gồm cập nhật/ngừng sử dụng địa điểm, cập nhật lịch trình, cập nhật trạng thái người dùng, cập nhật hồ sơ và cập nhật yêu cầu hỗ trợ). Header chấp nhận `"3"`, `W/"3"`, số trần `3` hoặc `*`; giá trị sai trả `400 INVALID_IF_MATCH`.
+
+- `If-Match` cũ hơn bản ghi hiện tại: `412 VERSION_CONFLICT`. Client phải tải lại dữ liệu trước khi thử lại.
+- Không gửi `If-Match` trong giai đoạn chuyển tiếp: backend đọc phiên bản mới nhất rồi cập nhật bằng so sánh, nên nếu có người ghi xen giữa đọc và ghi vẫn trả `409 CONFLICT_RETRY`.
+- Khi `REQUIRE_IF_MATCH=true`, thiếu header trả `428 PRECONDITION_REQUIRED`. Mặc định `false` để client cũ tiếp tục hoạt động; bật sau khi frontend đã phát hành bản gửi `If-Match`.
+- `409` vì trùng tên/dữ liệu (`DESTINATION_EXISTS`, `DUPLICATE_RESOURCE`...) vẫn là lỗi validation, không phải xung đột phiên bản. Giao diện dựa vào `status`/`code` để phân biệt.
+
+Frontend lấy phiên bản từ JSON body (`DD_PHIEN_BAN`, `LT_PHIEN_BAN`, `YCHT_PHIEN_BAN`, `ND_PHIEN_BAN`) chứ không đọc header `ETag`, vì header không đi qua lớp unwrap `{ success, data }` và dễ mất khi qua proxy.
+
+Migration `003_optimistic_concurrency` thêm bốn cột phiên bản với giá trị mặc định `1`; migration idempotent nên chạy an toàn trên database đã có dữ liệu. Không cần backfill thêm.
 
 ### Thống kê Admin
 
@@ -138,6 +153,8 @@ npm run db:migrate          # áp dụng migration còn thiếu
 ```
 
 Migration `002_unique_names` thêm `UQ_DD_TT_TEN (TT_MA, DD_TEN)` và `UQ_LT_ND_TEN (ND_MA, LT_TEN)` để database cũng chặn trùng tên khi hai request đến đồng thời. Migration dừng và in danh sách nếu còn dữ liệu trùng; kiểm tra chỉ đọc trước bằng `node scripts/checks/find-duplicate-records.js` (thêm `--json` khi cần máy đọc). Script không tự đổi tên, gộp hoặc xóa bản ghi; Admin xử lý thủ công rồi chạy lại migration.
+
+Migration `003_optimistic_concurrency` thêm `NGUOI_DUNG.ND_PHIEN_BAN`, `DIA_DIEM.DD_PHIEN_BAN`, `LICH_TRINH.LT_PHIEN_BAN` và `YEU_CAU_HT.YCHT_PHIEN_BAN` (mặc định `1`). Đây là nền cho `If-Match`/`ETag`; xem mục Kiểm soát đồng thời lạc quan. Bật `REQUIRE_IF_MATCH=true` sau khi toàn bộ client đã gửi phiên bản.
 
 ```powershell
 npm test

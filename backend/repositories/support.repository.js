@@ -10,6 +10,7 @@ const supportRequestColumns = `
   YCHT_TRANG_THAI,
   YCHT_NGAY_TAO,
   YCHT_NGAY_CAP_NHAT,
+  YCHT_PHIEN_BAN,
   ND_MA
 `;
 
@@ -20,6 +21,7 @@ const adminSupportColumns = `
   request.YCHT_TRANG_THAI,
   request.YCHT_NGAY_TAO,
   request.YCHT_NGAY_CAP_NHAT,
+  request.YCHT_PHIEN_BAN,
   sender.ND_MA AS NGUOI_GUI_MA,
   sender.ND_HO_TEN AS NGUOI_GUI_HO_TEN,
   sender.ND_EMAIL AS NGUOI_GUI_EMAIL
@@ -32,6 +34,7 @@ const userSupportColumns = `
   request.YCHT_TRANG_THAI,
   request.YCHT_NGAY_TAO,
   request.YCHT_NGAY_CAP_NHAT,
+  request.YCHT_PHIEN_BAN,
   request.ND_MA,
   sender.ND_MA AS NGUOI_GUI_MA,
   sender.ND_HO_TEN AS NGUOI_GUI_HO_TEN,
@@ -215,7 +218,7 @@ const createSupportRepository = (
     return { supportRequest: requestRows[0], attachments, history };
   };
 
-  const updateForAdmin = async ({ supportRequestId, adminId, status, content }) => {
+  const updateForAdmin = async ({ supportRequestId, adminId, status, content, expectedVersion }) => {
     const historyId = crypto.randomUUID();
     const connection = await database.getConnection();
     let transactionSettled = false;
@@ -223,7 +226,7 @@ const createSupportRepository = (
     try {
       await connection.beginTransaction();
       const [currentRows] = await connection.execute(
-        `SELECT YCHT_TRANG_THAI, ND_MA, YCHT_TIEU_DE
+        `SELECT YCHT_TRANG_THAI, YCHT_PHIEN_BAN, ND_MA, YCHT_TIEU_DE
            FROM YEU_CAU_HT
           WHERE YCHT_MA = ?
           FOR UPDATE`,
@@ -235,12 +238,25 @@ const createSupportRepository = (
         return null;
       }
 
+      const currentVersion = Number(currentRows[0].YCHT_PHIEN_BAN);
+      if (
+        expectedVersion !== undefined
+        && expectedVersion !== null
+        && Number.isFinite(currentVersion)
+        && currentVersion !== Number(expectedVersion)
+      ) {
+        await connection.rollback();
+        transactionSettled = true;
+        return { conflict: true, currentVersion };
+      }
+
       const oldStatus = currentRows[0].YCHT_TRANG_THAI;
       const newStatus = status || oldStatus;
       const actionType = status ? "CAP_NHAT_TRANG_THAI" : "PHAN_HOI";
       await connection.execute(
         `UPDATE YEU_CAU_HT
-            SET YCHT_TRANG_THAI = ?, YCHT_NGAY_CAP_NHAT = NOW()
+            SET YCHT_TRANG_THAI = ?, YCHT_NGAY_CAP_NHAT = NOW(),
+                YCHT_PHIEN_BAN = YCHT_PHIEN_BAN + 1
           WHERE YCHT_MA = ?`,
         [newStatus, supportRequestId],
       );

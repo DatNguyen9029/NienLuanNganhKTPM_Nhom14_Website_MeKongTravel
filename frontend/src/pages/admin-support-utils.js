@@ -1,5 +1,6 @@
 import { downloadSupportAttachment } from './support-attachment-utils.js'
 import { formatVietnamDate } from '../lib/date-time.js'
+import { normalizeVersion, withIfMatch } from '../lib/version.js'
 
 export const DEFAULT_ADMIN_SUPPORT_PAGE_SIZE = 20
 export const MAX_ADMIN_SUPPORT_PAGE_SIZE = 100
@@ -67,6 +68,7 @@ export function toSafeAdminSupportRequest(request, { includeDetail = false } = {
     YCHT_TRANG_THAI: request.YCHT_TRANG_THAI ?? '',
     YCHT_NGAY_TAO: request.YCHT_NGAY_TAO ?? null,
     YCHT_NGAY_CAP_NHAT: request.YCHT_NGAY_CAP_NHAT ?? null,
+    YCHT_PHIEN_BAN: normalizeVersion(request.YCHT_PHIEN_BAN),
     sender: toSafeSender(request.sender),
   }
 
@@ -256,6 +258,7 @@ export async function updateAdminSupportRequest(client, supportRequestId, values
   const { data } = await client.patch(
     `/admin/support/${encodeURIComponent(normalizedId)}`,
     payload,
+    withIfMatch(values?.version),
   )
   if (!data?.supportRequest?.YCHT_MA || !data?.historyEntry?.LSHT_MA) {
     throw new Error('Máy chủ trả về kết quả cập nhật không hợp lệ.')

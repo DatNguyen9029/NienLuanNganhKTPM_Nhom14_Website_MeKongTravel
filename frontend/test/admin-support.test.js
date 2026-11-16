@@ -22,6 +22,7 @@ const listRequest = {
   YCHT_TRANG_THAI: 'CHO_XU_LY',
   YCHT_NGAY_TAO: '2026-11-01T01:00:00.000Z',
   YCHT_NGAY_CAP_NHAT: null,
+  YCHT_PHIEN_BAN: 3,
   YCHT_NOI_DUNG: 'Không được xuất hiện trong danh sách',
   sender: {
     ND_MA: 'user-1',
@@ -126,6 +127,7 @@ test('T45 danh sách chỉ giữ field an toàn và loại nội dung, password 
   })
   const request = result.supportRequests[0]
   assert.equal(request.sender.ND_EMAIL, 'user@example.com')
+  assert.equal(request.YCHT_PHIEN_BAN, 3)
   assert.equal(Object.hasOwn(request, 'YCHT_NOI_DUNG'), false)
   assert.equal(Object.hasOwn(request.sender, 'ND_MAT_KHAU_HASH'), false)
 })
@@ -202,8 +204,8 @@ test('T45 chặn từ chối thiếu lý do, submit rỗng và trạng thái kh�
 test('T45 PATCH đúng endpoint, không gửi Admin ID và chuẩn hóa response', async () => {
   let received
   const client = {
-    async patch(url, body) {
-      received = { url, body }
+    async patch(url, body, config) {
+      received = { url, body, config }
       return {
         data: {
           supportRequest: { ...listRequest, YCHT_TRANG_THAI: 'DANG_XU_LY' },
@@ -216,11 +218,13 @@ test('T45 PATCH đúng endpoint, không gửi Admin ID và chuẩn hóa response
     currentStatus: 'CHO_XU_LY',
     nextStatus: 'DANG_XU_LY',
     content: ' Đang kiểm tra ',
+    version: 3,
     adminId: 'khong-duoc-gui',
   })
   assert.deepEqual(received, {
     url: '/admin/support/support%2F1',
     body: { trangThai: 'DANG_XU_LY', noiDung: 'Đang kiểm tra' },
+    config: { headers: { 'If-Match': '"3"' } },
   })
   assert.equal(result.supportRequest.YCHT_TRANG_THAI, 'DANG_XU_LY')
   assert.equal(result.historyEntry.LSHT_MA, 'history-1')

@@ -158,7 +158,9 @@ export default function AdminUsersPage() {
 
     setUpdatingUserId(userId)
     try {
-      const updatedUser = await updateAdminUserStatus(api, userId, nextStatus)
+      const updatedUser = await updateAdminUserStatus(api, userId, nextStatus, {
+        version: targetUser.ND_PHIEN_BAN,
+      })
       if (normalizeUserId(selectedUser?.ND_MA) === userId) setSelectedUser(updatedUser)
       message.success(nextStatus === 'DA_KHOA'
         ? `Đã khóa tài khoản ${targetUser.ND_EMAIL}.`
@@ -167,7 +169,10 @@ export default function AdminUsersPage() {
     } catch (error) {
       const feedback = getAdminUserMutationErrorFeedback(error)
       if (feedback.message) message.error(feedback.message)
-      if (feedback.shouldReload) reloadUsers()
+      if (feedback.shouldReload) {
+        if (normalizeUserId(selectedUser?.ND_MA) === userId) setSelectedUser(null)
+        reloadUsers()
+      }
     } finally {
       mutationLock.current.release(userId)
       setUpdatingUserId('')

@@ -14,6 +14,7 @@ const request = {
   YCHT_TRANG_THAI: 'DANG_XU_LY',
   YCHT_NGAY_TAO: '2026-11-01T01:00:00.000Z',
   YCHT_NGAY_CAP_NHAT: null,
+  YCHT_PHIEN_BAN: 6,
   YCHT_NOI_DUNG: 'Không được hiển thị trong danh sách',
   sender: { ND_EMAIL: 'not-needed@example.com' },
 }
@@ -51,6 +52,7 @@ test('Support history list normalizes safe fields and omits request content', ()
   })
 
   assert.equal(result.supportRequests[0].YCHT_MA, 'support-1')
+  assert.equal(result.supportRequests[0].YCHT_PHIEN_BAN, 6)
   assert.equal(Object.hasOwn(result.supportRequests[0], 'YCHT_NOI_DUNG'), false)
   assert.equal(Object.hasOwn(result.supportRequests[0], 'sender'), false)
   assert.deepEqual(result.pagination, { page: 1, pageSize: 10, total: 1, totalPages: 1 })
@@ -90,6 +92,7 @@ test('Support history detail encodes IDs and retains only public metadata', asyn
 
   assert.deepEqual(received, { url: '/support/support%2F1', config: { signal } })
   assert.equal(result.YCHT_NOI_DUNG, detail.YCHT_NOI_DUNG)
+  assert.equal(result.YCHT_PHIEN_BAN, 6)
   assert.equal(Object.hasOwn(result.attachments[0], 'TEP_DUONG_DAN'), false)
   assert.deepEqual(result.history[0].admin, { ND_HO_TEN: 'Quản trị viên' })
   assert.equal(Object.hasOwn(result.history[0].admin, 'ND_EMAIL'), false)

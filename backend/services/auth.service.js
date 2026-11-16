@@ -15,6 +15,7 @@ const toSafeUser = (user) => {
     ND_TRANG_THAI: user.ND_TRANG_THAI,
     ND_NGAY_TAO: user.ND_NGAY_TAO,
     ND_NGAY_CAP_NHAT: user.ND_NGAY_CAP_NHAT,
+    ND_PHIEN_BAN: user.ND_PHIEN_BAN,
   };
 };
 

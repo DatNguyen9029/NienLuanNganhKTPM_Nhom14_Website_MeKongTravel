@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { App, Button, Card, Form, Input, InputNumber, Modal, Popconfirm, Select, Space, Spin, Table, Tag, Upload } from 'antd'
+import { Alert, App, Button, Card, Form, Input, InputNumber, Modal, Popconfirm, Select, Space, Spin, Table, Tag, Upload } from 'antd'
 import { ArrowDownOutlined, ArrowUpOutlined, DeleteOutlined, EditOutlined, PictureOutlined, PlusOutlined, StarOutlined, StopOutlined, UndoOutlined, UploadOutlined } from '@ant-design/icons'
 import { Link, useSearchParams } from 'react-router-dom'
 import { ErrorState } from '../../components/AsyncState'
@@ -16,6 +16,7 @@ import {
   uploadDestinationImage,
   uploadDestinationImages,
 } from '../../lib/destination-api'
+import { getVersionConflictMessage, isVersionConflict } from '../../lib/version.js'
 import { applyApiFieldErrors } from '../auth-form-utils'
 import DestinationImage from '../destinations/DestinationImage'
 import {
@@ -69,9 +70,13 @@ function DestinationFormModal({ open, editing, lookups, onClose, onSaved }) {
   const [galleryFiles, setGalleryFiles] = useState([])
   const [galleryError, setGalleryError] = useState(null)
   const [removingImageId, setRemovingImageId] = useState(null)
+  const [baseline, setBaseline] = useState(editing)
+  const [editingVersion, setEditingVersion] = useState(editing?.DD_PHIEN_BAN)
+  const [conflict, setConflict] = useState(false)
+  const [reloading, setReloading] = useState(false)
   const { message } = App.useApp()
   const imageUrl = Form.useWatch('hinhAnhUrl', form)
-  const initialValues = useMemo(() => toDestinationFormValues(editing), [editing])
+  const initialValues = useMemo(() => toDestinationFormValues(baseline), [baseline])
   const filePreview = useMemo(() => (imageFile ? URL.createObjectURL(imageFile) : null), [imageFile])
   useEffect(() => () => {
     if (filePreview) URL.revokeObjectURL(filePreview)
@@ -96,6 +101,27 @@ function DestinationFormModal({ open, editing, lookups, onClose, onSaved }) {
 
     return () => { active = false }
   }, [editing, message, open])
+
+  const reloadAfterConflict = async () => {
+    if (!editing) return
+    setReloading(true)
+    try {
+      const detail = await fetchDestination(editing.DD_MA)
+      const fresh = detail?.destination
+      if (!fresh) throw new Error('Không tìm thấy địa điểm')
+      setBaseline(fresh)
+      setEditingVersion(fresh.DD_PHIEN_BAN)
+      setGalleryImages(fresh.DD_HINH_ANH_LIST ?? [])
+      form.setFieldsValue(toDestinationFormValues(fresh))
+      setFormError(null)
+      setConflict(false)
+      message.info('Đã tải dữ liệu mới nhất. Vui lòng nhập lại thay đổi rồi lưu.')
+    } catch (error) {
+      message.error(`Không tải được dữ liệu mới nhất: ${getDestinationErrorMessage(error)}`)
+    } finally {
+      setReloading(false)
+    }
+  }
 
   // Chỉ giữ tệp trong state, việc upload thực hiện sau khi lưu thông tin địa điểm.
   const pickImage = (file) => {
@@ -148,9 +174,10 @@ function DestinationFormModal({ open, editing, lookups, onClose, onSaved }) {
 
     setSaving(true)
     setFormError(null)
+    setConflict(false)
     try {
       let saved = editing
-        ? (hasChanges ? await updateDestination(editing.DD_MA, payload) : editing)
+        ? (hasChanges ? await updateDestination(editing.DD_MA, payload, { version: editingVersion }) : editing)
         : await createDestination(payload)
       const successText = editing ? 'Đã cập nhật địa điểm.' : 'Đã thêm địa điểm mới.'
       const uploadWarnings = []
@@ -172,6 +199,11 @@ function DestinationFormModal({ open, editing, lookups, onClose, onSaved }) {
       else message.success(successText)
       onSaved(saved)
     } catch (error) {
+      if (isVersionConflict(error)) {
+        setConflict(true)
+        setFormError(getVersionConflictMessage(error))
+        return
+      }
       applyApiFieldErrors(form, error.details)
       if (error.code === 'DESTINATION_EXISTS') {
         form.setFields([{ name: 'ten', errors: [getDestinationErrorMessage(error)] }])
@@ -195,7 +227,19 @@ function DestinationFormModal({ open, editing, lookups, onClose, onSaved }) {
       mask={{ closable: !saving }}
       destroyOnHidden
     >
-      {formError && <p className="ant-form-item-explain-error" role="alert">{formError}</p>}
+      {formError && (
+        <Alert
+          type={conflict ? 'warning' : 'error'}
+          showIcon
+          title={formError}
+          action={conflict ? (
+            <Button size="small" onClick={reloadAfterConflict} loading={reloading}>
+              Tải dữ liệu mới
+            </Button>
+          ) : null}
+          style={{ marginBottom: 16 }}
+        />
+      )}
       <Form form={form} layout="vertical" initialValues={initialValues} onFinish={submit} disabled={saving} requiredMark>
         <div className="admin-form-grid">
           <Form.Item
@@ -653,9 +697,11 @@ export default function AdminDestinationsPage() {
   const confirmHide = async (record) => {
     setPendingId(record.DD_MA)
     let itineraryCount = null
+    let latestVersion = record.DD_PHIEN_BAN
     try {
       const detail = await fetchDestination(record.DD_MA)
       itineraryCount = detail?.itineraryCount ?? null
+      latestVersion = detail?.destination?.DD_PHIEN_BAN ?? latestVersion
     } catch {
       // Không lấy được số lịch trình vẫn cho Admin quyết định, chỉ không hiện con số.
     } finally {
@@ -681,10 +727,15 @@ export default function AdminDestinationsPage() {
       cancelText: 'Hủy',
       onOk: async () => {
         try {
-          await hideDestination(record.DD_MA)
+          await hideDestination(record.DD_MA, { version: latestVersion })
           message.success('Đã chuyển địa điểm sang ngừng sử dụng.')
           reload()
         } catch (hideError) {
+          if (isVersionConflict(hideError)) {
+            message.warning(getVersionConflictMessage(hideError))
+            reload()
+            return
+          }
           message.error(getDestinationErrorMessage(hideError))
         }
       },
@@ -699,10 +750,19 @@ export default function AdminDestinationsPage() {
       cancelText: 'Hủy',
       onOk: async () => {
         try {
-          await updateDestination(record.DD_MA, { trangThai: DESTINATION_STATUS.ACTIVE })
+          await updateDestination(
+            record.DD_MA,
+            { trangThai: DESTINATION_STATUS.ACTIVE },
+            { version: record.DD_PHIEN_BAN },
+          )
           message.success('Đã kích hoạt lại địa điểm.')
           reload()
         } catch (activateError) {
+          if (isVersionConflict(activateError)) {
+            message.warning(getVersionConflictMessage(activateError))
+            reload()
+            return
+          }
           message.error(getDestinationErrorMessage(activateError))
         }
       },

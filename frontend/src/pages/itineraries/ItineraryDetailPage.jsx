@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
   Alert,
+  App,
   Button,
   Card,
   Form,
@@ -31,6 +32,7 @@ import { ErrorState } from '../../components/AsyncState'
 import Reveal from '../../components/Reveal'
 import { fetchDestinationsForProvinces } from '../../lib/itinerary-api'
 import { fetchItinerary, updateItinerary } from '../../lib/itinerary-api'
+import { getVersionConflictMessage, isVersionConflict } from '../../lib/version.js'
 import {
   buildUpdateItineraryPayload,
   formatItineraryBudget,
@@ -134,7 +136,7 @@ function DroppableItineraryDay({ dayKey, children }) {
   )
 }
 
-function ItineraryEditor({ itinerary, onCancel, onSaved }) {
+function ItineraryEditor({ itinerary, onCancel, onSaved, onReload }) {
   const [form] = Form.useForm()
   const initialValues = useMemo(() => toItineraryFormValues(itinerary), [itinerary])
   const [days, setDays] = useState(() => initialValues.ngayLichTrinh.map((day, dayIndex) => ({
@@ -149,6 +151,7 @@ function ItineraryEditor({ itinerary, onCancel, onSaved }) {
   const [loadingDestinations, setLoadingDestinations] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState(null)
+  const [conflict, setConflict] = useState(false)
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }))
   const destinationById = useMemo(
     () => new Map(destinations.map((destination) => [destination.DD_MA, destination])),
@@ -224,6 +227,7 @@ function ItineraryEditor({ itinerary, onCancel, onSaved }) {
   const save = async (values) => {
     setSaving(true)
     setError(null)
+    setConflict(false)
     try {
       const formValues = {
         ...values,
@@ -238,9 +242,16 @@ function ItineraryEditor({ itinerary, onCancel, onSaved }) {
         })),
       }
       const payload = buildUpdateItineraryPayload(formValues, destinationById)
-      const saved = await updateItinerary(itinerary.LT_MA, payload)
+      const saved = await updateItinerary(itinerary.LT_MA, payload, {
+        version: itinerary.LT_PHIEN_BAN,
+      })
       await onSaved(saved)
     } catch (saveError) {
+      if (isVersionConflict(saveError)) {
+        setConflict(true)
+        setError(getVersionConflictMessage(saveError))
+        return
+      }
       setError(saveError?.message || 'Không thể cập nhật lịch trình. Vui lòng thử lại.')
     } finally {
       setSaving(false)
@@ -317,7 +328,18 @@ function ItineraryEditor({ itinerary, onCancel, onSaved }) {
             </DroppableItineraryDay>
           ))}
         </DndContext>
-        {error && <Alert className="itinerary-form-alert" type="error" showIcon title="Không thể lưu thay đổi" description={error} />}
+        {error && (
+          <Alert
+            className="itinerary-form-alert"
+            type={conflict ? 'warning' : 'error'}
+            showIcon
+            title={conflict ? 'Dữ liệu đã thay đổi' : 'Không thể lưu thay đổi'}
+            description={error}
+            action={conflict ? (
+              <Button size="small" onClick={onReload}>Tải dữ liệu mới</Button>
+            ) : null}
+          />
+        )}
         <Space wrap className="itinerary-editor-footer">
           <Button onClick={onCancel}>Hủy</Button>
           <Button type="primary" htmlType="submit" loading={saving} disabled={loadingDestinations}>Lưu thay đổi</Button>
@@ -330,6 +352,7 @@ function ItineraryEditor({ itinerary, onCancel, onSaved }) {
 export default function ItineraryDetailPage() {
   const { id } = useParams()
   const navigate = useNavigate()
+  const { message } = App.useApp()
   const [itinerary, setItinerary] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
@@ -370,6 +393,17 @@ export default function ItineraryDetailPage() {
     }
   }
 
+  // Tải lại dữ liệu mới nhất mà không rời trang; dùng khi phát hiện xung đột phiên bản.
+  const refresh = async () => {
+    try {
+      setItinerary(await fetchItinerary(id))
+      setLoadedId(id)
+      message.info('Đã tải dữ liệu mới nhất. Vui lòng nhập lại thay đổi rồi lưu.')
+    } catch (loadError) {
+      message.error(loadError?.message || 'Không tải được dữ liệu mới nhất.')
+    }
+  }
+
   if (loading || loadedId !== id) return <Card className="page-card"><Typography.Text>Đang tải lịch trình...</Typography.Text></Card>
   if (error) return <ErrorState title="Không tải được lịch trình" description={error.message} onRetry={load} />
   if (!itinerary) return <ErrorState title="Không tìm thấy lịch trình" description="Lịch trình có thể đã bị xóa hoặc không thuộc tài khoản hiện tại." />
@@ -403,8 +437,9 @@ export default function ItineraryDetailPage() {
       </div>
       {editing ? (
         <ItineraryEditor
-          key={`${itinerary.LT_MA}-${itinerary.LT_NGAY_CAP_NHAT ?? itinerary.LT_NGAY_TAO}`}
+          key={`${itinerary.LT_MA}-${itinerary.LT_NGAY_CAP_NHAT ?? itinerary.LT_NGAY_TAO}-${itinerary.LT_PHIEN_BAN ?? 0}`}
           itinerary={itinerary}
+          onReload={refresh}
           onCancel={() => setEditing(false)}
           onSaved={async (saved) => {
             setItinerary(saved)

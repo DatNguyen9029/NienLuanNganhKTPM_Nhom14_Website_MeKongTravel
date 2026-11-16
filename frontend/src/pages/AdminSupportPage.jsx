@@ -38,6 +38,7 @@ import {
 } from '@ant-design/icons'
 import { EmptyState, ErrorState, LoadingState } from '../components/AsyncState'
 import api from '../lib/api'
+import { getVersionConflictMessage, isVersionConflict } from '../lib/version.js'
 import {
   ADMIN_SUPPORT_STATUSES,
   MAX_ADMIN_SUPPORT_CONTENT_LENGTH,
@@ -242,7 +243,10 @@ export default function AdminSupportPage() {
     const supportRequestId = detail.YCHT_MA
     setUpdating(true)
     try {
-      const result = await updateAdminSupportRequest(api, supportRequestId, values)
+      const result = await updateAdminSupportRequest(api, supportRequestId, {
+        ...values,
+        version: detail.YCHT_PHIEN_BAN,
+      })
       setDetail((current) => current && current.YCHT_MA === supportRequestId
         ? {
           ...current,
@@ -268,14 +272,20 @@ export default function AdminSupportPage() {
         }
       }
     } catch (error) {
-      applyBackendFieldErrors(error)
       if (error?.status === 401) return
+      if (isVersionConflict(error)) {
+        message.warning(`${getVersionConflictMessage(error)} Chi tiết và danh sách đang được làm mới.`)
+        reloadDetail()
+        reloadList()
+        return
+      }
       if (error?.status === 404) {
         message.error('Yêu cầu hỗ trợ không còn tồn tại.')
         closeDetail()
         reloadList()
         return
       }
+      applyBackendFieldErrors(error)
       message.error(error?.message || 'Không thể cập nhật yêu cầu hỗ trợ.')
     } finally {
       mutationLock.current.release()

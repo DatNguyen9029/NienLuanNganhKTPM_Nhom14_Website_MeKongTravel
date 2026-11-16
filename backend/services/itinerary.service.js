@@ -3,6 +3,12 @@ const crypto = require("node:crypto");
 const AppError = require("../utils/app-error");
 const withTransaction = require("../utils/transaction");
 const { getConstraintName, isDuplicateEntry } = require("../utils/db-errors");
+const {
+  assertIfMatchRequirement,
+  resolveExpectedVersion,
+  staleWriteError,
+  versionConflictError,
+} = require("../utils/version");
 const itineraryRepository = require("../repositories/itinerary.repository");
 const defaultNotificationRepository = require("../repositories/notification.repository");
 
@@ -381,7 +387,8 @@ const createItineraryService = ({
       throw new AppError("Bạn không có quyền xóa lịch trình này", 403, "ITINERARY_FORBIDDEN");
     },
 
-    async updateItinerary(ndMa, ltMa, input) {
+    async updateItinerary(ndMa, ltMa, input, { ifMatch } = {}) {
+      assertIfMatchRequirement(ifMatch);
       const {
         ten,
         soNgay,
@@ -404,6 +411,7 @@ const createItineraryService = ({
         }
         throw new AppError("Bạn không có quyền sửa lịch trình này", 403, "ITINERARY_FORBIDDEN");
       }
+      const expectedVersion = resolveExpectedVersion(existing.LT_PHIEN_BAN, ifMatch);
 
       const effectiveSoNgay = soNgay !== undefined ? soNgay : existing.LT_SO_NGAY;
       const effectiveNgayLichTrinh = ngayLichTrinh !== undefined ? ngayLichTrinh : null;
@@ -460,7 +468,19 @@ const createItineraryService = ({
           ]) {
             if (input[field] !== undefined) itineraryMetadata[field] = input[field];
           }
-          await itineraryRepository.updateLichTrinh(ltMa, itineraryMetadata, connection);
+          const updated = await itineraryRepository.updateLichTrinh(
+            ltMa,
+            itineraryMetadata,
+            connection,
+            { expectedVersion },
+          );
+          if (!updated) {
+            if (expectedVersion !== undefined) {
+              const current = await itineraryRepository.findById(ltMa, connection).catch(() => null);
+              if (current) throw (ifMatch?.provided ? versionConflictError(current.LT_PHIEN_BAN) : staleWriteError());
+            }
+            throw new AppError("Không tìm thấy lịch trình", 404, "RESOURCE_NOT_FOUND");
+          }
 
           if (tinhThanhIds !== undefined) {
             await itineraryRepository.deleteLichTrinhTinhThanhByLtMa(ltMa, connection);

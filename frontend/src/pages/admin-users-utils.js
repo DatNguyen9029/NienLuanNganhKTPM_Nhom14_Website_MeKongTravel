@@ -1,5 +1,6 @@
 import { formatVietnamDate } from '../lib/date-time.js'
 import { createMutationLock } from '../lib/mutation-lock.js'
+import { isVersionConflict, normalizeVersion, withIfMatch } from '../lib/version.js'
 
 export const DEFAULT_ADMIN_USERS_PAGE_SIZE = 20
 export const MAX_ADMIN_USERS_PAGE_SIZE = 100
@@ -21,6 +22,7 @@ const safeUserFields = [
   'ND_TRANG_THAI',
   'ND_NGAY_TAO',
   'ND_NGAY_CAP_NHAT',
+  'ND_PHIEN_BAN',
 ]
 
 const toPositiveInteger = (value, fallback) => {
@@ -86,7 +88,10 @@ export function toSafeAdminUser(user) {
     throw new Error('Máy chủ trả về dữ liệu người dùng không hợp lệ.')
   }
 
-  return Object.fromEntries(safeUserFields.map((field) => [field, user[field] ?? null]))
+  return Object.fromEntries(safeUserFields.map((field) => [
+    field,
+    field === 'ND_PHIEN_BAN' ? normalizeVersion(user[field]) : user[field] ?? null,
+  ]))
 }
 
 export function normalizeAdminUsersPayload(payload) {
@@ -142,7 +147,7 @@ export async function fetchAdminUsers(client, query, { signal } = {}) {
   return normalizeAdminUsersPayload(data)
 }
 
-export async function updateAdminUserStatus(client, userId, status) {
+export async function updateAdminUserStatus(client, userId, status, { version } = {}) {
   const normalizedId = normalizeUserId(userId)
   if (!normalizedId) throw new Error('Mã người dùng không hợp lệ.')
   if (!ADMIN_USER_STATUSES.includes(status)) throw new Error('Trạng thái tài khoản không hợp lệ.')
@@ -150,12 +155,19 @@ export async function updateAdminUserStatus(client, userId, status) {
   const { data } = await client.patch(
     `/admin/users/${encodeURIComponent(normalizedId)}/status`,
     { trangThai: status },
+    withIfMatch(version),
   )
   return toSafeAdminUser(data?.user)
 }
 
 export function getAdminUserMutationErrorFeedback(error) {
   if (error?.status === 401) return { message: null, shouldReload: false }
+  if (isVersionConflict(error)) {
+    return {
+      message: 'Thông tin tài khoản vừa được người khác cập nhật. Danh sách sẽ được làm mới.',
+      shouldReload: true,
+    }
+  }
   if (error?.code === 'ADMIN_SELF_LOCK_FORBIDDEN') {
     return {
       message: 'Bạn không thể tự khóa tài khoản quản trị đang đăng nhập.',

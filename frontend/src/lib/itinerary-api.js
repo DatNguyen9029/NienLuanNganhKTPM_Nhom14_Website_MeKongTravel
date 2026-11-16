@@ -1,4 +1,5 @@
 import api from './api.js'
+import { withIfMatch } from './version.js'
 import { fetchDestinations } from './destination-api.js'
 
 export const ITINERARY_SUGGESTION_TIMEOUT_MS = 65000
@@ -24,8 +25,12 @@ export async function fetchItinerary(id) {
   return data?.itinerary ?? data
 }
 
-export async function updateItinerary(id, payload) {
-  const { data } = await api.patch(`/itineraries/${encodeURIComponent(id)}`, payload)
+export async function updateItinerary(id, payload, { version } = {}) {
+  const { data } = await api.patch(
+    `/itineraries/${encodeURIComponent(id)}`,
+    payload,
+    withIfMatch(version),
+  )
   return data
 }
 

@@ -122,14 +122,15 @@ test('T41 chỉ giữ các trường người dùng an toàn từ response Backe
     'ND_TRANG_THAI',
     'ND_NGAY_TAO',
     'ND_NGAY_CAP_NHAT',
+    'ND_PHIEN_BAN',
   ])
 })
 
 test('T41 gọi PATCH khóa và mở khóa đúng contract', async () => {
   const calls = []
   const client = {
-    async patch(url, body) {
-      calls.push({ url, body })
+    async patch(url, body, config) {
+      calls.push({ url, body, config })
       return {
         data: {
           user: { ...apiUser, ND_TRANG_THAI: body.trangThai },
@@ -138,17 +139,19 @@ test('T41 gọi PATCH khóa và mở khóa đúng contract', async () => {
     },
   }
 
-  const locked = await updateAdminUserStatus(client, 'user/1', 'DA_KHOA')
-  const unlocked = await updateAdminUserStatus(client, 'user/1', 'HOAT_DONG')
+  const locked = await updateAdminUserStatus(client, 'user/1', 'DA_KHOA', { version: 4 })
+  const unlocked = await updateAdminUserStatus(client, 'user/1', 'HOAT_DONG', { version: 5 })
 
   assert.deepEqual(calls, [
     {
       url: '/admin/users/user%2F1/status',
       body: { trangThai: 'DA_KHOA' },
+      config: { headers: { 'If-Match': '"4"' } },
     },
     {
       url: '/admin/users/user%2F1/status',
       body: { trangThai: 'HOAT_DONG' },
+      config: { headers: { 'If-Match': '"5"' } },
     },
   ])
   assert.equal(locked.ND_TRANG_THAI, 'DA_KHOA')
@@ -205,6 +208,13 @@ test('T41 diễn giải lỗi cập nhật trạng thái theo ApiError hiện c�
   assert.deepEqual(
     getAdminUserMutationErrorFeedback({ status: 401, message: 'Phiên hết hạn' }),
     { message: null, shouldReload: false },
+  )
+  assert.deepEqual(
+    getAdminUserMutationErrorFeedback({ status: 412, code: 'VERSION_CONFLICT' }),
+    {
+      message: 'Thông tin tài khoản vừa được người khác cập nhật. Danh sách sẽ được làm mới.',
+      shouldReload: true,
+    },
   )
   assert.equal(
     getAdminUserMutationErrorFeedback({ status: 403, message: 'Không đủ quyền' }).message,

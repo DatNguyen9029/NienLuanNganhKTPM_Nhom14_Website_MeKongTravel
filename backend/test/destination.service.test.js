@@ -256,6 +256,9 @@ test("DELETE địa điểm chỉ chuyển trạng thái sang NGUNG_SU_DUNG", as
   let updateArgs;
   const service = createDestinationService({
     destinationRepository: {
+      findById: async (id) => (
+        id === "dd-1" ? { ...activeDestination, DD_PHIEN_BAN: 1 } : null
+      ),
       update: async (id, data) => {
         updateArgs = { id, data };
         return id === "dd-1" ? { ...activeDestination, DD_TRANG_THAI: data.trangThai } : null;

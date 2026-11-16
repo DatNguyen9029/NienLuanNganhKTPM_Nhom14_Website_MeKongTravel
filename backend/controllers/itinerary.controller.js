@@ -1,4 +1,5 @@
 const { createItineraryService } = require("../services/itinerary.service");
+const { parseIfMatch, setVersionETag } = require("../utils/version");
 
 const itineraryService = createItineraryService();
 
@@ -26,6 +27,7 @@ const getItinerary = async (req, res, next) => {
   try {
     const ndMa = req.user.sub;
     const result = await itineraryService.getItinerary(ndMa, req.params.id);
+    setVersionETag(res, result.LT_PHIEN_BAN);
     res.status(200).json({ success: true, data: result });
   } catch (error) {
     next(error);
@@ -39,7 +41,9 @@ const updateItinerary = async (req, res, next) => {
       ndMa,
       req.params.id,
       req.body,
+      { ifMatch: parseIfMatch(req.get("If-Match")) },
     );
+    setVersionETag(res, result.LT_PHIEN_BAN);
     res.status(200).json({ success: true, data: result });
   } catch (error) {
     next(error);

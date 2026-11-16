@@ -14,6 +14,7 @@ const lichTrinhColumns = `
   lt.LT_GIO_VE_MUON_NHAT,
   lt.LT_NGAY_TAO,
   lt.LT_NGAY_CAP_NHAT,
+  lt.LT_PHIEN_BAN,
   lt.ND_MA
 `;
 
@@ -199,7 +200,7 @@ const deleteLichTrinhTinhThanhByLtMa = async (ltMa, executor = db) => {
   await executor.execute(`DELETE FROM LICH_TRINH_TINH_THANH WHERE LT_MA = ?`, [ltMa]);
 };
 
-const updateLichTrinh = async (ltMa, data, executor = db) => {
+const updateLichTrinh = async (ltMa, data, executor = db, { expectedVersion } = {}) => {
   const fields = [];
   const params = [];
 
@@ -232,15 +233,16 @@ const updateLichTrinh = async (ltMa, data, executor = db) => {
     params.push(data.gioVeMuonNhat || null);
   }
 
-  if (fields.length === 0) return findById(ltMa, executor);
-
-  fields.push("LT_NGAY_CAP_NHAT = NOW()");
+  fields.push("LT_NGAY_CAP_NHAT = NOW()", "LT_PHIEN_BAN = LT_PHIEN_BAN + 1");
   params.push(ltMa);
+  const hasVersionCondition = expectedVersion !== undefined && expectedVersion !== null;
+  if (hasVersionCondition) params.push(expectedVersion);
 
-  await executor.execute(
-    `UPDATE LICH_TRINH SET ${fields.join(", ")} WHERE LT_MA = ?`,
+  const [result] = await executor.execute(
+    `UPDATE LICH_TRINH SET ${fields.join(", ")} WHERE LT_MA = ?${hasVersionCondition ? " AND LT_PHIEN_BAN = ?" : ""}`,
     params,
   );
+  if (result.affectedRows === 0) return null;
   return findById(ltMa, executor);
 };
 

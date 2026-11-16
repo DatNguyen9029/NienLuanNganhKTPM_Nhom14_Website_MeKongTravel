@@ -7,6 +7,12 @@ const defaultNotificationRepository = require("../repositories/notification.repo
 const { detectDestinationImageType, getStoredNameFromUrl } = require("../utils/destination-image");
 const { DESTINATION_IMAGE_PUBLIC_PATH } = require("../config/destination-image");
 const { isDuplicateEntry } = require("../utils/db-errors");
+const {
+  assertIfMatchRequirement,
+  resolveExpectedVersion,
+  staleWriteError,
+  versionConflictError,
+} = require("../utils/version");
 const AppError = require("../utils/app-error");
 
 const ACTIVE = "HOAT_DONG";
@@ -157,9 +163,11 @@ const createDestinationService = ({
       }
     },
 
-    async update(destinationId, data) {
+    async update(destinationId, data, { ifMatch } = {}) {
+      assertIfMatchRequirement(ifMatch);
       const existing = await destinationRepository.findById(destinationId);
       if (!existing) throw notFound();
+      const expectedVersion = resolveExpectedVersion(existing.DD_PHIEN_BAN, ifMatch);
       await assertReferences(data);
 
       const ten = data.ten ?? existing.DD_TEN;
@@ -173,8 +181,19 @@ const createDestinationService = ({
             await assertUniqueName({ ten, tinhThanhMa, excludeId: destinationId }, connection);
           }
 
-          const destination = await destinationRepository.update(destinationId, normalizeInput(data), connection);
-          if (!destination) throw notFound();
+          const destination = await destinationRepository.update(
+            destinationId,
+            normalizeInput(data),
+            connection,
+            { expectedVersion },
+          );
+          if (!destination) {
+            if (expectedVersion !== undefined) {
+              const current = await destinationRepository.findById(destinationId, connection).catch(() => null);
+              if (current) throw (ifMatch?.provided ? versionConflictError(current.DD_PHIEN_BAN) : staleWriteError());
+            }
+            throw notFound();
+          }
           if (!isPubliclyVisible(existing) && isPubliclyVisible(destination)) {
             await notificationRepository.create({
               recipientRole: "USER",
@@ -321,9 +340,24 @@ const createDestinationService = ({
     },
 
     // DELETE không xóa vật lý vì DIEM_THAM_QUAN của lịch trình đã lưu có thể đang tham chiếu.
-    async hide(destinationId) {
-      const destination = await destinationRepository.update(destinationId, { trangThai: HIDDEN });
-      if (!destination) throw notFound();
+    async hide(destinationId, { ifMatch } = {}) {
+      assertIfMatchRequirement(ifMatch);
+      const existing = await destinationRepository.findById(destinationId);
+      if (!existing) throw notFound();
+      const expectedVersion = resolveExpectedVersion(existing.DD_PHIEN_BAN, ifMatch);
+      const destination = await destinationRepository.update(
+        destinationId,
+        { trangThai: HIDDEN },
+        undefined,
+        { expectedVersion },
+      );
+      if (!destination) {
+        if (expectedVersion !== undefined) {
+          const current = await destinationRepository.findById(destinationId).catch(() => null);
+          if (current) throw (ifMatch?.provided ? versionConflictError(current.DD_PHIEN_BAN) : staleWriteError());
+        }
+        throw notFound();
+      }
       return destination;
     },
   };

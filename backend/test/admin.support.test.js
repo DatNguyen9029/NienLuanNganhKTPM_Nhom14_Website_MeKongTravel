@@ -15,6 +15,7 @@ const requestRow = {
   YCHT_TRANG_THAI: "CHO_XU_LY",
   YCHT_NGAY_TAO: "2026-10-25 10:00:00",
   YCHT_NGAY_CAP_NHAT: null,
+  YCHT_PHIEN_BAN: 4,
   NGUOI_GUI_MA: "user-1",
   NGUOI_GUI_HO_TEN: "Integration User",
   NGUOI_GUI_EMAIL: "user@example.com",
@@ -112,6 +113,7 @@ test("T11 cap nhat trang thai lay adminId tu JWT va tra lich su", async () => {
   let updateArgs;
   const service = createSupportService({
     supportRepository: {
+      findById: async () => requestRow,
       updateForAdmin: async (args) => {
         updateArgs = args;
         return {
@@ -132,6 +134,7 @@ test("T11 cap nhat trang thai lay adminId tu JWT va tra lich su", async () => {
     adminId: "admin-from-token",
     status: "DANG_XU_LY",
     content: "Dang kiem tra",
+    expectedVersion: 4,
   });
   assert.equal(result.supportRequest.YCHT_TRANG_THAI, "DANG_XU_LY");
   assert.equal(result.historyEntry.admin.ND_MA, "admin-1");
@@ -273,7 +276,10 @@ test("T11 rollback cập nhật nếu không ghi được thông báo cho ngư�
 
 test("T11 cap nhat ID khong ton tai tra RESOURCE_NOT_FOUND", async () => {
   const service = createSupportService({
-    supportRepository: { updateForAdmin: async () => null },
+    supportRepository: {
+      findById: async () => null,
+      updateForAdmin: async () => null,
+    },
   });
 
   await assert.rejects(
