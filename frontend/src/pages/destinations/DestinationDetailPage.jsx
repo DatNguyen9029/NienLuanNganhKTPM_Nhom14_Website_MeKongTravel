@@ -14,6 +14,7 @@ import {
   formatCost,
   formatDateTime,
   formatAreaLabel,
+  getAddressLines,
   formatDuration,
   formatOpeningHours,
   getDestinationErrorMessage,
@@ -101,7 +102,7 @@ export default function DestinationDetailPage() {
           <div>
             <div className="destination-detail-tags">
               <Tag color="blue">{textOrMissing(destination.LDD_TEN)}</Tag>
-              <Tag icon={<EnvironmentOutlined />}>{textOrMissing(destination.TT_TEN)}</Tag>
+              <Tag icon={<EnvironmentOutlined />}>{formatAreaLabel(destination.TT_TEN)}</Tag>
             </div>
             <h1 className="destination-detail-title">{destination.DD_TEN}</h1>
             <Descriptions
@@ -110,7 +111,11 @@ export default function DestinationDetailPage() {
               bordered
               size="small"
               items={[
-                { key: 'address', label: 'Địa chỉ', children: textOrMissing(destination.DD_DIA_CHI) },
+                ...getAddressLines(destination.DD_DIA_CHI, destination.DD_DIA_CHI_MOI).map((line) => ({
+                  key: `address-${line.key}`,
+                  label: line.label,
+                  children: line.value,
+                })),
                 { key: 'province', label: AREA_LABEL, children: formatAreaLabel(destination.TT_TEN) },
                 { key: 'type', label: 'Loại địa điểm', children: textOrMissing(destination.LDD_TEN) },
                 {

@@ -146,3 +146,31 @@ test("getAppliedVersions trả Set từ bảng version", async () => {
   assert.equal(versions instanceof Set, true);
   assert.deepEqual([...versions], ["001_a", "002_b"]);
 });
+test("migration 005 thêm DD_DIA_CHI_MOI một lần và chỉ điền địa chỉ seed còn trống", async () => {
+  const migration = require("../database/migrations/005-destination-new-address");
+  const { destinations } = require("../database/seed-data");
+  const queries = [];
+  const connection = {
+    async query(sql, params) {
+      queries.push({ sql, params });
+      if (sql.includes("information_schema.COLUMNS")) return [[]];
+      return [{ affectedRows: 1 }];
+    },
+  };
+  await migration.up(connection);
+  const alters = queries.filter(({ sql }) => sql.includes("ALTER TABLE DIA_DIEM"));
+  assert.equal(alters.length, 1);
+  assert.match(alters[0].sql, /ADD COLUMN DD_DIA_CHI_MOI VARCHAR\(254\) NULL/);
+  const updates = queries.filter(({ sql }) => sql.includes("SET dd.DD_DIA_CHI_MOI"));
+  assert.equal(updates.length, destinations.length);
+  assert.ok(updates.every(({ sql }) => sql.includes("DD_DIA_CHI_MOI IS NULL")), "không ghi đè địa chỉ Admin đã nhập");
+
+  queries.length = 0;
+  connection.query = async (sql) => {
+    queries.push({ sql });
+    if (sql.includes("information_schema.COLUMNS")) return [[{ 1: 1 }]];
+    return [{ affectedRows: 0 }];
+  };
+  await migration.up(connection);
+  assert.equal(queries.filter(({ sql }) => sql.includes("ALTER TABLE")).length, 0);
+});

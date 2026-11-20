@@ -74,12 +74,57 @@ const destinationRows = [
   ["Vườn quốc gia U Minh Hạ", "Cà Mau", "Du lịch sinh thái", "Xã Khánh An, huyện U Minh, tỉnh Cà Mau", "U Minh Hạ bảo tồn hệ sinh thái rừng tràm trên vùng đất than bùn, một kiểu cảnh quan đặc trưng của Cà Mau. Du khách có thể tìm hiểu vai trò của rừng đối với đa dạng sinh học và đời sống địa phương, đồng thời quan sát rừng từ các tuyến được phép tham quan hoặc tháp canh khi khu vực mở cửa. Hoạt động thực tế phụ thuộc quy định bảo tồn, điều kiện thời tiết và tình trạng vận hành, nên cần liên hệ trước với đơn vị quản lý để cập nhật. Hãy tuân thủ hướng dẫn phòng cháy, không hút thuốc trong rừng, không xả rác và không tự ý tiếp cận khu vực hạn chế.", "07:00", "17:00", 30000, 4],
 ];
 
+// Địa chỉ mới (DD_DIA_CHI_MOI) theo đơn vị hành chính sau sắp xếp 1/7/2025: bỏ cấp huyện, xã/phường đã sáp nhập.
+// DD_DIA_CHI giữ nguyên địa chỉ cũ để người dùng đối chiếu. Tra theo bảng sáp nhập xã/phường của từng tỉnh
+// (Nghị quyết của UBTVQH năm 2025); trước khi demo nên kiểm lại với cổng thông tin của tỉnh.
+const newAddressRows = [
+  ["Chợ nổi Cái Răng", "Sông Cần Thơ, phường Cái Răng, TP. Cần Thơ"],
+  ["Bến Ninh Kiều", "Đường Hai Bà Trưng, phường Ninh Kiều, TP. Cần Thơ"],
+  ["Nhà cổ Bình Thủy", "144 Bùi Hữu Nghĩa, phường Bình Thủy, TP. Cần Thơ"],
+  ["Thiền viện Trúc Lâm Phương Nam", "Ấp Nhơn Lộc 1, xã Phong Điền, TP. Cần Thơ"],
+  ["Làng nổi Tân Lập", "Xã Mộc Hóa, tỉnh Tây Ninh"],
+  ["Nhà trăm cột", "Ấp Bình Hòa, xã Long Hựu, tỉnh Tây Ninh"],
+  ["Chùa Vĩnh Tràng", "60A Nguyễn Trung Trực, phường Trung An, tỉnh Đồng Tháp"],
+  ["Cù lao Thới Sơn", "Phường Thới Sơn, tỉnh Đồng Tháp"],
+  ["Chợ nổi Cái Bè", "Sông Tiền, xã Cái Bè, tỉnh Đồng Tháp"],
+  ["Cồn Phụng", "Xã Phú Túc, tỉnh Vĩnh Long"],
+  ["Làng nghề kẹo dừa Bến Tre", "Phường Bến Tre, tỉnh Vĩnh Long"],
+  ["Cù lao An Bình", "Xã An Bình, tỉnh Vĩnh Long"],
+  ["Văn Thánh Miếu Vĩnh Long", "Đường Trần Phú, phường Phước Hậu, tỉnh Vĩnh Long"],
+  ["Làng gốm Mang Thít", "Xã Nhơn Phú, tỉnh Vĩnh Long"],
+  ["Ao Bà Om", "Phường Nguyệt Hóa, tỉnh Vĩnh Long"],
+  ["Chùa Âng", "Phường Nguyệt Hóa, tỉnh Vĩnh Long"],
+  ["Biển Ba Động", "Phường Trường Long Hòa, tỉnh Vĩnh Long"],
+  ["Vườn quốc gia Tràm Chim", "Xã Tràm Chim, tỉnh Đồng Tháp"],
+  ["Làng hoa Sa Đéc", "Phường Sa Đéc, tỉnh Đồng Tháp"],
+  ["Nhà cổ Huỳnh Thủy Lê", "255A Nguyễn Huệ, phường Sa Đéc, tỉnh Đồng Tháp"],
+  ["Khu di tích Gò Tháp", "Xã Đốc Binh Kiều, tỉnh Đồng Tháp"],
+  ["Rừng tràm Trà Sư", "Xã An Cư, tỉnh An Giang"],
+  ["Miếu Bà Chúa Xứ Núi Sam", "Phường Vĩnh Tế, tỉnh An Giang"],
+  ["Núi Cấm", "Xã Núi Cấm, tỉnh An Giang"],
+  ["Chợ nổi Long Xuyên", "Sông Hậu, phường Long Xuyên, tỉnh An Giang"],
+  ["Bãi Sao", "Đặc khu Phú Quốc, tỉnh An Giang"],
+  ["Cáp treo Hòn Thơm", "Đặc khu Phú Quốc, tỉnh An Giang"],
+  ["Mũi Nai Hà Tiên", "Phường Hà Tiên, tỉnh An Giang"],
+  ["Chợ nổi Ngã Bảy", "Phường Ngã Bảy, TP. Cần Thơ"],
+  ["Khu bảo tồn thiên nhiên Lung Ngọc Hoàng", "Xã Phương Bình, TP. Cần Thơ"],
+  ["Chùa Dơi", "Đường Văn Ngọc Chính, phường Phú Lợi, TP. Cần Thơ"],
+  ["Chùa Chén Kiểu", "Phường Mỹ Xuyên, TP. Cần Thơ"],
+  ["Nhà Công tử Bạc Liêu", "13 Điện Biên Phủ, phường Bạc Liêu, tỉnh Cà Mau"],
+  ["Cánh đồng điện gió Bạc Liêu", "Phường Hiệp Thành, tỉnh Cà Mau"],
+  ["Khu lưu niệm Cao Văn Lầu", "Đường Cao Văn Lầu, phường Bạc Liêu, tỉnh Cà Mau"],
+  ["Mũi Cà Mau", "Xã Đất Mũi, tỉnh Cà Mau"],
+  ["Vườn quốc gia U Minh Hạ", "Xã Khánh An, tỉnh Cà Mau"],
+];
+const newAddressByName = new Map(newAddressRows);
+
 const destinations = destinationRows.map(
   ([ten, tinhThanh, loai, diaChi, moTa, gioMo, gioDong, chiPhiThamKhao, thoiGianThamQuan]) => ({
     ten,
     tinhThanh,
     loai,
     diaChi,
+    diaChiMoi: newAddressByName.get(ten) ?? null,
     moTa,
     gioMo,
     gioDong,

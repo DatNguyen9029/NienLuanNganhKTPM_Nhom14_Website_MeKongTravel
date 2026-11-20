@@ -188,6 +188,8 @@ Migration `003_optimistic_concurrency` thêm `NGUOI_DUNG.ND_PHIEN_BAN`, `DIA_DIE
 
 Migration `004_idempotency_keys` thêm bảng `IDEMPOTENCY_KEYS` (khóa chính `ND_MA` + `IDEMPOTENCY_KEY` + `ENDPOINT`) cho hai endpoint tạo dữ liệu; xem mục Idempotency-Key khi tạo dữ liệu.
 
+Migration `005_destination_new_address` thêm cột `DIA_DIEM.DD_DIA_CHI_MOI` (VARCHAR 254, NULL): địa chỉ theo đơn vị hành chính từ 1/7/2025 (bỏ cấp huyện), đặt cạnh `DD_DIA_CHI` (giữ nguyên là địa chỉ cũ). Migration tự điền địa chỉ mới cho 37 địa điểm seed nếu còn trống, không ghi đè địa chỉ Admin đã nhập. API địa điểm và chi tiết lịch trình trả thêm `DD_DIA_CHI_MOI`; Admin gửi `diaChiMoi` khi tạo/sửa (không bắt buộc, `null` hoặc chuỗi rỗng để xóa). Từ khóa tìm kiếm khớp cả địa chỉ cũ và mới.
+
 ```powershell
 npm test
 npm run test:db:check

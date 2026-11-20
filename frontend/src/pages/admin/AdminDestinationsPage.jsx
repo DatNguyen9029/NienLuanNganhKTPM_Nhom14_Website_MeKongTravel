@@ -266,14 +266,23 @@ function DestinationFormModal({ open, editing, lookups, onClose, onSaved }) {
           </Form.Item>
           <Form.Item
             className="admin-form-full"
-            label="Địa chỉ"
+            label="Địa chỉ cũ (trước 1/7/2025)"
             name="diaChi"
             rules={[
               { required: true, whitespace: true, message: 'Vui lòng nhập địa chỉ' },
               { min: 5, max: 254, message: 'Địa chỉ từ 5 đến 254 ký tự' },
             ]}
           >
-            <Input maxLength={254} />
+            <Input maxLength={254} placeholder="VD: Xã Phương Bình, huyện Phụng Hiệp, tỉnh Hậu Giang" />
+          </Form.Item>
+          <Form.Item
+            className="admin-form-full"
+            label="Địa chỉ mới (từ 1/7/2025)"
+            name="diaChiMoi"
+            extra="Không còn cấp huyện; ghi xã/phường mới và tỉnh/thành sau sắp xếp. Có thể để trống."
+            rules={[{ min: 5, max: 254, message: 'Địa chỉ mới từ 5 đến 254 ký tự' }]}
+          >
+            <Input maxLength={254} placeholder="VD: Xã Phương Bình, TP. Cần Thơ" />
           </Form.Item>
           <Form.Item
             className="admin-form-full"

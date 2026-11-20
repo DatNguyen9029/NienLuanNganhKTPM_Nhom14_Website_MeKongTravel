@@ -45,6 +45,7 @@ const seedDestinations = async (connection, provinceIds, typeIds) => {
 
     const values = [
       destination.diaChi,
+      destination.diaChiMoi ?? null,
       destination.moTa,
       destination.gioMo,
       destination.gioDong,
@@ -61,7 +62,7 @@ const seedDestinations = async (connection, provinceIds, typeIds) => {
     if (existing.length > 0) {
       await connection.execute(
         `UPDATE DIA_DIEM
-            SET DD_DIA_CHI = ?, DD_MO_TA = ?, DD_GIO_MO = ?, DD_GIO_DONG = ?,
+            SET DD_DIA_CHI = ?, DD_DIA_CHI_MOI = ?, DD_MO_TA = ?, DD_GIO_MO = ?, DD_GIO_DONG = ?,
                 DD_CHI_PHI_THAM_KHAO = ?, DD_THOI_GIAN_THAM_QUAN = ?, LDD_MA = ?, DD_NGAY_CAP_NHAT = NOW()
           WHERE DD_MA = ?`,
         [...values, existing[0].DD_MA],
@@ -70,10 +71,10 @@ const seedDestinations = async (connection, provinceIds, typeIds) => {
     } else {
       await connection.execute(
         `INSERT INTO DIA_DIEM
-          (DD_MA, DD_TEN, DD_DIA_CHI, DD_MO_TA, DD_GIO_MO, DD_GIO_DONG,
+          (DD_MA, DD_TEN, DD_DIA_CHI, DD_DIA_CHI_MOI, DD_MO_TA, DD_GIO_MO, DD_GIO_DONG,
            DD_CHI_PHI_THAM_KHAO, DD_THOI_GIAN_THAM_QUAN, LDD_MA, TT_MA, DD_TRANG_THAI, DD_NGAY_TAO)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'HOAT_DONG', NOW())`,
-        [crypto.randomUUID(), destination.ten, ...values.slice(0, 6), typeId, provinceId],
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'HOAT_DONG', NOW())`,
+        [crypto.randomUUID(), destination.ten, ...values.slice(0, 7), typeId, provinceId],
       );
       inserted += 1;
     }
