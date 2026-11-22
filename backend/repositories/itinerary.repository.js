@@ -119,7 +119,7 @@ const findDaysAndSpotsByItineraryId = async (ltMa, executor = db) => {
   const [rows] = await executor.execute(
     `SELECT nl.NLT_MA, nl.NLT_SO_THU_TU,
             dtq.DTQ_MA, dtq.DTQ_THU_TU, dtq.DTQ_GIO_BAT_DAU, dtq.DTQ_GIO_KET_THUC, dtq.DTQ_LY_DO,
-            dtq.DD_MA, dd.DD_TEN, dd.DD_DIA_CHI, dd.DD_TRANG_THAI
+            dtq.DD_MA, dd.DD_TEN, dd.DD_DIA_CHI, dd.DD_DIA_CHI_MOI, dd.DD_TRANG_THAI
      FROM NGAY_LICH_TRINH nl
      LEFT JOIN DIEM_THAM_QUAN dtq ON dtq.NLT_MA = nl.NLT_MA
      LEFT JOIN DIA_DIEM dd ON dd.DD_MA = dtq.DD_MA

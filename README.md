@@ -60,6 +60,8 @@ Server **không** tự chạy migration lúc khởi động để tránh sửa s
 
 Backend mặc định chạy tại `http://localhost:3000`. Có thể kiểm tra trạng thái bằng `http://localhost:3000/api/health`.
 
+Khi demo trên điện thoại hoặc máy khác trong cùng mạng LAN (mở frontend bằng IP của máy, ví dụ `http://192.168.1.10:5173`), đặt `PUBLIC_BASE_URL` trong `backend/.env` bằng địa chỉ mà máy kia truy cập được tới backend (ví dụ `http://192.168.1.10:3000`) rồi khởi động lại backend. Nếu để trống, đường dẫn ảnh địa điểm do Admin upload được tạo theo `localhost` và sẽ không hiện trên thiết bị khác. Ảnh đã upload trước khi đổi vẫn giữ đường dẫn cũ, cần upload lại nếu muốn hiện qua IP LAN.
+
 ### 2. Cấu hình và chạy frontend
 
 Mở terminal mới tại thư mục gốc:
@@ -91,6 +93,7 @@ npm run build
 # E2E trình duyệt (Playwright + Chromium)
 npx playwright install chromium   # lần đầu
 npm run test:e2e:t50
+npm run test:e2e:t48   # T48/T52: UI + API + MySQL thật, xem docs/testing/T48/README.md
 
 # Backend (terminal mới)
 Set-Location backend

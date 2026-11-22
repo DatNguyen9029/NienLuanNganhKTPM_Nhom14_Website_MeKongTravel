@@ -1,0 +1,27 @@
+/* Hai dòng địa chỉ cũ/mới (thẻ địa điểm, lịch trình) */
+.destination-address {
+  margin: 0 0 12px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #64748b;
+}
+
+.destination-address-line {
+  display: flex;
+  gap: 4px;
+}
+
+.destination-address dt {
+  flex: none;
+  font-weight: 500;
+  color: #475569;
+}
+
+.destination-address dd {
+  margin: 0;
+  min-width: 0;
+}
+
+.destination-address-new dd {
+  color: #0f172a;
+}

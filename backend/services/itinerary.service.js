@@ -210,6 +210,7 @@ const createItineraryService = ({
             DD_MA: row.DD_MA,
             DD_TEN: row.DD_TEN,
             DD_DIA_CHI: row.DD_DIA_CHI,
+            DD_DIA_CHI_MOI: row.DD_DIA_CHI_MOI ?? null,
             DD_TRANG_THAI: row.DD_TRANG_THAI,
           },
         });

@@ -6,6 +6,7 @@ const destinationColumns = `
   dd.DD_MA,
   dd.DD_TEN,
   dd.DD_DIA_CHI,
+  dd.DD_DIA_CHI_MOI,
   dd.DD_MO_TA,
   dd.DD_HINH_ANH_URL,
   dd.DD_GIO_MO,
@@ -33,6 +34,7 @@ const fromDestinations = `
 const fieldColumns = {
   ten: "DD_TEN",
   diaChi: "DD_DIA_CHI",
+  diaChiMoi: "DD_DIA_CHI_MOI",
   moTa: "DD_MO_TA",
   hinhAnhUrl: "DD_HINH_ANH_URL",
   gioMo: "DD_GIO_MO",
@@ -64,11 +66,13 @@ const buildFilters = ({ keyword, provinceId, typeId, status, activeProvinceOnly 
   const conditions = [];
   const params = [];
 
-  // UC-06: tìm theo tên hoặc địa chỉ.
+  // UC-06: tìm theo tên hoặc địa chỉ (cả địa chỉ cũ lẫn địa chỉ mới sau 1/7/2025).
   if (keyword) {
     const pattern = `%${escapeLike(keyword.replace(/đ/g, "d").replace(/Đ/g, "D"))}%`;
-    conditions.push(`(${foldD("dd.DD_TEN")} LIKE ? OR ${foldD("dd.DD_DIA_CHI")} LIKE ?)`);
-    params.push(pattern, pattern);
+    conditions.push(
+      `(${foldD("dd.DD_TEN")} LIKE ? OR ${foldD("dd.DD_DIA_CHI")} LIKE ? OR ${foldD("dd.DD_DIA_CHI_MOI")} LIKE ?)`,
+    );
+    params.push(pattern, pattern, pattern);
   }
 
   if (provinceId) {

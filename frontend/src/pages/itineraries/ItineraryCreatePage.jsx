@@ -25,6 +25,7 @@ import {
 } from './itinerary-utils'
 import { createMutationLock } from '../../lib/mutation-lock'
 import { createIdempotencyKey } from '../../lib/idempotency.js'
+import DestinationAddress from '../destinations/DestinationAddress'
 import './Itineraries.css'
 import useCountUp from '../../hooks/useCountUp'
 const interestOptions = [
@@ -575,7 +576,8 @@ export default function ItineraryCreatePage() {
                             {spot.name}
                           </Link>
                         </Typography.Title>
-                        <Typography.Text type="secondary">{[spot.address, spot.province, spot.type].filter(Boolean).join(' · ')}</Typography.Text>
+                        <DestinationAddress oldAddress={spot.address} newAddress={spot.newAddress} />
+                        <Typography.Text type="secondary">{[spot.province, spot.type].filter(Boolean).join(' · ')}</Typography.Text>
                         {spot.reason && <Typography.Paragraph>{spot.reason}</Typography.Paragraph>}
                       </div>
                     </div>

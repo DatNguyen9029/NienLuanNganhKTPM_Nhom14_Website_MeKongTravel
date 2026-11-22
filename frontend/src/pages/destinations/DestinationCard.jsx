@@ -1,8 +1,9 @@
 import { Card, Tag } from 'antd'
 import { EnvironmentOutlined } from '@ant-design/icons'
 import { Link, useLocation } from 'react-router-dom'
+import DestinationAddress from './DestinationAddress'
 import DestinationImage from './DestinationImage'
-import { formatCost } from './destination-utils'
+import { formatAreaLabel, formatCost } from './destination-utils'
 import { getDestinationCover } from './destination-images.js'
 
 export default function DestinationCard({ destination, backTo }) {
@@ -24,8 +25,13 @@ export default function DestinationCard({ destination, backTo }) {
         <Tag color="blue" className="destination-card-type">{destination.LDD_TEN}</Tag>
         <h3 className="destination-card-title">{destination.DD_TEN}</h3>
         <p className="destination-card-province">
-          <EnvironmentOutlined /> {destination.TT_TEN}
+          <EnvironmentOutlined /> {formatAreaLabel(destination.TT_TEN)}
         </p>
+        <DestinationAddress
+          className="destination-card-address"
+          oldAddress={destination.DD_DIA_CHI}
+          newAddress={destination.DD_DIA_CHI_MOI}
+        />
         <p className="destination-card-cost">
           <span>Chi phí tham khảo/người</span>
           <strong>{formatCost(destination.DD_CHI_PHI_THAM_KHAO)}</strong>

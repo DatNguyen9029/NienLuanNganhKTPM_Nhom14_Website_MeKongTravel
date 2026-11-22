@@ -6,7 +6,7 @@ const defaultImageStorage = require("../utils/destination-image");
 const defaultNotificationRepository = require("../repositories/notification.repository");
 const { detectDestinationImageType, getStoredNameFromUrl } = require("../utils/destination-image");
 const { DESTINATION_IMAGE_PUBLIC_PATH } = require("../config/destination-image");
-const { isDuplicateEntry } = require("../utils/db-errors");
+const { isDuplicateEntry, isRetryableConflict } = require("../utils/db-errors");
 const {
   assertIfMatchRequirement,
   resolveExpectedVersion,
@@ -17,6 +17,10 @@ const AppError = require("../utils/app-error");
 
 const ACTIVE = "HOAT_DONG";
 const HIDDEN = "NGUNG_SU_DUNG";
+
+const OPENING_HOURS_MESSAGE = "Giờ đóng cửa phải sau giờ mở cửa";
+// DB trả TIME dạng "08:00:00", request gửi "08:00"; so sánh theo HH:mm.
+const toHourMinute = (value) => (typeof value === "string" && value.length >= 5 ? value.slice(0, 5) : null);
 
 const notFound = () => new AppError("Không tìm thấy địa điểm", 404, "RESOURCE_NOT_FOUND");
 
@@ -37,6 +41,7 @@ const isPubliclyVisible = (destination) => destination.DD_TRANG_THAI === ACTIVE 
 const normalizeInput = (data) => {
   const normalized = { ...data };
   if (normalized.hinhAnhUrl === "") normalized.hinhAnhUrl = null;
+  if (normalized.diaChiMoi === "") normalized.diaChiMoi = null;
   return normalized;
 };
 
@@ -103,6 +108,19 @@ const createDestinationService = ({
     }
   };
 
+  // Giờ đóng cửa phải sau giờ mở cửa; AI dùng hai giờ này để loại điểm khi xếp lịch.
+  // Validator đã chặn khi gửi cả hai giờ, ở đây kiểm thêm khi chỉ sửa một giờ.
+  const assertOpeningHours = (data, existing = {}) => {
+    const pick = (field, column) => (data[field] !== undefined ? data[field] : existing[column]);
+    const open = toHourMinute(pick("gioMo", "DD_GIO_MO"));
+    const close = toHourMinute(pick("gioDong", "DD_GIO_DONG"));
+    if (open && close && close <= open) {
+      throw new AppError("Dữ liệu không hợp lệ", 400, "VALIDATION_ERROR", [
+        { field: data.gioDong !== undefined ? "gioDong" : "gioMo", message: OPENING_HOURS_MESSAGE },
+      ]);
+    }
+  };
+
   const assertUniqueName = async (criteria, connection) => {
     const duplicate = await destinationRepository.findDuplicateName(criteria, connection);
     if (duplicate) throw buildDuplicateError(duplicate, criteria);
@@ -111,7 +129,7 @@ const createDestinationService = ({
   const buildDuplicateError = (duplicate, { ten }) => {
     const name = duplicate?.DD_TEN || ten;
     const hiddenSuffix = duplicate?.DD_TRANG_THAI === HIDDEN ? " (đang ẩn)" : "";
-    const message = `Tỉnh/thành này đã có địa điểm "${name}"${hiddenSuffix}`;
+    const message = `Khu vực này đã có địa điểm "${name}"${hiddenSuffix}`;
     const detail = { field: "ten", message };
     if (duplicate?.DD_MA) detail.existingId = duplicate.DD_MA;
     return new AppError(message, 409, "DESTINATION_EXISTS", [detail]);
@@ -125,6 +143,17 @@ const createDestinationService = ({
         .findDuplicateName({ ...criteria, forUpdate: false })
         .catch(() => null);
       throw buildDuplicateError(duplicate, criteria);
+    }
+    // Hai request cùng giữ gap lock của bước kiểm tra trùng tên (FOR UPDATE) rồi cùng INSERT
+    // nên MySQL hủy một bên vì deadlock. Nếu bên thắng đã tạo đúng tên đó thì trả lỗi
+    // nghiệp vụ "đã có địa điểm" thay vì bắt người dùng thử lại. Dùng đọc có khóa (ngoài
+    // transaction) để chờ bên thắng commit rồi mới thấy bản ghi mới nhất.
+    if (isRetryableConflict(error)) {
+      const duplicate = await destinationRepository
+        .findDuplicateName({ ...criteria, forUpdate: true })
+        .catch(() => null);
+      if (duplicate) throw buildDuplicateError(duplicate, criteria);
+      throw error;
     }
     if (error.code === "ER_NO_REFERENCED_ROW_2" || error.code === "ER_NO_REFERENCED_ROW") {
       throw new AppError("Loại địa điểm hoặc tỉnh/thành không tồn tại", 400, "VALIDATION_ERROR");
@@ -164,6 +193,7 @@ const createDestinationService = ({
     },
 
     async create(data) {
+      assertOpeningHours(data);
       await assertReferences(data);
 
       try {
@@ -197,6 +227,7 @@ const createDestinationService = ({
       const existing = await destinationRepository.findById(destinationId);
       if (!existing) throw notFound();
       const expectedVersion = resolveExpectedVersion(existing.DD_PHIEN_BAN, ifMatch);
+      assertOpeningHours(data, existing);
       await assertReferences(data);
 
       const ten = data.ten ?? existing.DD_TEN;
@@ -240,7 +271,7 @@ const createDestinationService = ({
           return destination;
         });
       } catch (error) {
-        return mapWriteError(error, { ten, tinhThanhMa });
+        return mapWriteError(error, { ten, tinhThanhMa, excludeId: destinationId });
       }
       // Đổi/xóa đường dẫn ảnh thì dọn tệp ảnh đã upload trước đó.
       if (data.hinhAnhUrl !== undefined) await removeReplacedImage(existing.DD_HINH_ANH_URL, updated.DD_HINH_ANH_URL);

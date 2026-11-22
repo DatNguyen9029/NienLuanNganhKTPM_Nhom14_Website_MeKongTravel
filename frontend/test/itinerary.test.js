@@ -76,6 +76,7 @@ test('T35: ghép mã địa điểm từ AI với thông tin đã được Backe
     DD_MA: 'destination-1',
     DD_TEN: 'Bến Ninh Kiều',
     DD_DIA_CHI: 'Cần Thơ',
+    DD_DIA_CHI_MOI: 'Phường Ninh Kiều, TP. Cần Thơ',
     TT_TEN: 'Cần Thơ',
   }]), [{
     dayNumber: 1,
@@ -84,6 +85,7 @@ test('T35: ghép mã địa điểm từ AI với thông tin đã được Backe
       id: 'destination-1',
       name: 'Bến Ninh Kiều',
       address: 'Cần Thơ',
+      newAddress: 'Phường Ninh Kiều, TP. Cần Thơ',
       type: '',
       province: 'Cần Thơ',
       startTime: '08:00',
