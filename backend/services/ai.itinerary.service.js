@@ -343,6 +343,102 @@ lichTrinh phải có đúng ${soNgay} ngày, thuTu từ 1 tăng liên tục.
 ${validationFeedback}
 `;
 };
+
+const formatCurrentScheduleSummary = (currentItinerary, destinationMap) => {
+  const days = currentItinerary.lichTrinh || currentItinerary.ngayLichTrinh || [];
+  return days.map((day, idx) => {
+    const dayNum = day.thuTu || day.soThuTu || day.NLT_SO_THU_TU || (idx + 1);
+    const dayNote = day.nhanXet || day.ghiChu || "";
+    const spots = day.diaDiem || day.diemThamQuan || [];
+    const spotsText = spots.map((spot) => {
+      const spotId = spot.maDiaDiem || spot.diaDiemMa || spot.DD_MA || spot.id;
+      const start = spot.gioBatDau || spot.DTQ_GIO_BAT_DAU || "";
+      const end = spot.gioKetThuc || spot.DTQ_GIO_KET_THUC || "";
+      const reason = spot.lyDo || spot.DTQ_LY_DO || "";
+      const dest = destinationMap.get(spotId);
+      const name = spot.ten || spot.DD_TEN || dest?.DD_TEN || spotId;
+      const prov = spot.tinhThanhTen || dest?.TT_TEN || "";
+      return `  - ${start} đến ${end}: ${name} (Mã: ${spotId}${prov ? `, Tỉnh: ${prov}` : ""}) ${reason ? `| ${reason}` : ""}`;
+    }).join("\n");
+    return `Ngày ${dayNum}${dayNote ? ` (${dayNote})` : ""}:\n${spotsText || "  (Chưa có điểm tham quan)"}`;
+  }).join("\n\n");
+};
+
+const buildRefinePrompt = ({
+  currentScheduleText,
+  userMessage,
+  conversationHistory = [],
+  destinations,
+  soNgay,
+  nganSach,
+}) => {
+  const destList = destinations
+    .map(
+      (d) =>
+        `${d.DD_MA}|${d.DD_TEN}|${d.LDD_TEN}|${d.TT_TEN}|${d.DD_GIO_MO || "?"}-${d.DD_GIO_DONG || "?"}|${d.DD_CHI_PHI_THAM_KHAO ?? "?"}|${d.DD_THOI_GIAN_THAM_QUAN ?? "?"}h`,
+    )
+    .join("\n");
+
+  const historyText = conversationHistory.length > 0
+    ? conversationHistory.map((h) => `${h.role === "user" ? "Người dùng" : "Trợ lý AI"}: ${h.content}`).join("\n")
+    : "Chưa có cuộc trò chuyện trước đó.";
+
+  return `
+Bạn là trợ lý AI tư vấn du lịch Đồng bằng sông Cửu Long (Mekong Travel).
+Nhiệm vụ của bạn là lắng nghe phản hồi của người dùng và điều chỉnh lịch trình hiện tại một cách thông minh, hợp lý.
+
+LỊCH TRÌNH HIỆN TẠI (${soNgay} ngày):
+${currentScheduleText}
+
+${nganSach ? `Ngân sách dự kiến: ${Number(nganSach).toLocaleString("vi-VN")} VNĐ` : ""}
+
+LỊCH SỬ TRAO ĐỔI:
+${historyText}
+
+YÊU CẦU ĐIỀU CHỈNH CỦA NGƯỜI DÙNG:
+"${userMessage}"
+
+DANH SÁCH ĐỊA ĐIỂM HỢP LỆ (CHỈ được chọn mã DD_MA có trong danh sách này):
+${destList}
+
+NGUYÊN TẮC ĐIỀU CHỈNH:
+1. Thân thiện và lắng nghe: Phân tích kỹ mong muốn của người dùng (muốn đổi địa điểm nào, tăng/giảm số điểm, thay đổi sở thích, dời giờ...).
+2. Nếu người dùng chỉ muốn đổi 1 hoặc một vài điểm, hãy GIỮ NGUYÊN các điểm và ngày còn lại mà người dùng không yêu cầu sửa.
+3. Mỗi ngày tối đa 3 điểm tham quan, không xếp hoạt động trước 05:00 hoặc sau 21:30.
+4. Chừa thời gian di chuyển hợp lý giữa các điểm (ít nhất 45 phút).
+5. Đảm bảo giờ ăn trưa (khoảng 11:30 - 13:30) và ăn tối (17:30 - 19:30).
+6. Tuyệt đối CHỈ sử dụng mã địa điểm (DD_MA) có trong danh sách được phép trên. Không tự bịa mã địa điểm.
+
+YÊU CẦU ĐỊNH DẠNG ĐẦU RA:
+Trả về DUY NHẤT một đối tượng JSON (không bọc trong markdown code fence, không có văn bản ngoài JSON):
+{
+  "aiExplanation": "Lời giải thích thân thiện, chi tiết bằng tiếng Việt về những gì bạn đã điều chỉnh cho người dùng (2-4 câu)...",
+  "changes": [
+    "Tóm tắt thay đổi 1",
+    "Tóm tắt thay đổi 2"
+  ],
+  "refinedItinerary": {
+    "soNgay": ${soNgay},
+    "nhanXet": "Đánh giá tổng quan về lịch trình sau khi điều chỉnh...",
+    "lichTrinh": [
+      {
+        "thuTu": 1,
+        "nhanXet": "Ghi chú cho ngày 1...",
+        "diaDiem": [
+          {
+            "maDiaDiem": "Mã DD_MA",
+            "gioBatDau": "08:00",
+            "gioKetThuc": "10:30",
+            "lyDo": "Lý do chọn điểm này..."
+          }
+        ]
+      }
+    ]
+  }
+}
+`;
+};
+
 const validateStructure = (output, expectedSoNgay) => {
   if (!output || typeof output !== "object" || Array.isArray(output)) {
     throw new AIParseError();
@@ -1385,6 +1481,81 @@ const createAIItineraryService = ({
         "VALIDATION_ERROR",
         lastValidation?.errors ?? [],
       );
+    },
+
+    async refineItinerarySuggestion({ currentItinerary, userMessage, conversationHistory = [] }) {
+      ensureConfigured();
+      const soNgay = currentItinerary.soNgay;
+
+      let allDestinations = [];
+      if (Array.isArray(currentItinerary.tinhThanhIds) && currentItinerary.tinhThanhIds.length > 0) {
+        allDestinations = await destinationRepository.findDestinationsByProvinces(currentItinerary.tinhThanhIds);
+      }
+      if (!allDestinations || allDestinations.length === 0) {
+        allDestinations = destinationRepository.findAllActive
+          ? await destinationRepository.findAllActive()
+          : (destinationRepository.list
+              ? await destinationRepository.list({ limit: 100, page: 1 }).then((r) => r.destinations || [])
+              : []);
+      }
+
+      const destinationMap = new Map(allDestinations.map((d) => [d.DD_MA, d]));
+      const destinations = selectItineraryCandidates(allDestinations);
+      const currentScheduleText = formatCurrentScheduleSummary(currentItinerary, destinationMap);
+
+      const prompt = buildRefinePrompt({
+        currentScheduleText,
+        userMessage,
+        conversationHistory,
+        destinations,
+        soNgay,
+        nganSach: currentItinerary.nganSach,
+      });
+
+      const rawOutput = await callGemini(prompt, _createAIClient, {
+        timeoutMs,
+        maxOutputTokens: 2048,
+        responseMimeType: "application/json",
+      });
+
+      let parsed;
+      try {
+        const cleaned = stripCodeFences(rawOutput);
+        parsed = JSON.parse(cleaned);
+      } catch (_) {
+        throw new AIParseError("AI trả về văn bản không phải JSON hợp lệ");
+      }
+
+      if (!parsed || typeof parsed !== "object" || !parsed.refinedItinerary) {
+        throw new AIParseError("AI không trả về cấu trúc refinedItinerary hợp lệ");
+      }
+
+      const refined = parsed.refinedItinerary;
+      if (!Array.isArray(refined.lichTrinh)) {
+        throw new AIParseError("Lịch trình điều chỉnh không có danh sách các ngày hợp lệ");
+      }
+
+      for (const day of refined.lichTrinh) {
+        if (Array.isArray(day.diaDiem)) {
+          for (const spot of day.diaDiem) {
+            const dest = destinationMap.get(spot.maDiaDiem);
+            if (dest) {
+              spot.ten = dest.DD_TEN;
+              spot.diaChi = dest.DD_DIA_CHI;
+              spot.tinhThanhTen = dest.TT_TEN;
+              spot.tinhThanhMa = dest.TT_MA;
+              spot.loaiTen = dest.LDD_TEN;
+              spot.chiPhi = dest.DD_CHI_PHI_THAM_KHAO;
+            }
+          }
+        }
+      }
+
+      return {
+        replyMessage: parsed.aiExplanation || "Đã điều chỉnh lịch trình theo yêu cầu của bạn.",
+        changes: Array.isArray(parsed.changes) ? parsed.changes : [],
+        refinedItinerary: refined,
+      };
     },
   };
 };

@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Alert, Button, Card, Collapse, Col, Form, Input, InputNumber, Row, Select, Space, Tag, Typography } from 'antd'
+import { RobotOutlined } from '@ant-design/icons'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { EmptyState, ErrorState } from '../../components/AsyncState'
 import AiThinkingPanel from '../../components/AiThinkingPanel'
 import Reveal from '../../components/Reveal'
 import { fetchProvinces } from '../../lib/destination-api'
+import ItineraryAIChatDrawer from '../../components/itinerary/ItineraryAIChatDrawer'
 import {
   createItinerary,
   fetchDestinationsForProvinces,
@@ -110,6 +112,7 @@ export default function ItineraryCreatePage() {
   const [destinations, setDestinations] = useState(returnDraft?.destinations ?? [])
   const [destinationError, setDestinationError] = useState(null)
   const [error, setError] = useState(null)
+  const [aiDrawerOpen, setAiDrawerOpen] = useState(false)
   const provinceOptions = useMemo(() => provinces.map((province) => ({
     value: province.TT_MA,
     label: province.TT_TEN,
@@ -589,6 +592,7 @@ export default function ItineraryCreatePage() {
             <Reveal delay={120}>
               <Space wrap className="itinerary-result-actions">
                 <Button size="large" onClick={() => form.submit()} loading={generating}>Tạo lại</Button>
+                <Button size="large" icon={<RobotOutlined />} onClick={() => setAiDrawerOpen(true)}>Trợ lý AI tinh chỉnh</Button>
                 <Button type="primary" size="large" loading={saving} onClick={save}>Lưu lịch trình</Button>
               </Space>
             </Reveal>
@@ -597,6 +601,26 @@ export default function ItineraryCreatePage() {
         </section>
         </Col>
       </Row>
+
+      {suggestion && (
+        <ItineraryAIChatDrawer
+          open={aiDrawerOpen}
+          onClose={() => setAiDrawerOpen(false)}
+          itinerary={{
+            ...suggestion,
+            tinhThanhIds: request?.tinhThanhIds,
+            nganSach: request?.nganSach,
+          }}
+          onApplyRefinement={(refined) => {
+            setSuggestion((prev) => ({
+              ...prev,
+              soNgay: refined.soNgay || prev.soNgay,
+              nhanXet: refined.nhanXet || prev.nhanXet,
+              lichTrinh: refined.lichTrinh || prev.lichTrinh,
+            }))
+          }}
+        />
+      )}
     </>
   )
 }

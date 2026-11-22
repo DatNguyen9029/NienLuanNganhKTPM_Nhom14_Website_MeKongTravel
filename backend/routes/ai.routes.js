@@ -5,7 +5,12 @@ const validate = require("../middleware/validate.middleware");
 const { requireAuth } = require("../middleware/auth.middleware");
 const { requireUser } = require("../middleware/role.middleware");
 const { aiLimiter } = require("../middleware/rate-limit.middleware");
-const { classifySchema, draftReplySchema, itinerarySuggestionSchema } = require("../validators/ai.validator");
+const {
+  classifySchema,
+  draftReplySchema,
+  itinerarySuggestionSchema,
+  itineraryRefineSchema,
+} = require("../validators/ai.validator");
 const controller = require("../controllers/ai.controller");
 
 const router = express.Router();
@@ -34,6 +39,14 @@ router.post(
   requireUser,
   validate(itinerarySuggestionSchema),
   asyncHandler(controller.createItinerarySuggestion),
+);
+
+router.post(
+  "/itineraries/refine",
+  requireAuth,
+  requireUser,
+  validate(itineraryRefineSchema),
+  asyncHandler(controller.refineItinerarySuggestion),
 );
 
 module.exports = router;
