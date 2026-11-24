@@ -381,11 +381,19 @@ export default function ItineraryDetailPage() {
         })),
       }))
 
+      const provinceIdSet = new Set((itinerary.tinhThanh ?? []).map((t) => t.TT_MA))
+      refined.lichTrinh.forEach((day) => {
+        (day.diaDiem || []).forEach((spot) => {
+          const dest = destinations.find((d) => d.DD_MA === spot.maDiaDiem)
+          if (dest?.TT_MA) provinceIdSet.add(dest.TT_MA)
+        })
+      })
+
       const payload = {
         ten: itinerary.LT_TEN,
         soNgay: refined.soNgay || itinerary.LT_SO_NGAY,
         nganSach: itinerary.LT_NGAN_SACH,
-        tinhThanhIds: (itinerary.tinhThanh ?? []).map((t) => t.TT_MA),
+        tinhThanhIds: Array.from(provinceIdSet),
         ...(itinerary.route?.diemXuatPhat && itinerary.route?.diemKetThuc
           ? {
               diemXuatPhatTinhThanhId: itinerary.route.diemXuatPhat.TT_MA,
