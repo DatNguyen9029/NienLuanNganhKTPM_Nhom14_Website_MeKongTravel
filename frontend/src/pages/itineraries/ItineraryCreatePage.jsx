@@ -126,6 +126,10 @@ export default function ItineraryCreatePage() {
     () => [...new Set(days.flatMap((day) => day.spots.map((spot) => spot.province).filter(Boolean)))],
     [days],
   )
+  const omittedProvinceNames = useMemo(() => {
+    const rawOmitted = suggestion?.tinhThanhBoQua ?? []
+    return rawOmitted.filter((provName) => !routeProvinceNames.includes(provName))
+  }, [suggestion?.tinhThanhBoQua, routeProvinceNames])
   const { total: estimatedCost, unpricedCount } = useMemo(
     () => estimateItineraryCost(suggestion?.lichTrinh, destinations, request?.soNguoi),
     [destinations, request?.soNguoi, suggestion],
@@ -495,12 +499,12 @@ export default function ItineraryCreatePage() {
             description={error}
             action={<Button type="link" onClick={() => form.submit()} disabled={generating}>Thử lại</Button>}
           />}
-          {suggestion?.tinhThanhBoQua?.length > 0 && <Alert
+          {omittedProvinceNames.length > 0 && <Alert
             className="itinerary-result-alert"
             type="warning"
             showIcon
             message="Lịch trình chưa bao phủ toàn bộ tỉnh/thành đã chọn"
-            description={`Bỏ qua: ${suggestion.tinhThanhBoQua.join(', ')}. Xem lý do trong nhận xét tổng thể bên dưới.`}
+            description={`Bỏ qua: ${omittedProvinceNames.join(', ')}. Xem lý do trong nhận xét tổng thể bên dưới.`}
           />}
           {suggestion && (estimatedCost > 0 || unpricedCount > 0 || request?.nganSach != null) && <Alert
             className="itinerary-result-alert"
@@ -617,7 +621,13 @@ export default function ItineraryCreatePage() {
               soNgay: refined.soNgay || prev.soNgay,
               nhanXet: refined.nhanXet || prev.nhanXet,
               lichTrinh: refined.lichTrinh || prev.lichTrinh,
+              tinhThanhBoQua: refined.tinhThanhBoQua !== undefined ? refined.tinhThanhBoQua : [],
+              loTrinhTinhThanh: refined.loTrinhTinhThanh ?? prev.loTrinhTinhThanh,
             }))
+            if (refined.soNgay) {
+              setRequest((prev) => (prev ? { ...prev, soNgay: refined.soNgay } : prev))
+              form.setFieldValue('soNgay', refined.soNgay)
+            }
           }}
         />
       )}

@@ -178,6 +178,74 @@ describe("AI Itinerary Refinement", () => {
     assert.strictEqual(spot2.chiPhi, 90000);
   });
 
+  it("service tính toán lại tinhThanhBoQua khi AI bổ sung địa điểm của tỉnh đã chọn", async () => {
+    const provinceRepositoryMock = {
+      findById: async (id) => {
+        if (id === "tt-an-giang") return { TT_MA: "tt-an-giang", TT_TEN: "An Giang" };
+        if (id === "tt-can-tho") return { TT_MA: "tt-can-tho", TT_TEN: "Cần Thơ" };
+        return null;
+      },
+    };
+
+    const destRepoMock = {
+      findDestinationsByProvinces: async () => [
+        ...mockDestinations,
+        {
+          DD_MA: "dd-ag-1",
+          DD_TEN: "Rừng tràm Trà Sư",
+          DD_DIA_CHI: "Tịnh Biên, An Giang",
+          TT_MA: "tt-an-giang",
+          TT_TEN: "An Giang",
+        },
+      ],
+      findAllActive: async () => mockDestinations,
+    };
+
+    const mockAIResponse = {
+      aiExplanation: "Đã thêm Rừng tràm Trà Sư tại An Giang vào lịch trình 2 ngày.",
+      changes: ["Thêm An Giang vào ngày 2"],
+      refinedItinerary: {
+        soNgay: 2,
+        nhanXet: "Lịch trình kết hợp Cần Thơ và An Giang",
+        lichTrinh: [
+          {
+            thuTu: 1,
+            nhanXet: "Khám phá Cần Thơ",
+            diaDiem: [{ maDiaDiem: "dd-can-tho-1", gioBatDau: "06:00", gioKetThuc: "08:30" }],
+          },
+          {
+            thuTu: 2,
+            nhanXet: "Khám phá An Giang",
+            diaDiem: [{ maDiaDiem: "dd-ag-1", gioBatDau: "08:00", gioKetThuc: "11:30" }],
+          },
+        ],
+      },
+    };
+
+    const service = createAIItineraryService({
+      destinationRepository: destRepoMock,
+      provinceRepository: provinceRepositoryMock,
+      createAIClient: makeClient(mockAIResponse),
+    });
+
+    const result = await service.refineItinerarySuggestion({
+      userMessage: "Thêm An Giang vào ngày 2",
+      currentItinerary: {
+        soNgay: 1,
+        tinhThanhIds: ["tt-can-tho", "tt-an-giang"],
+        lichTrinh: [
+          {
+            thuTu: 1,
+            diaDiem: [{ maDiaDiem: "dd-can-tho-1", gioBatDau: "06:00", gioKetThuc: "08:30" }],
+          },
+        ],
+      },
+    });
+
+    assert.strictEqual(result.refinedItinerary.soNgay, 2);
+    assert.deepStrictEqual(result.refinedItinerary.tinhThanhBoQua, []);
+  });
+
   it("service báo lỗi AIParseError khi AI trả sai JSON", async () => {
     const invalidClient = () => ({
       models: {

@@ -1249,7 +1249,8 @@ const getProvinceCoverage = (lichTrinh, destinations, selectedProvinceNames) => 
 
   for (const day of lichTrinh) {
     for (const spot of day.diaDiem ?? []) {
-      const provinceName = destinationsById.get(spot.maDiaDiem)?.TT_TEN;
+      const spotId = spot.maDiaDiem || spot.diaDiemMa;
+      const provinceName = destinationsById.get(spotId)?.TT_TEN || spot.tinhThanhTen;
       if (provinceName) coveredProvinceNames.add(provinceName);
     }
   }
@@ -1550,6 +1551,52 @@ const createAIItineraryService = ({
           }
         }
       }
+
+      refined.soNgay = Array.isArray(refined.lichTrinh) ? refined.lichTrinh.length : refined.soNgay;
+
+      // Tính toán lại các tỉnh thành bỏ qua và lộ trình tỉnh thành sau khi tinh chỉnh
+      let selectedProvinceNames = [];
+      if (Array.isArray(currentItinerary.tinhThanhIds) && currentItinerary.tinhThanhIds.length > 0) {
+        const provinceRecords = await Promise.all(
+          currentItinerary.tinhThanhIds.map((pId) => provinceRepository.findById(pId).catch(() => null)),
+        );
+        selectedProvinceNames = provinceRecords.filter(Boolean).map((p) => p.TT_TEN);
+      }
+      if (selectedProvinceNames.length === 0) {
+        const provSet = new Set();
+        allDestinations.forEach((d) => { if (d.TT_TEN) provSet.add(d.TT_TEN); });
+        selectedProvinceNames = [...provSet];
+      }
+
+      const { omittedProvinceNames } = getProvinceCoverage(
+        refined.lichTrinh,
+        allDestinations,
+        selectedProvinceNames,
+      );
+      refined.tinhThanhBoQua = omittedProvinceNames;
+
+      const startProvinceId = currentItinerary.diemXuatPhatTinhThanhId;
+      const endProvinceId = currentItinerary.diemKetThucTinhThanhId;
+      let startProvinceName = "";
+      let endProvinceName = "";
+      if (startProvinceId) {
+        const p = await provinceRepository.findById(startProvinceId).catch(() => null);
+        startProvinceName = p?.TT_TEN || "";
+      }
+      if (endProvinceId) {
+        const p = await provinceRepository.findById(endProvinceId).catch(() => null);
+        endProvinceName = p?.TT_TEN || "";
+      }
+
+      const rawRoute = [
+        startProvinceName,
+        ...getProvinceSequence(refined.lichTrinh, allDestinations),
+        endProvinceName,
+      ].filter(Boolean);
+
+      refined.loTrinhTinhThanh = rawRoute.filter(
+        (provName, index, route) => index === 0 || provName !== route[index - 1],
+      );
 
       return {
         replyMessage: parsed.aiExplanation || "Đã điều chỉnh lịch trình theo yêu cầu của bạn.",
