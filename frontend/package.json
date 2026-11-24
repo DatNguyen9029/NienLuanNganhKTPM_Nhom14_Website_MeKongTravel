@@ -11,7 +11,8 @@
     "lint": "oxlint",
     "preview": "vite preview",
     "test": "node --test",
-    "test:e2e:t50": "playwright test --config=playwright.t50.config.js"
+    "test:e2e:t50": "playwright test --config=playwright.t50.config.js",
+    "test:e2e:t48": "playwright test --config=playwright.t48.config.js"
   },
   "dependencies": {
     "@ant-design/icons": "^6.3.4",

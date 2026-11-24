@@ -107,8 +107,10 @@ test("bộ lọc SQL dùng tham số, escape ký tự LIKE và chuẩn hóa đ/d
     activeProvinceOnly: true,
   });
 
-  assert.deepEqual(params, ["%Dồng 50\\%\\_%", "%Dồng 50\\%\\_%", "province-1", "type-1", "HOAT_DONG"]);
+  const pattern = "%Dồng 50\\%\\_%";
+  assert.deepEqual(params, [pattern, pattern, pattern, "province-1", "type-1", "HOAT_DONG"]);
   assert.ok(where.includes("DD_DIA_CHI"), "từ khóa phải tìm cả địa chỉ");
+  assert.ok(where.includes("DD_DIA_CHI_MOI"), "từ khóa phải tìm cả địa chỉ mới sau 1/7/2025");
   assert.ok(where.includes("dd.TT_MA = ?") && where.includes("dd.LDD_MA = ?") && where.includes("dd.DD_TRANG_THAI = ?"));
   assert.ok(where.includes("tt.TT_TRANG_THAI = 'HOAT_DONG'"));
   assert.equal(buildFilters({}).where, "");
@@ -128,4 +130,35 @@ test("query sort chỉ nhận name_asc/cost_asc/updated_desc và map sang ORDER 
   assert.ok(buildOrderBy("updated_desc").includes("DESC"));
   assert.equal(buildOrderBy(undefined), buildOrderBy("name_asc"));
   assert.equal(buildOrderBy("khac"), buildOrderBy("name_asc"));
+});
+
+test("giờ đóng cửa phải sau giờ mở cửa khi gửi cả hai giờ", async () => {
+  for (const schema of [createDestinationSchema, updateDestinationSchema]) {
+    const input = schema === createDestinationSchema
+      ? { ...validDestination, gioMo: "17:00", gioDong: "08:00" }
+      : { gioMo: "09:00", gioDong: "09:00" };
+    const { error } = await runValidation(schema, "body", input);
+    assert.equal(error.code, "VALIDATION_ERROR");
+    assert.ok(error.details.some((detail) => detail.message === "Giờ đóng cửa phải sau giờ mở cửa"));
+  }
+
+  const onlyClose = await runValidation(updateDestinationSchema, "body", { gioDong: "08:00" });
+  assert.equal(onlyClose.error, undefined);
+  const withoutOpen = await runValidation(createDestinationSchema, "body", { ...validDestination, gioMo: null });
+  assert.equal(withoutOpen.error, undefined);
+});
+
+test("địa chỉ mới không bắt buộc, cho phép xóa bằng null hoặc chuỗi rỗng", async () => {
+  const base = { ten: "Chợ nổi thử", diaChi: "Phường Cái Răng cũ", moTa: "Mô tả đủ dài để qua kiểm tra", loaiMa: "t", tinhThanhMa: "p" };
+  assert.equal((await runValidation(createDestinationSchema, "body", base)).error, undefined);
+  const withNew = await runValidation(createDestinationSchema, "body", { ...base, diaChiMoi: "  Phường Cái Răng, TP. Cần Thơ " });
+  assert.equal(withNew.error, undefined);
+  assert.equal(withNew.value.diaChiMoi, "Phường Cái Răng, TP. Cần Thơ");
+  for (const diaChiMoi of [null, ""]) {
+    assert.equal((await runValidation(updateDestinationSchema, "body", { diaChiMoi })).error, undefined);
+  }
+  const tooShort = await runValidation(updateDestinationSchema, "body", { diaChiMoi: "abc" });
+  assert.equal(tooShort.error.details[0].field, "diaChiMoi");
+  const tooLong = await runValidation(updateDestinationSchema, "body", { diaChiMoi: "x".repeat(255) });
+  assert.equal(tooLong.error.details[0].field, "diaChiMoi");
 });

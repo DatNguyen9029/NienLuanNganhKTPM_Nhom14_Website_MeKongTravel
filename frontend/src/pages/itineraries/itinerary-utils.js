@@ -146,6 +146,7 @@ export function mapSuggestionDays(suggestion, destinations) {
         id: spot.maDiaDiem,
         name: destination?.DD_TEN ?? spot.ten ?? `Địa điểm ${spot.maDiaDiem}`,
         address: destination?.DD_DIA_CHI ?? spot.diaChi ?? '',
+        newAddress: destination?.DD_DIA_CHI_MOI ?? spot.newAddress ?? '',
         type: destination?.LDD_TEN ?? spot.loaiTen ?? '',
         province: destination?.TT_TEN ?? spot.tinhThanhTen ?? '',
         startTime: spot.gioBatDau,

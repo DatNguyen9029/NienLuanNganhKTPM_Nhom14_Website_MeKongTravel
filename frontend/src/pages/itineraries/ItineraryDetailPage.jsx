@@ -48,6 +48,7 @@ import {
   moveItinerarySpot,
   toItineraryFormValues,
 } from './itinerary-utils'
+import DestinationAddress from '../destinations/DestinationAddress'
 import './Itineraries.css'
 
 const newSpot = () => ({
@@ -528,7 +529,7 @@ export default function ItineraryDetailPage() {
                         </Link>
                       )}
                     </Typography.Title>
-                    <Typography.Text type="secondary">{spot.diaDiem.DD_DIA_CHI}</Typography.Text>
+                    <DestinationAddress oldAddress={spot.diaDiem.DD_DIA_CHI} newAddress={spot.diaDiem.DD_DIA_CHI_MOI} />
                     {spot.DTQ_LY_DO && <Typography.Paragraph>{spot.DTQ_LY_DO}</Typography.Paragraph>}
                     {spot.diaDiem.DD_TRANG_THAI === 'NGUNG_SU_DUNG' && (
                       <Tag color="red">Địa điểm hiện đã ngừng sử dụng</Tag>

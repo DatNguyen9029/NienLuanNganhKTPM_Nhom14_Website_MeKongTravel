@@ -32,6 +32,18 @@ export function formatAreaLabel(areaName) {
   return `${areaName} (nay thuộc ${current})`
 }
 
+// Mỗi địa điểm hiện song song 2 dòng địa chỉ: địa chỉ cũ (DD_DIA_CHI, còn cấp huyện, tỉnh trước sắp xếp)
+// và địa chỉ mới (DD_DIA_CHI_MOI, theo đơn vị hành chính từ 1/7/2025). Thiếu dòng nào thì ghi "Đang cập nhật".
+export const OLD_ADDRESS_LABEL = 'Địa chỉ cũ'
+export const NEW_ADDRESS_LABEL = 'Địa chỉ mới'
+
+export function getAddressLines(oldAddress, newAddress) {
+  return [
+    { key: 'old', label: OLD_ADDRESS_LABEL, value: textOrMissing(oldAddress) },
+    { key: 'new', label: NEW_ADDRESS_LABEL, value: textOrMissing(newAddress) },
+  ]
+}
+
 export const DESTINATION_STATUS = {
   ACTIVE: 'HOAT_DONG',
   HIDDEN: 'NGUNG_SU_DUNG',
@@ -153,6 +165,7 @@ export function toDestinationFormValues(destination) {
     loaiMa: destination.LDD_MA,
     tinhThanhMa: destination.TT_MA,
     diaChi: destination.DD_DIA_CHI,
+    diaChiMoi: destination.DD_DIA_CHI_MOI || '',
     moTa: destination.DD_MO_TA,
     hinhAnhUrl: destination.DD_HINH_ANH_URL || '',
     gioMo: formatTime(destination.DD_GIO_MO) || '',
@@ -165,7 +178,7 @@ export function toDestinationFormValues(destination) {
   }
 }
 
-const OPTIONAL_FIELDS = ['hinhAnhUrl', 'gioMo', 'gioDong', 'chiPhiThamKhao', 'thoiGianThamQuan']
+const OPTIONAL_FIELDS = ['diaChiMoi', 'hinhAnhUrl', 'gioMo', 'gioDong', 'chiPhiThamKhao', 'thoiGianThamQuan']
 
 // Tạo payload đúng contract POST/PATCH /admin/destinations: trim chuỗi, ô trống gửi null để xóa giá trị.
 // Khi sửa (initial có giá trị) chỉ gửi field đã thay đổi.

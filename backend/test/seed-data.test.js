@@ -48,3 +48,21 @@ test("13 khu vực theo tỉnh cũ đều ghi rõ tỉnh/thành sau sắp xếp 
     assert.ok(names.has(destination.tinhThanh), `${destination.ten}: khu vực ${destination.tinhThanh} không có trong seed`);
   }
 });
+
+test("địa điểm seed có địa chỉ mới sau 1/7/2025: không còn cấp huyện, đúng tỉnh/thành mới", () => {
+  const currentProvinceByArea = {
+    "An Giang": "tỉnh An Giang", "Kiên Giang": "tỉnh An Giang",
+    "Bạc Liêu": "tỉnh Cà Mau", "Cà Mau": "tỉnh Cà Mau",
+    "Cần Thơ": "TP. Cần Thơ", "Hậu Giang": "TP. Cần Thơ", "Sóc Trăng": "TP. Cần Thơ",
+    "Bến Tre": "tỉnh Vĩnh Long", "Trà Vinh": "tỉnh Vĩnh Long", "Vĩnh Long": "tỉnh Vĩnh Long",
+    "Tiền Giang": "tỉnh Đồng Tháp", "Đồng Tháp": "tỉnh Đồng Tháp",
+    "Long An": "tỉnh Tây Ninh",
+  };
+  for (const destination of destinations) {
+    const { ten, diaChi, diaChiMoi, tinhThanh } = destination;
+    assert.ok(diaChiMoi && diaChiMoi.length <= 254, `${ten}: thiếu địa chỉ mới hoặc vượt 254 ký tự`);
+    assert.notEqual(diaChiMoi, diaChi, `${ten}: địa chỉ mới trùng địa chỉ cũ`);
+    assert.doesNotMatch(diaChiMoi, /huyện|quận|thị xã|thị trấn/i, `${ten}: địa chỉ mới còn đơn vị cấp huyện cũ`);
+    assert.ok(diaChiMoi.endsWith(currentProvinceByArea[tinhThanh]), `${ten}: địa chỉ mới phải thuộc ${currentProvinceByArea[tinhThanh]}`);
+  }
+});

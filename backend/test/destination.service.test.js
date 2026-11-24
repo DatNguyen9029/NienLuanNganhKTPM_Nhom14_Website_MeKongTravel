@@ -330,3 +330,94 @@ test("xóa loại địa điểm: khóa, đếm và xóa trong một transaction
   await service.remove("free");
   assert.deepEqual(removed, ["free"]);
 });
+
+test("đua tạo địa điểm: deadlock MySQL vẫn trả 409 DESTINATION_EXISTS khi bên thắng đã lưu", async () => {
+  const { transaction } = fakeTransaction();
+  const deadlock = Object.assign(new Error("Deadlock found when trying to get lock"), {
+    code: "ER_LOCK_DEADLOCK",
+    errno: 1213,
+  });
+  let winnerSaved = false;
+  const service = createDestinationService({
+    destinationRepository: {
+      findDuplicateName: async () => (
+        winnerSaved
+          ? { DD_MA: "dd-winner", DD_TEN: "Bến Ninh Kiều", DD_TRANG_THAI: "HOAT_DONG" }
+          : null
+      ),
+      create: async () => {
+        winnerSaved = true;
+        throw deadlock;
+      },
+    },
+    destinationTypeRepository: typeRepository,
+    provinceRepository,
+    transaction,
+  });
+
+  await assert.rejects(
+    service.create({ ten: "Bến Ninh Kiều", loaiMa: "type-1", tinhThanhMa: "province-1" }),
+    (error) => error.code === "DESTINATION_EXISTS"
+      && error.statusCode === 409
+      && error.message.startsWith("Khu vực này đã có địa điểm"),
+  );
+});
+
+test("deadlock không do trùng tên thì giữ nguyên lỗi để trả CONFLICT_RETRY", async () => {
+  const { transaction } = fakeTransaction();
+  const deadlock = Object.assign(new Error("Deadlock"), { code: "ER_LOCK_DEADLOCK", errno: 1213 });
+  const lookups = [];
+  const service = createDestinationService({
+    destinationRepository: {
+      findById: async () => ({ ...activeDestination, DD_PHIEN_BAN: 1 }),
+      findDuplicateName: async (criteria) => {
+        lookups.push(criteria);
+        return null;
+      },
+      lockById: async () => {
+        throw deadlock;
+      },
+    },
+    destinationTypeRepository: typeRepository,
+    provinceRepository,
+    transaction,
+  });
+
+  await assert.rejects(service.update("dd-1", { ten: "Tên mới" }), (error) => error === deadlock);
+  // Bước kiểm tra sau deadlock phải loại chính địa điểm đang sửa và đọc có khóa.
+  assert.equal(lookups.length, 2);
+  assert.equal(lookups.at(-1).forUpdate, true);
+  assert.equal(lookups.at(-1).excludeId, "dd-1");
+});
+
+test("sửa một giờ vẫn kiểm giờ đóng sau giờ mở theo dữ liệu hiện có", async () => {
+  const { transaction } = fakeTransaction();
+  let updates = 0;
+  const service = createDestinationService({
+    destinationRepository: {
+      findById: async () => ({ ...activeDestination, DD_GIO_MO: "08:00:00", DD_GIO_DONG: "17:00:00", DD_PHIEN_BAN: 1 }),
+      lockById: async () => ({ DD_MA: "dd-1", DD_PHIEN_BAN: 1 }),
+      update: async (id, data) => {
+        updates += 1;
+        return { ...activeDestination, ...data };
+      },
+    },
+    destinationTypeRepository: typeRepository,
+    provinceRepository,
+    transaction,
+  });
+
+  await assert.rejects(
+    service.update("dd-1", { gioDong: "07:30" }),
+    (error) => error.code === "VALIDATION_ERROR" && error.details[0].field === "gioDong",
+  );
+  await assert.rejects(
+    service.update("dd-1", { gioMo: "18:00" }),
+    (error) => error.code === "VALIDATION_ERROR" && error.details[0].field === "gioMo",
+  );
+  assert.equal(updates, 0);
+
+  await service.update("dd-1", { gioDong: "18:30" });
+  await service.update("dd-1", { gioMo: null });
+  assert.equal(updates, 2);
+});

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {
   ADMIN_PAGE_SIZE,
   MISSING_TEXT,
+  getAddressLines,
   PUBLIC_PAGE_SIZE,
   CURRENT_PROVINCE_BY_AREA,
   formatAreaLabel,
@@ -170,4 +171,26 @@ test('Khu vực tỉnh cũ hiện kèm tỉnh/thành sau sắp xếp 1/7/2025', 
   assert.equal(formatAreaLabel('An Giang'), 'An Giang')
   assert.equal(formatAreaLabel('Khu vực mới do Admin thêm'), 'Khu vực mới do Admin thêm')
   assert.equal(formatAreaLabel(null), MISSING_TEXT)
+})
+
+test('mỗi địa điểm có 2 dòng địa chỉ cũ/mới, thiếu dòng nào thì báo đang cập nhật', () => {
+  assert.deepEqual(
+    getAddressLines('Xã Phương Bình, huyện Phụng Hiệp, tỉnh Hậu Giang', ' Xã Phương Bình, TP. Cần Thơ '),
+    [
+      { key: 'old', label: 'Địa chỉ cũ', value: 'Xã Phương Bình, huyện Phụng Hiệp, tỉnh Hậu Giang' },
+      { key: 'new', label: 'Địa chỉ mới', value: 'Xã Phương Bình, TP. Cần Thơ' },
+    ],
+  )
+  assert.deepEqual(getAddressLines('Phường 8, TP. Trà Vinh', null).map(({ value }) => value), ['Phường 8, TP. Trà Vinh', MISSING_TEXT])
+})
+
+test('form Admin gửi diaChiMoi: tạo mới bỏ qua ô trống, khi sửa xóa trắng thì gửi null', () => {
+  const base = { ten: 'Lung Ngọc Hoàng', loaiMa: 't', tinhThanhMa: 'p', diaChi: 'Xã Phương Bình, huyện Phụng Hiệp', moTa: 'Mô tả đủ dài' }
+  assert.equal('diaChiMoi' in toDestinationPayload({ ...base, diaChiMoi: '  ' }), false)
+  assert.equal(toDestinationPayload({ ...base, diaChiMoi: ' Xã Phương Bình, TP. Cần Thơ ' }).diaChiMoi, 'Xã Phương Bình, TP. Cần Thơ')
+
+  const initial = toDestinationFormValues({ DD_TEN: 'Lung Ngọc Hoàng', DD_DIA_CHI: 'cũ', DD_DIA_CHI_MOI: 'Xã Phương Bình, TP. Cần Thơ' })
+  assert.equal(initial.diaChiMoi, 'Xã Phương Bình, TP. Cần Thơ')
+  assert.deepEqual(toDestinationPayload({ ...initial, diaChiMoi: '' }, initial), { diaChiMoi: null })
+  assert.equal(toDestinationFormValues({ DD_TEN: 'x', DD_DIA_CHI: 'cũ', DD_DIA_CHI_MOI: null }).diaChiMoi, '')
 })
