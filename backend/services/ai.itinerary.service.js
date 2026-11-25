@@ -1241,11 +1241,20 @@ const repairItinerarySchedule = async ({
   return null;
 };
 
-const getProvinceCoverage = (lichTrinh, destinations, selectedProvinceNames) => {
+const getProvinceCoverage = (lichTrinh, destinations, selectedProvinceNames, {
+  startProvinceName = "",
+  endProvinceName = "",
+} = {}) => {
   const destinationsById = new Map(
     destinations.map((destination) => [destination.DD_MA, destination]),
   );
   const coveredProvinceNames = new Set();
+
+  // Tỉnh xuất phát và kết thúc luôn được coi là "đã bao phủ" trong tuyến đường,
+  // ngay cả khi không có địa điểm tham quan nào ở đó (ví dụ: An Giang là điểm đi/về
+  // trong tuyến khép kín An Giang → Cần Thơ → Đồng Tháp → An Giang).
+  if (startProvinceName) coveredProvinceNames.add(startProvinceName);
+  if (endProvinceName) coveredProvinceNames.add(endProvinceName);
 
   for (const day of lichTrinh) {
     for (const spot of day.diaDiem ?? []) {
@@ -1357,6 +1366,7 @@ const createAIItineraryService = ({
           parsed.lichTrinh,
           destinations,
           selectedProvinceNames,
+          { startProvinceName, endProvinceName },
         );
         const result = {
           deXuatMa: crypto.randomUUID(),
@@ -1568,13 +1578,6 @@ const createAIItineraryService = ({
         selectedProvinceNames = [...provSet];
       }
 
-      const { omittedProvinceNames } = getProvinceCoverage(
-        refined.lichTrinh,
-        allDestinations,
-        selectedProvinceNames,
-      );
-      refined.tinhThanhBoQua = omittedProvinceNames;
-
       const startProvinceId = currentItinerary.diemXuatPhatTinhThanhId;
       const endProvinceId = currentItinerary.diemKetThucTinhThanhId;
       let startProvinceName = "";
@@ -1587,6 +1590,14 @@ const createAIItineraryService = ({
         const p = await provinceRepository.findById(endProvinceId).catch(() => null);
         endProvinceName = p?.TT_TEN || "";
       }
+
+      const { omittedProvinceNames } = getProvinceCoverage(
+        refined.lichTrinh,
+        allDestinations,
+        selectedProvinceNames,
+        { startProvinceName, endProvinceName },
+      );
+      refined.tinhThanhBoQua = omittedProvinceNames;
 
       const rawRoute = [
         startProvinceName,
