@@ -1,0 +1,165 @@
+/* Stylesheet dành cho cẩm nang in ấn & xuất PDF */
+.print-only-container {
+  display: none;
+}
+
+@media print {
+  /* Ẩn các thành phần giao diện không cần thiết khi in */
+  header,
+  footer,
+  nav,
+  aside,
+  .ant-layout-header,
+  .ant-layout-sider,
+  .ant-layout-footer,
+  .app-header,
+  .app-footer,
+  .itinerary-actions-header,
+  .itinerary-editor-footer,
+  .itinerary-detail-actions,
+  .itinerary-chat-trigger,
+  .ant-drawer,
+  .ant-modal-root,
+  .no-print {
+    display: none !important;
+  }
+
+  body,
+  #root,
+  .ant-layout,
+  .ant-layout-content {
+    background: #ffffff !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    width: 100% !important;
+  }
+
+  .screen-only-view {
+    display: none !important;
+  }
+
+  .print-only-container {
+    display: block !important;
+    padding: 24px 32px !important;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif !important;
+    color: #1a1a1a !important;
+    background: #ffffff !important;
+  }
+
+  .print-guide-header {
+    border-bottom: 2px solid #08979c;
+    padding-bottom: 16px;
+    margin-bottom: 24px;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+  }
+
+  .print-brand {
+    font-size: 24px;
+    font-weight: 700;
+    color: #08979c;
+    letter-spacing: -0.5px;
+  }
+
+  .print-tagline {
+    font-size: 13px;
+    color: #595959;
+    margin-top: 4px;
+  }
+
+  .print-itinerary-title {
+    font-size: 22px;
+    font-weight: 700;
+    margin: 16px 0 8px 0;
+    color: #141414;
+  }
+
+  .print-metadata-grid {
+    display: flex;
+    gap: 24px;
+    background: #f6ffed;
+    border: 1px solid #b7eb8f;
+    border-radius: 6px;
+    padding: 12px 16px;
+    margin-bottom: 24px;
+    font-size: 14px;
+  }
+
+  .print-meta-item strong {
+    color: #389e0d;
+  }
+
+  .print-day-block {
+    margin-bottom: 24px;
+    page-break-inside: avoid;
+    border: 1px solid #e8e8e8;
+    border-radius: 8px;
+    padding: 16px;
+  }
+
+  .print-day-heading {
+    font-size: 16px;
+    font-weight: 600;
+    color: #0050b3;
+    border-bottom: 1px dashed #d9d9d9;
+    padding-bottom: 8px;
+    margin-bottom: 12px;
+  }
+
+  .print-spot-timeline {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .print-spot-row {
+    display: flex;
+    gap: 16px;
+    align-items: flex-start;
+  }
+
+  .print-spot-time {
+    font-weight: 600;
+    color: #08979c;
+    font-size: 13px;
+    min-width: 95px;
+    background: #e6fffb;
+    padding: 4px 8px;
+    border-radius: 4px;
+    text-align: center;
+  }
+
+  .print-spot-details {
+    flex: 1;
+  }
+
+  .print-spot-name {
+    font-size: 15px;
+    font-weight: 600;
+    color: #262626;
+  }
+
+  .print-spot-address {
+    font-size: 12px;
+    color: #595959;
+    margin-top: 2px;
+  }
+
+  .print-spot-reason {
+    font-size: 13px;
+    color: #434343;
+    margin-top: 4px;
+    font-style: italic;
+  }
+
+  .print-guide-footer {
+    border-top: 1px solid #d9d9d9;
+    margin-top: 32px;
+    padding-top: 16px;
+    font-size: 12px;
+    color: #8c8c8c;
+    display: flex;
+    justify-content: space-between;
+  }
+}

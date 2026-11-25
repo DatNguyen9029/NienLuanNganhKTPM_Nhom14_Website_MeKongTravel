@@ -14,6 +14,11 @@ import {
   Typography,
 } from 'antd'
 import {
+  CalendarOutlined,
+  PrinterOutlined,
+  RobotOutlined,
+} from '@ant-design/icons'
+import {
   closestCenter,
   DndContext,
   PointerSensor,
@@ -33,6 +38,9 @@ import Reveal from '../../components/Reveal'
 import { fetchDestinationsForProvinces } from '../../lib/itinerary-api'
 import { fetchItinerary, updateItinerary } from '../../lib/itinerary-api'
 import { getVersionConflictMessage, isVersionConflict } from '../../lib/version.js'
+import { downloadIcsFile, triggerItineraryPrint } from '../../lib/itinerary-export'
+import ItineraryPrintView from '../../components/itinerary/ItineraryPrintView'
+import ItineraryAIChatDrawer from '../../components/itinerary/ItineraryAIChatDrawer'
 import {
   buildUpdateItineraryPayload,
   formatItineraryBudget,
@@ -359,6 +367,53 @@ export default function ItineraryDetailPage() {
   const [error, setError] = useState(null)
   const [loadedId, setLoadedId] = useState(null)
   const [editing, setEditing] = useState(false)
+  const [aiDrawerOpen, setAiDrawerOpen] = useState(false)
+
+  const handleApplyAiRefinement = async (refined) => {
+    try {
+      const newDays = refined.lichTrinh.map((day, idx) => ({
+        soThuTu: day.thuTu || (idx + 1),
+        diemThamQuan: (day.diaDiem || []).map((spot) => ({
+          diaDiemMa: spot.maDiaDiem,
+          gioBatDau: spot.gioBatDau,
+          gioKetThuc: spot.gioKetThuc,
+          lyDo: spot.lyDo || '',
+        })),
+      }))
+
+      const provinceIdSet = new Set((itinerary.tinhThanh ?? []).map((t) => t.TT_MA))
+      refined.lichTrinh.forEach((day) => {
+        (day.diaDiem || []).forEach((spot) => {
+          const dest = destinations.find((d) => d.DD_MA === spot.maDiaDiem)
+          if (dest?.TT_MA) provinceIdSet.add(dest.TT_MA)
+        })
+      })
+
+      const payload = {
+        ten: itinerary.LT_TEN,
+        soNgay: refined.soNgay || itinerary.LT_SO_NGAY,
+        nganSach: itinerary.LT_NGAN_SACH,
+        tinhThanhIds: Array.from(provinceIdSet),
+        ...(itinerary.route?.diemXuatPhat && itinerary.route?.diemKetThuc
+          ? {
+              diemXuatPhatTinhThanhId: itinerary.route.diemXuatPhat.TT_MA,
+              diemKetThucTinhThanhId: itinerary.route.diemKetThuc.TT_MA,
+              gioKhoiHanh: itinerary.route.diemXuatPhat.gio,
+              gioVeMuonNhat: itinerary.route.diemKetThuc.gio,
+            }
+          : {}),
+        ngayLichTrinh: newDays,
+      }
+
+      const saved = await updateItinerary(itinerary.LT_MA, payload, {
+        version: itinerary.LT_PHIEN_BAN,
+      })
+      setItinerary(saved)
+      message.success('Đã áp dụng các thay đổi từ AI vào lịch trình thành công!')
+    } catch (err) {
+      message.error(err?.message || 'Không thể cập nhật lịch trình từ AI.')
+    }
+  }
 
   useEffect(() => {
     let active = true
@@ -431,7 +486,16 @@ export default function ItineraryDetailPage() {
               : 'Chưa khai báo nơi xuất phát, nơi kết thúc và thời gian tuyến.'}
           />
         </div>
-        <Space wrap>
+        <Space wrap className="no-print">
+          <Button icon={<RobotOutlined />} onClick={() => setAiDrawerOpen(true)}>
+            Trợ lý AI tinh chỉnh
+          </Button>
+          <Button icon={<CalendarOutlined />} onClick={() => downloadIcsFile(itinerary)}>
+            Xuất file Lịch (.ics)
+          </Button>
+          <Button icon={<PrinterOutlined />} onClick={() => triggerItineraryPrint()}>
+            In / Xuất PDF
+          </Button>
           <Button onClick={() => navigate('/itineraries')}>Danh sách</Button>
           <Button type="primary" onClick={() => setEditing((current) => !current)}>{editing ? 'Đóng chỉnh sửa' : 'Chỉnh sửa'}</Button>
         </Space>
@@ -486,6 +550,20 @@ export default function ItineraryDetailPage() {
           ))}
         </section>
       )}
+
+      <ItineraryAIChatDrawer
+        open={aiDrawerOpen}
+        onClose={() => setAiDrawerOpen(false)}
+        itinerary={{
+          ...itinerary,
+          soNgay: itinerary.LT_SO_NGAY,
+          nganSach: itinerary.LT_NGAN_SACH,
+          tinhThanhIds: (itinerary.tinhThanh ?? []).map((t) => t.TT_MA),
+        }}
+        onApplyRefinement={handleApplyAiRefinement}
+      />
+
+      <ItineraryPrintView itinerary={itinerary} />
     </>
   )
 }

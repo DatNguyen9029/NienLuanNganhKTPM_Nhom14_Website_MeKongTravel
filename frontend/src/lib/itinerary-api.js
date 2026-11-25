@@ -11,6 +11,11 @@ export async function fetchItinerarySuggestion(payload) {
   return data
 }
 
+export async function refineItinerarySuggestion(payload) {
+  const { data } = await api.post('/ai/itineraries/refine', payload, { timeout: ITINERARY_SUGGESTION_TIMEOUT_MS })
+  return data
+}
+
 export async function createItinerary(payload, { idempotencyKey } = {}) {
   const { data } = await api.post('/itineraries', payload, withIdempotencyKey(idempotencyKey))
   return data

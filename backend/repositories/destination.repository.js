@@ -454,6 +454,19 @@ const findDestinationsByProvinces = async (provinceIds) => {
   return rows.map(toDestination);
 };
 
+const findAllActive = async () => {
+  const [rows] = await db.execute(
+    `SELECT ${destinationColumns}
+     FROM DIA_DIEM dd
+     JOIN LOAI_DIA_DIEM ldd ON ldd.LDD_MA = dd.LDD_MA
+     JOIN TINH_THANH tt ON tt.TT_MA = dd.TT_MA
+     WHERE dd.DD_TRANG_THAI = 'HOAT_DONG'
+       AND tt.TT_TRANG_THAI = 'HOAT_DONG'
+     ORDER BY dd.DD_TEN ASC`,
+  );
+  return rows.map(toDestination);
+};
+
 module.exports = {
   list,
   findById,
@@ -475,4 +488,5 @@ module.exports = {
   buildOrderBy,
   findDestinationIdsByProvinces,
   findDestinationsByProvinces,
+  findAllActive,
 };

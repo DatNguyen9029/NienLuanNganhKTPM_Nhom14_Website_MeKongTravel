@@ -144,11 +144,11 @@ export function mapSuggestionDays(suggestion, destinations) {
       const destination = destinationsById.get(spot.maDiaDiem)
       return {
         id: spot.maDiaDiem,
-        name: destination?.DD_TEN ?? `Địa điểm ${spot.maDiaDiem}`,
-        address: destination?.DD_DIA_CHI ?? '',
-        newAddress: destination?.DD_DIA_CHI_MOI ?? '',
-        type: destination?.LDD_TEN ?? '',
-        province: destination?.TT_TEN ?? '',
+        name: destination?.DD_TEN ?? spot.ten ?? `Địa điểm ${spot.maDiaDiem}`,
+        address: destination?.DD_DIA_CHI ?? spot.diaChi ?? '',
+        newAddress: destination?.DD_DIA_CHI_MOI ?? spot.newAddress ?? '',
+        type: destination?.LDD_TEN ?? spot.loaiTen ?? '',
+        province: destination?.TT_TEN ?? spot.tinhThanhTen ?? '',
         startTime: spot.gioBatDau,
         endTime: spot.gioKetThuc,
         reason: spot.lyDo ?? '',

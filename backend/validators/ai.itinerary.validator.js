@@ -58,6 +58,41 @@ const itinerarySuggestionSchema = Joi.object({
   }),
 });
 
+const itineraryRefineSchema = Joi.object({
+  userMessage: Joi.string().trim().min(2).max(1000).required().messages({
+    "string.min": "Yêu cầu tinh chỉnh phải có ít nhất 2 ký tự",
+    "string.max": "Yêu cầu tinh chỉnh tối đa 1000 ký tự",
+    "any.required": "userMessage là trường bắt buộc",
+  }),
+  currentItinerary: Joi.object({
+    soNgay: Joi.number().integer().min(1).max(7).required().messages({
+      "number.integer": "soNgay phải là số nguyên",
+      "number.min": "soNgay phải từ 1 đến 7",
+      "number.max": "soNgay phải từ 1 đến 7",
+      "any.required": "soNgay là trường bắt buộc",
+    }),
+    ten: Joi.string().trim().max(150).allow(null, ""),
+    nhanXet: Joi.string().trim().allow(null, ""),
+    nganSach: Joi.number().min(0).max(9999999999.99).allow(null, ""),
+    tinhThanhIds: Joi.array().items(uuid).max(13).allow(null),
+    diemXuatPhatTinhThanhId: uuid.allow(null, ""),
+    diemKetThucTinhThanhId: uuid.allow(null, ""),
+    gioKhoiHanh: Joi.string().trim().allow(null, ""),
+    gioVeMuonNhat: Joi.string().trim().allow(null, ""),
+    lichTrinh: Joi.array().items(Joi.object().unknown(true)).allow(null),
+    ngayLichTrinh: Joi.array().items(Joi.object().unknown(true)).allow(null),
+  }).unknown(true).required().messages({
+    "any.required": "currentItinerary là trường bắt buộc",
+  }),
+  conversationHistory: Joi.array().items(
+    Joi.object({
+      role: Joi.string().valid("user", "assistant").required(),
+      content: Joi.string().trim().max(1000).required(),
+    }),
+  ).max(10).default([]),
+});
+
 module.exports = {
   itinerarySuggestionSchema,
+  itineraryRefineSchema,
 };

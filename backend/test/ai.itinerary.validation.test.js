@@ -290,6 +290,53 @@ describe("AI Itinerary Validation", () => {
     assert.deepStrictEqual(result.tinhThanhBoQua, ["Cà Mau"]);
   });
 
+  it("should not mark departure/return province as omitted even when it has no itinerary spots (round-trip scenario)", async () => {
+    // User scenario: An Giang, Cần Thơ, Đồng Tháp được chọn; điểm đi/về = An Giang.
+    // AI chỉ tạo lịch Cần Thơ + Đồng Tháp (không đủ ngày cho An Giang).
+    // An Giang vẫn phải được coi là "bao phủ" vì nó là điểm xuất phát và kết thúc tuyến đường.
+    const destinations = [
+      { DD_MA: "dd-ct", DD_TEN: "Điểm Cần Thơ", TT_MA: "tt-ct", TT_TEN: "Cần Thơ" },
+      { DD_MA: "dd-ag", DD_TEN: "Điểm An Giang", TT_MA: "tt-ag", TT_TEN: "An Giang" },
+      { DD_MA: "dd-dt", DD_TEN: "Điểm Đồng Tháp", TT_MA: "tt-dt", TT_TEN: "Đồng Tháp" },
+    ];
+    const output = {
+      ...validOutput,
+      lichTrinh: [
+        { thuTu: 1, nhanXet: "Ngày 1 khám phá Cần Thơ, thành phố sông nước nổi tiếng.", diaDiem: [{ maDiaDiem: "dd-ct", gioBatDau: "08:00", gioKetThuc: "10:00", lyDo: "" }] },
+        { thuTu: 2, nhanXet: "Ngày 2 thăm Đồng Tháp, vùng đất sen hồng bình yên.", diaDiem: [{ maDiaDiem: "dd-dt", gioBatDau: "08:00", gioKetThuc: "10:00", lyDo: "" }] },
+      ],
+    };
+    const repository = makeDestinationRepository({
+      findDestinationIdsByProvinces: async () => destinations.map((d) => d.DD_MA),
+      findDestinationsByProvinces: async () => destinations,
+    });
+    const provinceMap = { "tt-ct": "Cần Thơ", "tt-ag": "An Giang", "tt-dt": "Đồng Tháp" };
+    const service = makeService(
+      makeClient(async () => ({ text: JSON.stringify(output) })),
+      repository,
+      {
+        provinceRepository: {
+          findById: async (id) => ({
+            TT_MA: id,
+            TT_TEN: provinceMap[id],
+            TT_TRANG_THAI: "HOAT_DONG",
+          }),
+        },
+      },
+    );
+
+    const result = await service.createItinerarySuggestion({
+      ...validInput,
+      tinhThanhIds: ["tt-ct", "tt-ag", "tt-dt"],
+      diemXuatPhatTinhThanhId: "tt-ag",
+      diemKetThucTinhThanhId: "tt-ag",
+      soNgay: 2,
+    });
+
+    // An Giang là điểm đi/về nên không được báo là "bỏ qua" dù không có spot nào trong lịch
+    assert.deepStrictEqual(result.tinhThanhBoQua, []);
+  });
+
   it("should anchor the prompt and response to the departure and return provinces", async () => {
     let generationRequest;
     const destinations = [
