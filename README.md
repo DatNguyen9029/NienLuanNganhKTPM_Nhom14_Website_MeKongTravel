@@ -57,7 +57,7 @@ Lần đầu sẽ mất vài phút để tải image và build. Khi hoàn tất,
 | Khách hàng | `demo.user@example.com` | `DemoUser123` |
 | Quản trị viên | `demo.admin@example.com` | `DemoAdmin123` |
 
-Hệ thống tự tạo database, bảng, migration, dữ liệu mẫu và hai tài khoản trên ở lần khởi động đầu tiên. Dữ liệu MySQL và ảnh upload được giữ trong Docker volume, không mất khi `docker compose down`.
+Hệ thống tự tạo database, bảng, migration, dữ liệu mẫu và hai tài khoản trên ở lần khởi động đầu tiên. Trang đăng nhập tự điền sẵn tài khoản khách hàng; bấm **Điền** ở khung tài khoản demo để chuyển sang tài khoản quản trị. Dữ liệu MySQL và ảnh upload được giữ trong Docker volume, không mất khi `docker compose down`.
 
 ### Bật tính năng AI (tùy chọn)
 

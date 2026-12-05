@@ -70,6 +70,9 @@ services:
   frontend:
     build:
       context: ./frontend
+      args:
+        VITE_DEMO_USER_PASSWORD: ${DEMO_USER_PASSWORD:-DemoUser123}
+        VITE_DEMO_ADMIN_PASSWORD: ${DEMO_ADMIN_PASSWORD:-DemoAdmin123}
     restart: unless-stopped
     ports:
       - "${WEB_PORT:-8080}:80"
