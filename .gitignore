@@ -17,6 +17,7 @@ jspm_packages/
 .env.test.local
 .env.t50.local
 .env.production.local
+!.env.docker.example
 
 # T50 / browser E2E private artifacts
 test-results/

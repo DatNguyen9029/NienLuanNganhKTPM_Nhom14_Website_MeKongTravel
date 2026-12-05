@@ -1,0 +1,94 @@
+name: mekong-travel
+
+services:
+  db:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-mekong_root_password}
+      MYSQL_ROOT_HOST: "%"
+      MYSQL_DATABASE: dulich_dbsc
+      # Backend dùng timezone "Z" (UTC); giữ MySQL ở UTC để DATETIME không bị lệch 7 giờ.
+      TZ: UTC
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u root -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+    networks:
+      - mekong
+
+  backend:
+    build:
+      context: ./backend
+    restart: unless-stopped
+    environment:
+      NODE_ENV: development
+      PORT: 3000
+      DB_HOST: db
+      DB_PORT: 3306
+      DB_USER: root
+      DB_PASSWORD: ${MYSQL_ROOT_PASSWORD:-mekong_root_password}
+      DB_NAME: dulich_dbsc
+      JWT_SECRET: ${JWT_SECRET:-mekong-travel-docker-demo-secret-please-change-2026}
+      JWT_EXPIRES_IN: 8h
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:8080,http://127.0.0.1:8080}
+      TRUST_PROXY: "1"
+      ENABLE_TEST_DB_ENDPOINT: "false"
+      ENABLE_HSTS: "false"
+      ALLOW_LOCAL_DEMO_SEED: "true"
+      DEMO_USER_PASSWORD: ${DEMO_USER_PASSWORD:-DemoUser123}
+      DEMO_ADMIN_PASSWORD: ${DEMO_ADMIN_PASSWORD:-DemoAdmin123}
+      AI_TIMEOUT_MS: ${AI_TIMEOUT_MS:-30000}
+    # Nếu có backend/.env (chứa GEMINI_API_KEY khi chạy local), Docker dùng lại
+    # các biến AI từ đó. Các biến DB/JWT phía trên luôn được ưu tiên.
+    env_file:
+      - path: backend/.env
+        required: false
+      - path: .env
+        required: false
+    volumes:
+      - uploads:/app/uploads
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 90s
+    networks:
+      - mekong
+
+  frontend:
+    build:
+      context: ./frontend
+    restart: unless-stopped
+    ports:
+      - "${WEB_PORT:-8080}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/ || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - mekong
+
+volumes:
+  mysql_data:
+  uploads:
+
+networks:
+  mekong:
+    driver: bridge
