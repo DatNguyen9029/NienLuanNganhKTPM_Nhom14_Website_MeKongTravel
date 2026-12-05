@@ -29,6 +29,14 @@ docs/testing/T50/evidence/private/
 backend/.t50/
 
 
+# AI/tool local artifacts
+.opencode/
+
+
+# Office temp files
+~$*
+
+
 uploads/
 public/uploads/
 *.sqlite
