@@ -35,9 +35,16 @@ const buildCorsOptions = (env = process.env) => {
       callback(null, isOriginAllowed(origin, allowedOrigins));
     },
     methods: ["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
-    allowedHeaders: ["Content-Type", "Authorization", "X-Request-ID"],
+    allowedHeaders: [
+      "Content-Type",
+      "Authorization",
+      "X-Request-ID",
+      "If-Match",
+      "Idempotency-Key",
+    ],
     exposedHeaders: [
       "X-Request-ID",
+      "ETag",
       "RateLimit-Limit",
       "RateLimit-Remaining",
       "RateLimit-Reset",

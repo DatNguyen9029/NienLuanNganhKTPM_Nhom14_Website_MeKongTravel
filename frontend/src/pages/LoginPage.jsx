@@ -5,6 +5,7 @@ import api from '../lib/api'
 import { useAuth } from '../auth/useAuth'
 import FormField from '../components/FormField'
 import { applyApiFieldErrors, getLoginErrorMessage } from './auth-form-utils'
+import { DEFAULT_DEMO_ACCOUNT, DEMO_ACCOUNTS, fillDemoAccount } from './demo-accounts'
 import './AuthPage.css'
 
 export default function LoginPage() {
@@ -15,6 +16,9 @@ export default function LoginPage() {
   const location = useLocation()
   const navigate = useNavigate()
   const [hadSessionOnEntry] = useState(Boolean(user))
+  const canAutofillDemo = !location.state?.email
+  const initialEmail = location.state?.email || DEFAULT_DEMO_ACCOUNT.email
+  const initialPassword = canAutofillDemo ? DEFAULT_DEMO_ACCOUNT.matKhau : ''
 
   useEffect(() => {
     if (!user || !hadSessionOnEntry) return
@@ -43,11 +47,40 @@ export default function LoginPage() {
     }
   }
 
+  const applyDemoAccount = (account) => {
+    setRequestError(null)
+    fillDemoAccount(form, account.vaiTro)
+  }
+
   return (
     <div className="auth-page">
       <Card className="auth-card">
         <h1 className="auth-title">Đăng nhập</h1>
         <p className="auth-subtitle">Đăng nhập để tiếp tục hành trình khám phá miền Tây.</p>
+        <div className="auth-demo" aria-label="Tài khoản demo">
+          <div className="auth-demo-heading">
+            <span className="auth-demo-title">Tài khoản demo</span>
+            <span className="auth-demo-hint">Bấm “Điền” để dùng nhanh</span>
+          </div>
+          {DEMO_ACCOUNTS.map((account) => (
+            <div className="auth-demo-row" key={account.vaiTro}>
+              <div className="auth-demo-info">
+                <span className="auth-demo-role">{account.nhan}</span>
+                <span className="auth-demo-credentials">
+                  {account.email} · {account.matKhau}
+                </span>
+              </div>
+              <Button
+                size="small"
+                htmlType="button"
+                aria-label={`Điền tài khoản demo ${account.nhan}`}
+                onClick={() => applyDemoAccount(account)}
+              >
+                Điền
+              </Button>
+            </div>
+          ))}
+        </div>
         {location.state?.registered && (
           <Alert
             type="success"
@@ -69,7 +102,7 @@ export default function LoginPage() {
           layout="vertical"
           requiredMark
           onFinish={onFinish}
-          initialValues={{ email: location.state?.email || '' }}
+          initialValues={{ email: initialEmail, matKhau: initialPassword }}
           disabled={submitting}
         >
           <FormField

@@ -2,12 +2,14 @@ import { createRequire } from 'node:module'
 import { normalizeDestinationImageName } from '../src/pages/destinations/destination-images.js'
 
 const require = createRequire(import.meta.url)
-const { destinations } = require('../../backend/database/seed-data.js')
 export const DESTINATION_PREVIEW_PATH = '/__dev/destination-images'
 const virtualId = 'virtual:destination-image-preview'
 
 // Presentation-only IDs; every descriptive field comes from existing source data.
 export function createDestinationPreviewData() {
+  // Chỉ cần dữ liệu seed khi plugin dev thực sự chạy; nhờ vậy build production
+  // của frontend không phụ thuộc vào thư mục backend.
+  const { destinations } = require('../../backend/database/seed-data.js')
   return destinations.map((destination) => ({
     DD_MA: `preview-${normalizeDestinationImageName(`${destination.tinhThanh} ${destination.ten}`).replaceAll(' ', '-')}`,
     DD_TEN: destination.ten,

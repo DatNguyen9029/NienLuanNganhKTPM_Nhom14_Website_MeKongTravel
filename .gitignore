@@ -17,6 +17,7 @@ jspm_packages/
 .env.test.local
 .env.t50.local
 .env.production.local
+!.env.docker.example
 
 # T50 / browser E2E private artifacts
 test-results/
@@ -27,6 +28,14 @@ playwright/.auth/
 *.trace.zip
 docs/testing/T50/evidence/private/
 backend/.t50/
+
+
+# AI/tool local artifacts
+.opencode/
+
+
+# Office temp files
+~$*
 
 
 uploads/

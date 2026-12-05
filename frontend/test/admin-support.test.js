@@ -4,9 +4,11 @@ import {
   adminSupportQueryReducer,
   buildAdminSupportParams,
   buildAdminSupportUpdatePayload,
+  classifyAdminSupportRequest,
   createAdminSupportMutationLock,
   createAdminSupportRequestTracker,
   downloadAdminSupportAttachment,
+  draftAdminSupportReply,
   fetchAdminSupportDetail,
   fetchAdminSupportList,
   getAdminSupportDownloadError,
@@ -271,6 +273,59 @@ test('T45 PATCH đúng endpoint, không gửi Admin ID và chuẩn hóa response
   })
   assert.equal(result.supportRequest.YCHT_TRANG_THAI, 'DANG_XU_LY')
   assert.equal(result.historyEntry.LSHT_MA, 'history-1')
+})
+
+test('T45 gọi AI phân loại và soạn phản hồi đúng endpoint, timeout và dữ liệu chuẩn hóa', async () => {
+  const calls = []
+  const client = {
+    async post(url, body, config) {
+      calls.push({ url, body, config })
+      if (url === '/ai/classify') return { data: { category: 'du_lich' } }
+      if (url === '/ai/draft-reply') return { data: { reply: '  Cảm ơn bạn đã liên hệ.  ' } }
+      throw new Error(`unexpected endpoint ${url}`)
+    },
+  }
+  const classified = await classifyAdminSupportRequest(client, {
+    tieuDe: ' Hỏi tour ',
+    noiDung: ' Tôi muốn đi Cần Thơ ',
+  })
+  assert.deepEqual(classified, { category: 'DU_LICH', label: 'Du lịch' })
+
+  const reply = await draftAdminSupportReply(client, {
+    tieuDe: ' Hỏi tour ',
+    noiDung: ' Tôi muốn đi Cần Thơ ',
+  })
+  assert.equal(reply, 'Cảm ơn bạn đã liên hệ.')
+
+  assert.deepEqual(calls.map((call) => call.url), ['/ai/classify', '/ai/draft-reply'])
+  assert.deepEqual(calls[0].body, { tieuDe: 'Hỏi tour', noiDung: 'Tôi muốn đi Cần Thơ' })
+  assert.deepEqual(calls[0].config, { timeout: 45000 })
+})
+
+test('T45 chặn gọi AI khi thiếu dữ liệu hoặc response rỗng', async () => {
+  const unexpectedClient = {
+    async post() {
+      throw new Error('không được gọi AI khi thiếu dữ liệu')
+    },
+  }
+  await assert.rejects(
+    () => classifyAdminSupportRequest(unexpectedClient, { tieuDe: ' ', noiDung: 'Nội dung' }),
+    /tiêu đề và nội dung/,
+  )
+  await assert.rejects(
+    () => draftAdminSupportReply(unexpectedClient, { tieuDe: 'Tiêu đề', noiDung: ' ' }),
+    /tiêu đề và nội dung/,
+  )
+
+  const emptyClient = { async post() { return { data: {} } } }
+  await assert.rejects(
+    () => classifyAdminSupportRequest(emptyClient, { tieuDe: 'Tiêu đề', noiDung: 'Nội dung' }),
+    /nhóm phân loại/,
+  )
+  await assert.rejects(
+    () => draftAdminSupportReply(emptyClient, { tieuDe: 'Tiêu đề', noiDung: 'Nội dung' }),
+    /nội dung gợi ý/,
+  )
 })
 
 test('T45 giữ nguyên lỗi 400, 401, 403, 404 và 500 để giao diện xử lý đúng contract', async () => {

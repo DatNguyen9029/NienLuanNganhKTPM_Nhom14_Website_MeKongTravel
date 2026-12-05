@@ -2,7 +2,7 @@ const express = require("express");
 
 const asyncHandler = require("../utils/async-handler");
 const validate = require("../middleware/validate.middleware");
-const { requireAuth } = require("../middleware/auth.middleware");
+const { requireAuth, requireAdmin } = require("../middleware/auth.middleware");
 const { requireUser } = require("../middleware/role.middleware");
 const { aiLimiter } = require("../middleware/rate-limit.middleware");
 const {
@@ -20,7 +20,7 @@ router.use(aiLimiter);
 router.post(
   "/classify",
   requireAuth,
-  requireUser,
+  requireAdmin,
   validate(classifySchema),
   asyncHandler(controller.classifyRequest),
 );
@@ -28,7 +28,7 @@ router.post(
 router.post(
   "/draft-reply",
   requireAuth,
-  requireUser,
+  requireAdmin,
   validate(draftReplySchema),
   asyncHandler(controller.draftReply),
 );

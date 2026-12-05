@@ -27,6 +27,59 @@
   color: #64748b;
 }
 
+.auth-demo {
+  margin: 0 0 22px;
+  padding: 14px 16px 8px;
+  border: 1px dashed #b9d4ef;
+  border-radius: 12px;
+  background: #f4f9ff;
+}
+
+.auth-demo-heading {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+
+.auth-demo-title {
+  color: #15375b;
+  font-weight: 600;
+}
+
+.auth-demo-hint {
+  color: #64748b;
+  font-size: 12px;
+}
+
+.auth-demo-row {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 9px 0;
+  border-top: 1px solid #dce9f6;
+}
+
+.auth-demo-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.auth-demo-role {
+  color: #1f4c78;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.auth-demo-credentials {
+  color: #64748b;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
 .auth-submit {
   width: 100%;
 }

@@ -231,6 +231,33 @@ test("app tích hợp health, validation và auth route", async (t) => {
 
     const userToken = jwt.sign({ sub: "user-1", role: "USER" }, process.env.JWT_SECRET);
 
+    const forbiddenAiDraft = await request(server, "/api/ai/draft-reply", {
+      method: "POST",
+      headers: { authorization: `Bearer ${userToken}` },
+      body: JSON.stringify({
+        tieuDe: "Không thể đăng nhập",
+        noiDung: "Tôi không thể đăng nhập vào tài khoản của mình.",
+      }),
+    });
+    assert.equal(forbiddenAiDraft.status, 403);
+    assert.equal(forbiddenAiDraft.body.error.code, "AUTH_ADMIN_REQUIRED");
+
+    const adminAiDraftValidation = await request(server, "/api/ai/draft-reply", {
+      method: "POST",
+      headers: { authorization: `Bearer ${adminToken}` },
+      body: JSON.stringify({}),
+    });
+    assert.equal(adminAiDraftValidation.status, 400);
+    assert.equal(adminAiDraftValidation.body.error.code, "VALIDATION_ERROR");
+
+    const adminAiClassifyValidation = await request(server, "/api/ai/classify", {
+      method: "POST",
+      headers: { authorization: `Bearer ${adminToken}` },
+      body: JSON.stringify({}),
+    });
+    assert.equal(adminAiClassifyValidation.status, 400);
+    assert.equal(adminAiClassifyValidation.body.error.code, "VALIDATION_ERROR");
+
     const noAuthSupportHistory = await request(server, "/api/support");
     assert.equal(noAuthSupportHistory.status, 401);
 

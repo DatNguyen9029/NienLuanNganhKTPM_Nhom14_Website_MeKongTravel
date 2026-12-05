@@ -36,6 +36,59 @@ Mekong Travel là website hỗ trợ khám phá các điểm đến tại Đồn
 - MySQL.
 - Gemini API key nếu muốn sử dụng chức năng tạo lịch trình bằng AI.
 
+## Chạy nhanh bằng Docker (khuyến nghị cho giảng viên)
+
+Chỉ cần **Docker Desktop** đã cài đặt và đang chạy (Docker Compose v2.24 trở lên, chế độ Linux containers mặc định). Không cần cài Node.js hay MySQL trên máy.
+
+Tại thư mục gốc dự án, chạy:
+
+```powershell
+docker compose up -d --build
+```
+
+Lần đầu sẽ mất vài phút để tải image và build. Khi hoàn tất, mở:
+
+**http://localhost:8080**
+
+### Tài khoản demo
+
+| Vai trò | Email | Mật khẩu mặc định |
+| --- | --- | --- |
+| Khách hàng | `demo.user@example.com` | `DemoUser123` |
+| Quản trị viên | `demo.admin@example.com` | `DemoAdmin123` |
+
+Hệ thống tự tạo database, bảng, migration, dữ liệu mẫu và hai tài khoản trên ở lần khởi động đầu tiên. Trang đăng nhập tự điền sẵn tài khoản khách hàng; bấm **Điền** ở khung tài khoản demo để chuyển sang tài khoản quản trị. Dữ liệu MySQL và ảnh upload được giữ trong Docker volume, không mất khi `docker compose down`.
+
+### Bật tính năng AI (tùy chọn)
+
+Sao chép file cấu hình mẫu rồi điền Gemini API key:
+
+```powershell
+Copy-Item .env.docker.example .env
+```
+
+Mở `.env`, đặt `GEMINI_API_KEY=...` rồi khởi động lại:
+
+```powershell
+docker compose up -d
+```
+
+Nếu không có key, các chức năng khác vẫn chạy bình thường; riêng các nút AI sẽ báo chưa cấu hình.
+
+### Lệnh Docker thường dùng
+
+```powershell
+docker compose logs -f          # xem log
+docker compose restart          # khởi động lại
+docker compose down             # dừng, giữ dữ liệu
+docker compose down -v          # dừng và xóa toàn bộ dữ liệu demo
+docker compose up -d --build    # build lại sau khi đổi code
+```
+
+Nếu cổng `8080` đang bị chiếm, đổi `WEB_PORT` trong `.env` (ví dụ `WEB_PORT=9090`) rồi chạy lại `docker compose up -d`.
+
+> Cấu hình trong `docker-compose.yml` chỉ dành cho demo local. Khi triển khai thật cần đổi mật khẩu, JWT secret và bật HTTPS.
+
 ## Chạy dự án trên máy local
 
 Cần chạy backend và frontend ở hai terminal riêng. Các lệnh dưới đây dùng PowerShell.

@@ -6,6 +6,13 @@ export const DEFAULT_ADMIN_SUPPORT_PAGE_SIZE = 20
 export const MAX_ADMIN_SUPPORT_PAGE_SIZE = 100
 export const MAX_ADMIN_SUPPORT_SEARCH_LENGTH = 254
 export const MAX_ADMIN_SUPPORT_CONTENT_LENGTH = 1000
+export const ADMIN_SUPPORT_AI_TIMEOUT_MS = 45000
+
+export const ADMIN_SUPPORT_AI_CATEGORIES = Object.freeze({
+  DU_LICH: 'Du lịch',
+  THANH_TOAN: 'Thanh toán',
+  KHAC: 'Khác',
+})
 
 export const ADMIN_SUPPORT_STATUSES = [
   'CHO_XU_LY',
@@ -293,6 +300,43 @@ export async function updateAdminSupportRequest(client, supportRequestId, values
   return {
     supportRequest: toSafeAdminSupportRequest(data.supportRequest),
     historyEntry: toSafeHistoryEntry(data.historyEntry),
+  }
+}
+
+export async function draftAdminSupportReply(client, { tieuDe, noiDung } = {}) {
+  const normalizedTitle = String(tieuDe ?? '').trim()
+  const normalizedContent = String(noiDung ?? '').trim()
+  if (!normalizedTitle || !normalizedContent) {
+    throw new Error('Cần có tiêu đề và nội dung yêu cầu để tạo gợi ý phản hồi.')
+  }
+
+  const { data } = await client.post(
+    '/ai/draft-reply',
+    { tieuDe: normalizedTitle, noiDung: normalizedContent },
+    { timeout: ADMIN_SUPPORT_AI_TIMEOUT_MS },
+  )
+  const reply = String(data?.reply ?? '').trim()
+  if (!reply) throw new Error('Máy chủ không trả về nội dung gợi ý phản hồi.')
+  return reply
+}
+
+export async function classifyAdminSupportRequest(client, { tieuDe, noiDung } = {}) {
+  const normalizedTitle = String(tieuDe ?? '').trim()
+  const normalizedContent = String(noiDung ?? '').trim()
+  if (!normalizedTitle || !normalizedContent) {
+    throw new Error('Cần có tiêu đề và nội dung yêu cầu để phân loại bằng AI.')
+  }
+
+  const { data } = await client.post(
+    '/ai/classify',
+    { tieuDe: normalizedTitle, noiDung: normalizedContent },
+    { timeout: ADMIN_SUPPORT_AI_TIMEOUT_MS },
+  )
+  const category = String(data?.category ?? '').trim().toUpperCase()
+  if (!category) throw new Error('Máy chủ không trả về nhóm phân loại của yêu cầu.')
+  return {
+    category,
+    label: ADMIN_SUPPORT_AI_CATEGORIES[category] || ADMIN_SUPPORT_AI_CATEGORIES.KHAC,
   }
 }
 

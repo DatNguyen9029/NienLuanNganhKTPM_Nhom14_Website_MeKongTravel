@@ -31,8 +31,10 @@ import {
   MailOutlined,
   MessageOutlined,
   ReloadOutlined,
+  RobotOutlined,
   SearchOutlined,
   SendOutlined,
+  TagsOutlined,
   UnorderedListOutlined,
   UserOutlined,
 } from '@ant-design/icons'
@@ -45,9 +47,11 @@ import {
   MAX_ADMIN_SUPPORT_SEARCH_LENGTH,
   adminSupportQueryReducer,
   buildAdminSupportUpdatePayload,
+  classifyAdminSupportRequest,
   createAdminSupportMutationLock,
   createAdminSupportRequestTracker,
   downloadAdminSupportAttachment,
+  draftAdminSupportReply,
   fetchAdminSupportDetail,
   fetchAdminSupportList,
   formatAdminSupportDate,
@@ -116,6 +120,9 @@ export default function AdminSupportPage() {
   const [detailError, setDetailError] = useState(null)
   const [detailReloadVersion, setDetailReloadVersion] = useState(0)
   const [updating, setUpdating] = useState(false)
+  const [draftingReply, setDraftingReply] = useState(false)
+  const [classifying, setClassifying] = useState(false)
+  const [aiCategory, setAiCategory] = useState(null)
   const [downloadingIds, setDownloadingIds] = useState([])
   const listRequestTracker = useRef(createAdminSupportRequestTracker())
   const detailRequestTracker = useRef(createAdminSupportRequestTracker())
@@ -218,6 +225,7 @@ export default function AdminSupportPage() {
     setDetail(null)
     setDetailError(null)
     setDetailLoading(true)
+    setAiCategory(null)
     form.resetFields()
     setSelectedId(request.YCHT_MA)
   }
@@ -229,6 +237,7 @@ export default function AdminSupportPage() {
     setDetailError(null)
     setDetailLoading(false)
     setDownloadingIds([])
+    setAiCategory(null)
     form.resetFields()
   }
 
@@ -327,6 +336,44 @@ export default function AdminSupportPage() {
       okButtonProps: { danger: payload.trangThai === 'TU_CHOI' },
       onOk: () => performUpdate(values),
     })
+  }
+
+  const handleDraftReply = async () => {
+    if (!detail || draftingReply) return
+    setDraftingReply(true)
+    try {
+      const reply = await draftAdminSupportReply(api, {
+        tieuDe: detail.YCHT_TIEU_DE,
+        noiDung: detail.YCHT_NOI_DUNG,
+      })
+      form.setFieldValue('noiDung', reply.slice(0, MAX_ADMIN_SUPPORT_CONTENT_LENGTH))
+      message.success('Đã tạo gợi ý phản hồi bằng AI.')
+    } catch (error) {
+      if (error?.status !== 401) {
+        message.error(error?.message || 'Không thể tạo gợi ý phản hồi bằng AI.')
+      }
+    } finally {
+      setDraftingReply(false)
+    }
+  }
+
+  const handleClassify = async () => {
+    if (!detail || classifying) return
+    setClassifying(true)
+    try {
+      const result = await classifyAdminSupportRequest(api, {
+        tieuDe: detail.YCHT_TIEU_DE,
+        noiDung: detail.YCHT_NOI_DUNG,
+      })
+      setAiCategory(result)
+      message.success(`AI phân loại yêu cầu vào nhóm ${result.label}.`)
+    } catch (error) {
+      if (error?.status !== 401) {
+        message.error(error?.message || 'Không thể phân loại yêu cầu bằng AI.')
+      }
+    } finally {
+      setClassifying(false)
+    }
   }
 
   const handleDownload = async (attachment) => {
@@ -642,9 +689,36 @@ export default function AdminSupportPage() {
                   <h2>Xử lý yêu cầu</h2>
                   <p>Thay đổi trạng thái và/hoặc lưu nội dung phản hồi, ghi chú xử lý.</p>
                 </div>
-                <Button icon={<ReloadOutlined />} disabled={updating} onClick={reloadDetail}>
-                  Làm mới
-                </Button>
+                <Space wrap>
+                  <Button
+                    icon={<TagsOutlined />}
+                    loading={classifying}
+                    disabled={updating || draftingReply}
+                    onClick={handleClassify}
+                  >
+                    Phân loại AI
+                  </Button>
+                  <Button
+                    icon={<RobotOutlined />}
+                    loading={draftingReply}
+                    disabled={updating || classifying}
+                    onClick={handleDraftReply}
+                  >
+                    Gợi ý phản hồi AI
+                  </Button>
+                  <Button
+                    icon={<ReloadOutlined />}
+                    disabled={updating || draftingReply || classifying}
+                    onClick={reloadDetail}
+                  >
+                    Làm mới
+                  </Button>
+                  {aiCategory && (
+                    <Tag color="geekblue" className="admin-support-ai-category">
+                      AI: {aiCategory.label}
+                    </Tag>
+                  )}
+                </Space>
               </div>
               <Form
                 form={form}
