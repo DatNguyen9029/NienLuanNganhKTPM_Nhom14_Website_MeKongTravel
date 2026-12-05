@@ -199,6 +199,12 @@ describe("AI Itinerary Refinement", () => {
         },
       ],
       findAllActive: async () => mockDestinations,
+      findById: async (id) => [...mockDestinations, {
+        DD_MA: "dd-ag-1",
+        DD_TEN: "Rừng tràm Trà Sư",
+        TT_MA: "tt-an-giang",
+        TT_TEN: "An Giang",
+      }].find((destination) => destination.DD_MA === id) || null,
     };
 
     const mockAIResponse = {
@@ -268,5 +274,123 @@ describe("AI Itinerary Refinement", () => {
         }),
       (err) => err.name === "AIError" || err.code === "AI_PARSE_ERROR",
     );
+  });
+
+  it("service từ chối lịch trình tinh chỉnh có địa điểm không tồn tại", async () => {
+    const mockAIResponse = {
+      aiExplanation: "Tôi đã cập nhật lịch trình theo yêu cầu của bạn.",
+      changes: ["Thay đổi điểm tham quan"],
+      refinedItinerary: {
+        soNgay: 1,
+        nhanXet: "Lịch trình một ngày đã được điều chỉnh theo yêu cầu.",
+        lichTrinh: [
+          {
+            thuTu: 1,
+            nhanXet: "Ngày này đã được điều chỉnh theo yêu cầu.",
+            diaDiem: [
+              {
+                maDiaDiem: "dd-khong-ton-tai",
+                gioBatDau: "06:00",
+                gioKetThuc: "08:00",
+              },
+            ],
+          },
+        ],
+      },
+    };
+
+    const service = createAIItineraryService({
+      destinationRepository: makeDestinationRepository(),
+      createAIClient: makeClient(mockAIResponse),
+    });
+
+    await assert.rejects(
+      () =>
+        service.refineItinerarySuggestion({
+          userMessage: "Đổi sang địa điểm khác",
+          currentItinerary: {
+            soNgay: 1,
+            tinhThanhIds: ["tt-can-tho"],
+            lichTrinh: [
+              {
+                thuTu: 1,
+                diaDiem: [{ maDiaDiem: "dd-can-tho-1", gioBatDau: "06:00", gioKetThuc: "08:30" }],
+              },
+            ],
+          },
+        }),
+      (err) => err.statusCode === 400 && err.code === "VALIDATION_ERROR",
+    );
+  });
+
+  it("service tự gọi lại AI khi lịch trình tinh chỉnh chưa hợp lệ", async () => {
+    const invalidResponse = {
+      aiExplanation: "Lần đầu chưa hợp lệ.",
+      changes: [],
+      refinedItinerary: {
+        soNgay: 1,
+        nhanXet: "Lịch trình một ngày đã được điều chỉnh theo yêu cầu.",
+        lichTrinh: [
+          {
+            thuTu: 1,
+            nhanXet: "Ngày này đã được điều chỉnh theo yêu cầu.",
+            diaDiem: [
+              { maDiaDiem: "dd-khong-ton-tai", gioBatDau: "06:00", gioKetThuc: "08:00" },
+            ],
+          },
+        ],
+      },
+    };
+    const validResponse = {
+      aiExplanation: "Đã đổi sang Chợ nổi Cái Răng.",
+      changes: ["Đổi điểm tham quan"],
+      refinedItinerary: {
+        soNgay: 1,
+        nhanXet: "Lịch trình một ngày đã được điều chỉnh theo yêu cầu.",
+        lichTrinh: [
+          {
+            thuTu: 1,
+            nhanXet: "Ngày này đã được điều chỉnh theo yêu cầu.",
+            diaDiem: [
+              { maDiaDiem: "dd-can-tho-1", gioBatDau: "06:00", gioKetThuc: "08:30" },
+            ],
+          },
+        ],
+      },
+    };
+
+    const responses = [invalidResponse, validResponse];
+    let callCount = 0;
+    const createAIClient = () => ({
+      models: {
+        generateContent: async () => {
+          const payload = responses[Math.min(callCount, responses.length - 1)];
+          callCount += 1;
+          return { text: JSON.stringify(payload) };
+        },
+      },
+    });
+
+    const service = createAIItineraryService({
+      destinationRepository: makeDestinationRepository(),
+      createAIClient,
+    });
+
+    const result = await service.refineItinerarySuggestion({
+      userMessage: "Đổi sang Chợ nổi Cái Răng",
+      currentItinerary: {
+        soNgay: 1,
+        tinhThanhIds: ["tt-can-tho"],
+        lichTrinh: [
+          {
+            thuTu: 1,
+            diaDiem: [{ maDiaDiem: "dd-can-tho-1", gioBatDau: "06:00", gioKetThuc: "08:30" }],
+          },
+        ],
+      },
+    });
+
+    assert.equal(callCount, 2);
+    assert.equal(result.refinedItinerary.lichTrinh[0].diaDiem[0].maDiaDiem, "dd-can-tho-1");
   });
 });

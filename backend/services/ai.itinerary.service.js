@@ -1523,50 +1523,11 @@ const createAIItineraryService = ({
         nganSach: currentItinerary.nganSach,
       });
 
-      const rawOutput = await callGemini(prompt, _createAIClient, {
-        timeoutMs,
-        maxOutputTokens: 2048,
-        responseMimeType: "application/json",
-      });
-
-      let parsed;
-      try {
-        const cleaned = stripCodeFences(rawOutput);
-        parsed = JSON.parse(cleaned);
-      } catch (_) {
-        throw new AIParseError("AI trả về văn bản không phải JSON hợp lệ");
-      }
-
-      if (!parsed || typeof parsed !== "object" || !parsed.refinedItinerary) {
-        throw new AIParseError("AI không trả về cấu trúc refinedItinerary hợp lệ");
-      }
-
-      const refined = parsed.refinedItinerary;
-      if (!Array.isArray(refined.lichTrinh)) {
-        throw new AIParseError("Lịch trình điều chỉnh không có danh sách các ngày hợp lệ");
-      }
-
-      for (const day of refined.lichTrinh) {
-        if (Array.isArray(day.diaDiem)) {
-          for (const spot of day.diaDiem) {
-            const dest = destinationMap.get(spot.maDiaDiem);
-            if (dest) {
-              spot.ten = dest.DD_TEN;
-              spot.diaChi = dest.DD_DIA_CHI;
-              spot.tinhThanhTen = dest.TT_TEN;
-              spot.tinhThanhMa = dest.TT_MA;
-              spot.loaiTen = dest.LDD_TEN;
-              spot.chiPhi = dest.DD_CHI_PHI_THAM_KHAO;
-            }
-          }
-        }
-      }
-
-      refined.soNgay = Array.isArray(refined.lichTrinh) ? refined.lichTrinh.length : refined.soNgay;
-
       // Tính toán lại các tỉnh thành bỏ qua và lộ trình tỉnh thành sau khi tinh chỉnh
       let selectedProvinceNames = [];
-      if (Array.isArray(currentItinerary.tinhThanhIds) && currentItinerary.tinhThanhIds.length > 0) {
+      const hasSelectedProvinces = Array.isArray(currentItinerary.tinhThanhIds)
+        && currentItinerary.tinhThanhIds.length > 0;
+      if (hasSelectedProvinces) {
         const provinceRecords = await Promise.all(
           currentItinerary.tinhThanhIds.map((pId) => provinceRepository.findById(pId).catch(() => null)),
         );
@@ -1589,6 +1550,164 @@ const createAIItineraryService = ({
       if (endProvinceId) {
         const p = await provinceRepository.findById(endProvinceId).catch(() => null);
         endProvinceName = p?.TT_TEN || "";
+      }
+
+      const hasRouteTimes = TIME_PATTERN.test(String(currentItinerary.gioKhoiHanh || ""))
+        && TIME_PATTERN.test(String(currentItinerary.gioVeMuonNhat || ""));
+      const preferredRoute = buildPreferredProvinceRoute({
+        startProvinceName,
+        endProvinceName,
+        selectedProvinceNames,
+      });
+      const routeContext = hasSelectedProvinces && startProvinceName && endProvinceName && hasRouteTimes
+        ? {
+            startProvinceName,
+            endProvinceName,
+            gioKhoiHanh: currentItinerary.gioKhoiHanh,
+            gioVeMuonNhat: currentItinerary.gioVeMuonNhat,
+            orderedProvinceNames: preferredRoute.routeProvinceNames,
+            routeProvinceNames: preferredRoute.routeProvinceNames,
+          }
+        : null;
+      const allowedDestinationIds = allDestinations.map((destination) => destination.DD_MA);
+
+      let parsed;
+      let refined;
+      let validationFeedback = "";
+
+      for (let attempt = 1; attempt <= MAX_ITINERARY_ATTEMPTS; attempt += 1) {
+        const attemptPrompt = validationFeedback ? `${prompt}\n\n${validationFeedback}` : prompt;
+        let rawOutput;
+        try {
+          rawOutput = await callGemini(attemptPrompt, _createAIClient, {
+            timeoutMs,
+            maxOutputTokens: 2048,
+            responseMimeType: "application/json",
+          });
+        } catch (error) {
+          if (error instanceof AIParseError && attempt < MAX_ITINERARY_ATTEMPTS) {
+            validationFeedback = buildValidationFeedback([
+              { field: "root", message: "AI không trả về JSON hợp lệ hoặc không có nội dung" },
+            ], attempt);
+            continue;
+          }
+          throw error;
+        }
+
+        try {
+          const cleaned = stripCodeFences(rawOutput);
+          parsed = JSON.parse(cleaned);
+        } catch (_) {
+          if (attempt < MAX_ITINERARY_ATTEMPTS) {
+            validationFeedback = buildValidationFeedback([
+              { field: "root", message: "AI trả về văn bản không phải JSON hợp lệ" },
+            ], attempt);
+            continue;
+          }
+          throw new AIParseError("AI trả về văn bản không phải JSON hợp lệ");
+        }
+
+        if (!parsed || typeof parsed !== "object" || !parsed.refinedItinerary) {
+          if (attempt < MAX_ITINERARY_ATTEMPTS) {
+            validationFeedback = buildValidationFeedback([
+              { field: "root", message: "AI phải trả về đối tượng JSON có refinedItinerary" },
+            ], attempt);
+            continue;
+          }
+          throw new AIParseError("AI không trả về cấu trúc refinedItinerary hợp lệ");
+        }
+
+        refined = parsed.refinedItinerary;
+        if (!Array.isArray(refined.lichTrinh) || refined.lichTrinh.length === 0) {
+          if (attempt < MAX_ITINERARY_ATTEMPTS) {
+            validationFeedback = buildValidationFeedback([
+              { field: "lichTrinh", message: "Lịch trình điều chỉnh phải có ít nhất một ngày" },
+            ], attempt);
+            continue;
+          }
+          throw new AIParseError("Lịch trình điều chỉnh không có danh sách các ngày hợp lệ");
+        }
+
+        refined.soNgay = refined.lichTrinh.length;
+
+        // AI có thể bỏ sót phần nhận xét; giữ lại nhận xét cũ hoặc dùng câu mặc định
+        // để refine vẫn đi qua cùng bộ kiểm tra chất lượng với luồng tạo gợi ý.
+        const fallbackDayReview = "Ngày này đã được điều chỉnh để phù hợp với yêu cầu của bạn.";
+        const normalizeReview = (value, fallback, maxLength) => {
+          const text = typeof value === "string" ? value.trim() : "";
+          return text.length >= 20 ? text.slice(0, maxLength) : fallback;
+        };
+        refined.nhanXet = normalizeReview(
+          refined.nhanXet,
+          normalizeReview(currentItinerary.nhanXet, "Lịch trình đã được điều chỉnh để phù hợp với yêu cầu của bạn.", 600),
+          600,
+        );
+        refined.lichTrinh.forEach((day, index) => {
+          if (!day || typeof day !== "object") return;
+          const currentDay = Array.isArray(currentItinerary.lichTrinh)
+            ? currentItinerary.lichTrinh[index]
+            : null;
+          day.nhanXet = normalizeReview(day.nhanXet, normalizeReview(currentDay?.nhanXet, fallbackDayReview, 300), 300);
+        });
+
+        const validation = await validateItineraryCandidate({
+          parsed: refined,
+          soNgay: refined.soNgay,
+          allowedDestinationIds,
+          destinations: allDestinations,
+          destinationRepository,
+          routeContext,
+        });
+        if (validation.parseError) {
+          if (attempt < MAX_ITINERARY_ATTEMPTS) {
+            validationFeedback = buildValidationFeedback([
+              { field: "root", message: "AI phải trả về một đối tượng JSON lịch trình hợp lệ" },
+            ], attempt);
+            continue;
+          }
+          throw validation.parseError;
+        }
+        if (validation.errors.length === 0) break;
+
+        if (attempt < MAX_ITINERARY_ATTEMPTS) {
+          validationFeedback = buildValidationFeedback(validation.errors, attempt);
+          continue;
+        }
+
+        const repaired = await repairItinerarySchedule({
+          parsed: refined,
+          soNgay: refined.soNgay,
+          allowedDestinationIds,
+          destinations: allDestinations,
+          destinationRepository,
+          routeContext,
+          initialErrors: validation.errors,
+        });
+        if (!repaired) {
+          throw new AppError(
+            "Lịch trình AI điều chỉnh chưa hợp lệ. Vui lòng thử lại với yêu cầu khác.",
+            400,
+            "VALIDATION_ERROR",
+            validation.errors,
+          );
+        }
+        refined = repaired.parsed;
+      }
+
+      for (const day of refined.lichTrinh) {
+        if (Array.isArray(day.diaDiem)) {
+          for (const spot of day.diaDiem) {
+            const dest = destinationMap.get(spot.maDiaDiem);
+            if (dest) {
+              spot.ten = dest.DD_TEN;
+              spot.diaChi = dest.DD_DIA_CHI;
+              spot.tinhThanhTen = dest.TT_TEN;
+              spot.tinhThanhMa = dest.TT_MA;
+              spot.loaiTen = dest.LDD_TEN;
+              spot.chiPhi = dest.DD_CHI_PHI_THAM_KHAO;
+            }
+          }
+        }
       }
 
       const { omittedProvinceNames } = getProvinceCoverage(

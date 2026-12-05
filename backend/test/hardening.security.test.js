@@ -58,6 +58,9 @@ test("CORS allowlist mặc định chỉ mở Vite local, production phải khai
 
   const options = buildCorsOptions({ CORS_ALLOWED_ORIGINS: "https://app.example.com" });
   assert.equal(options.methods.includes("PATCH"), true);
+  assert.equal(options.allowedHeaders.includes("If-Match"), true);
+  assert.equal(options.allowedHeaders.includes("Idempotency-Key"), true);
+  assert.equal(options.exposedHeaders.includes("ETag"), true);
   let allowedResult;
   options.origin("https://app.example.com", (error, allowed) => {
     assert.equal(error, null);
