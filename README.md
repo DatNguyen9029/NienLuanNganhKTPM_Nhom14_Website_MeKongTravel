@@ -32,6 +32,12 @@ Mekong Travel là website hỗ trợ khám phá các điểm đến tại Đồn
 
 ## Yêu cầu
 
+### Nếu chạy bằng Docker (khuyến nghị)
+
+- Docker Desktop (hoặc Docker Engine + Docker Compose v2). Không cần cài Node.js/MySQL.
+
+### Nếu chạy local (dev)
+
 - Node.js và npm tương thích với phiên bản Vite trong `frontend/package.json`.
 - MySQL.
 - Gemini API key nếu muốn sử dụng chức năng tạo lịch trình bằng AI.
@@ -46,9 +52,17 @@ Tại thư mục gốc dự án, chạy:
 docker compose up -d --build
 ```
 
-Lần đầu sẽ mất vài phút để tải image và build. Khi hoàn tất, mở:
+Lần đầu có thể mất **1-3 phút** để tải image/build và khởi tạo MySQL. Kiểm tra trạng thái bằng:
+
+```powershell
+docker compose ps
+```
+
+Chờ đến khi cả 3 service `db`, `backend`, `frontend` đều **healthy** rồi mở trình duyệt:
 
 **http://localhost:8080**
+
+> Lưu ý: dùng đúng `http://localhost:8080` (không dùng `https://`, không dùng cổng `3000`/`5173`). Nếu vừa mở mà chưa vào được, chờ thêm rồi tải lại trang (`Ctrl+F5`).
 
 ### Tài khoản demo
 
@@ -86,6 +100,13 @@ docker compose up -d --build    # build lại sau khi đổi code
 ```
 
 Nếu cổng `8080` đang bị chiếm, đổi `WEB_PORT` trong `.env` (ví dụ `WEB_PORT=9090`) rồi chạy lại `docker compose up -d`.
+
+### Nếu không mở được web
+
+- Kiểm tra `docker compose ps`: cả 3 service phải là `healthy`. Nếu mới chạy, chờ thêm 1-3 phút.
+- Chỉ dùng `http://localhost:8080` (không dùng `https://`, không dùng `localhost:3000`).
+- Nếu vẫn không vào được sau khi máy ngủ/treo Docker Desktop: thoát và mở lại Docker Desktop, sau đó chạy `docker compose up -d` và đợi `healthy`.
+- Xem log khi cần: `docker compose logs -f backend` (hoặc `frontend`, `db`).
 
 > Cấu hình trong `docker-compose.yml` chỉ dành cho demo local. Khi triển khai thật cần đổi mật khẩu, JWT secret và bật HTTPS.
 
